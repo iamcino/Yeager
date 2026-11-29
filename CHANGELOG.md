@@ -6,6 +6,10 @@ All notable changes to Yeager are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.13] - 2026-11-29
+### Fixed
+- **Dota 2 and Marvel Rivals server connections, fixed:** Dota 2 relay connections and the Marvel Rivals sign-in and update services were not covered yet, so the games could fail to connect. Their relay, service, and anti-cheat addresses are covered now, and the publisher update and probe services pass through untouched.
+
 ## [1.1.12] - 2026-11-21
 ### Fixed
 - **Riot Client sign-in in Vietnam, fixed:** a recent Riot Client update moved the Vietnam account check to a new VNGGames publishing service address that was not covered yet, and the connection handling could break that check. The new address is covered now, and the publisher sign-in and account services pass through untouched.

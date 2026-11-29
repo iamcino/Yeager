@@ -6,6 +6,10 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [1.1.13] - 2026-11-29
+### Đã sửa
+- **Kết nối máy chủ của Dota 2 và Marvel Rivals, đã sửa:** kết nối relay của Dota 2 cùng các dịch vụ đăng nhập và cập nhật của Marvel Rivals chưa được phủ nên game có thể không kết nối được. Nay các địa chỉ relay, dịch vụ và chống gian lận của chúng đã được phủ, và các dịch vụ cập nhật cùng thăm dò của nhà phát hành đi qua nguyên vẹn.
+
 ## [1.1.12] - 2026-11-21
 ### Đã sửa
 - **Đăng nhập Riot Client ở Việt Nam, đã sửa:** một bản cập nhật Riot Client gần đây đã chuyển bước kiểm tra tài khoản tại Việt Nam sang địa chỉ dịch vụ phát hành mới của VNGGames chưa được phủ, và cách xử lý kết nối có thể làm hỏng bước kiểm tra đó. Nay địa chỉ mới đã được phủ, và các dịch vụ đăng nhập cùng tài khoản của nhà phát hành đi qua nguyên vẹn.
