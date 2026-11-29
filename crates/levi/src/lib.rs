@@ -160,11 +160,26 @@ pub const GAME_PLATFORM_DOMAINS: &[&str] = &[
     "ea.com",
     "origin.com",
     "epicgames.com",
+    "epicgames.dev",
     "unrealengine.com",
+    "easyanticheat.net",
+    "eac-cdn.com",
+    "battleye.com",
     "steampowered.com",
     "steamcommunity.com",
     "steamcontent.com",
     "steamstatic.com",
+    "steamserver.net",
+    "steamgames.com",
+    "valvesoftware.com",
+    "valve.net",
+    "dota2.com",
+    "easebar.com",
+    "marvelrivals.com",
+    "netease.com",
+    "neteasegames.com",
+    "163.com",
+    "127.net",
     "xboxlive.com",
     "playfabapi.com",
 ];
@@ -260,7 +275,22 @@ pub const UNIFIED_COMPAT_DOMAINS: &[&str] = &[
     "ea.com",
     "origin.com",
     "epicgames.com",
+    "epicgames.dev",
     "unrealengine.com",
+    "easyanticheat.net",
+    "eac-cdn.com",
+    "battleye.com",
+    "steamserver.net",
+    "steamgames.com",
+    "valvesoftware.com",
+    "valve.net",
+    "dota2.com",
+    "easebar.com",
+    "marvelrivals.com",
+    "netease.com",
+    "neteasegames.com",
+    "163.com",
+    "127.net",
     "xboxlive.com",
     "playfabapi.com",
 ];
@@ -363,6 +393,14 @@ pub fn is_cloud_storage_endpoint(domain: &str) -> bool {
         || matches_host(&lower, "vnggames.com")
         || matches_host(&lower, "vnggames.net")
         || matches_host(&lower, "cdn-apo.vnggames.com")
+    {
+        return true;
+    }
+
+    // NetEase / Marvel Rivals publishing API, probe, and patch delivery CDN (always raw pass-through)
+    if matches_host(&lower, "easebar.com")
+        || matches_host(&lower, "127.net")
+        || matches_host(&lower, "eac-cdn.com")
     {
         return true;
     }
@@ -1073,6 +1111,11 @@ mod tests {
         assert_eq!(evaluate_pass_through(Some("gas.garena.com"), true, &custom), Some(PassThroughReason::Compat));
         assert_eq!(evaluate_pass_through(Some("am-a.akamaihd.net"), true, &custom), Some(PassThroughReason::Compat));
         assert_eq!(evaluate_pass_through(Some("client.battle.net"), true, &custom), Some(PassThroughReason::Compat));
+        assert_eq!(evaluate_pass_through(Some("ext1-sin1.steamserver.net"), true, &custom), Some(PassThroughReason::Compat));
+        assert_eq!(evaluate_pass_through(Some("cmp2-sin1.steamserver.net"), true, &custom), Some(PassThroughReason::Compat));
+        assert_eq!(evaluate_pass_through(Some("dota2.com"), true, &custom), Some(PassThroughReason::Compat));
+        assert_eq!(evaluate_pass_through(Some("api.epicgames.dev"), true, &custom), Some(PassThroughReason::Compat));
+        assert_eq!(evaluate_pass_through(Some("marvelrivals.com"), true, &custom), Some(PassThroughReason::Compat));
 
         // Steam platform domains (Store, Community, API, etc.) MUST NOT be bypassed by Compatibility Mode!
         // They are actively blocked by ISP DPI in Vietnam and require transport resilience stabilization.
@@ -1101,6 +1144,9 @@ mod tests {
         assert_eq!(evaluate_pass_through(Some("login.vnggames.com"), false, &custom), Some(PassThroughReason::Storage));
         assert_eq!(evaluate_pass_through(Some("id.vnggames.com"), false, &custom), Some(PassThroughReason::Storage));
         assert_eq!(evaluate_pass_through(Some("sdk.vnggames.net"), false, &custom), Some(PassThroughReason::Storage));
+        assert_eq!(evaluate_pass_through(Some("unisdk.easebar.com"), false, &custom), Some(PassThroughReason::Storage));
+        assert_eq!(evaluate_pass_through(Some("probe-x20na.easebar.com"), true, &custom), Some(PassThroughReason::Storage));
+        assert_eq!(evaluate_pass_through(Some("nosdn.127.net"), false, &custom), Some(PassThroughReason::Storage));
 
         // F2 (T2, T4, T5, T6, T7, T12, T13): Direct IP, empty SNI, single-label, or invalid FQDN
         assert_eq!(evaluate_pass_through(None, true, &custom), Some(PassThroughReason::NoSni));
@@ -1242,6 +1288,9 @@ mod tests {
         assert!(is_cloud_storage_endpoint("sso.vnggames.com"));
         assert!(is_cloud_storage_endpoint("sdk.vnggames.net"));
         assert!(is_cloud_storage_endpoint("cdn-apo.vnggames.com"));
+        assert!(is_cloud_storage_endpoint("unisdk.easebar.com"));
+        assert!(is_cloud_storage_endpoint("x20na.gdl.easebar.com"));
+        assert!(is_cloud_storage_endpoint("nosdn.127.net"));
 
         // Non-storage domains that must be stabilized (must NOT match)
         assert!(!is_cloud_storage_endpoint("store.steampowered.com"));
