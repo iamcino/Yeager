@@ -239,7 +239,17 @@ try {
         New-Item -ItemType Directory -Force $stage | Out-Null
         Copy-Item "$dist\yeager.exe", LICENSE, THIRD-PARTY-NOTICES.md $stage
         if (Test-Path licenses) { Copy-Item licenses $stage -Recurse }
-        Compress-Archive -Path "$stage\*" -DestinationPath (Join-Path $out $zip) -Force
+        $zipped = $false
+        for ($try = 1; $try -le 6 -and -not $zipped; $try++) {
+            try {
+                Compress-Archive -Path "$stage\*" -DestinationPath (Join-Path $out $zip) -Force -ErrorAction Stop
+                $zipped = $true
+            } catch {
+                Write-Host "  Packaging zip attempt $try failed: $($_.Exception.Message) -- retrying in 15s"
+                Start-Sleep -Seconds 15
+            }
+        }
+        if (-not $zipped) { throw 'Compress-Archive failed after 6 attempts' }
         Copy-Item "$dist\yeager.exe", "$dist\$setup" $out
         Copy-Item docs\signing\Yeager-codesign.cer, LICENSE, THIRD-PARTY-NOTICES.md $out
         # yeager.exe on its own is what the in-app updater downloads; it checks it against this list
