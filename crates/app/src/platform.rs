@@ -254,6 +254,7 @@ fn set_menu_theme(dark: bool) {
 pub fn show(ui: &MainWindow) {
     let _ = ui.show();
     ui.window().set_minimized(false);
+    crate::ensure_valid_window_size(ui);
     apply_window_chrome(ui);
     use slint::winit_030::WinitWindowAccessor;
     ui.window().with_winit_window(|win| win.focus_window());

@@ -165,6 +165,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let (min_w, min_h) = (ui.get_min_width_px(), ui.get_min_height_px());
         ui.window().set_size(slint::LogicalSize::new((width as f32).max(min_w), (height as f32).max(min_h)));
     }
+    ensure_valid_window_size(&ui);
     lang::set(cfg.borrow().language.unwrap_or_else(Language::system));
 
     apply_config_to_ui(&ui, &cfg.borrow());
@@ -973,6 +974,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     ui.show()?;
+    ensure_valid_window_size(&ui);
     #[cfg(windows)]
     platform::apply_window_chrome(&ui);
 
@@ -1029,12 +1031,31 @@ fn refresh_network(ui: &MainWindow) {
     });
 }
 
+/// Ensures the native window enforces the minimum logical size and recovers
+/// from collapsed/minimized-restore dimensions (e.g. 276x45 on frameless Win32).
+pub(crate) fn ensure_valid_window_size(ui: &MainWindow) {
+    use slint::winit_030::{winit::dpi::LogicalSize as WinitLogicalSize, WinitWindowAccessor};
+    let (min_w, min_h) = (ui.get_min_width_px(), ui.get_min_height_px());
+    let _ = ui.window().with_winit_window(|win| {
+        win.set_min_inner_size(Some(WinitLogicalSize::new(min_w as f64, min_h as f64)));
+    });
+    if !ui.window().is_minimized() {
+        let size = ui.window().size().to_logical(ui.window().scale_factor());
+        if size.width < min_w || size.height < min_h {
+            ui.window().set_size(slint::LogicalSize::new(860.0_f32.max(min_w), 600.0_f32.max(min_h)));
+        }
+    }
+}
+
 /// Saves the window size, so the next start opens at the size the user left.
 fn remember_window_size(ui: &MainWindow, cfg: &mut Config) {
-    if !ui.window().is_visible() {
+    if !ui.window().is_visible() || ui.window().is_minimized() {
         return;
     }
     let size = ui.window().size().to_logical(ui.window().scale_factor());
+    if size.width < ui.get_min_width_px() || size.height < ui.get_min_height_px() {
+        return;
+    }
     let size = Some([size.width.round() as u32, size.height.round() as u32]);
     if cfg.window_size != size {
         cfg.window_size = size;
