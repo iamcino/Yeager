@@ -253,6 +253,8 @@ export component MainWindow inherits Window {
     in property <bool> doh-enabled: true;
     in-out property <int> doh-provider: 0;
     in property <bool> doh-http3: true;
+    in property <bool> dns-ecs: true;
+    in property <bool> dns-prefer-ipv4: false;
     in property <string> dns-ping: "…";
     // Per DNS provider row (Cloudflare, Google, AdGuard): "HTTP/3 · 32 ms".
     in property <[string]> dns-stats: ["—", "—", "—"];
@@ -297,6 +299,8 @@ export component MainWindow inherits Window {
     callback set-doh(bool);
     callback set-doh-provider(int);
     callback set-doh-http3(bool);
+    callback set-dns-ecs(bool);
+    callback set-dns-prefer-ipv4(bool);
     callback test-dns();
     // 0 GitHub, 1 GitLab
     callback open-repo(int);
@@ -987,6 +991,20 @@ export component MainWindow inherits Window {
                                     subtitle: Lang.t("Cache ở cổng 53, tự chọn HTTP/3 hoặc HTTP/2 nhanh hơn, dự phòng khi máy chủ lỗi. Tắt để chỉ dùng DoH của Windows", "A cache on port 53 that picks the faster of HTTP/3 and HTTP/2 and falls back when a server fails. Off uses Windows' own DoH only");
                                     checked: root.doh-http3;
                                     toggled(v) => { root.set-doh-http3(v); }
+                                }
+                                RowSeparator { }
+                                ToggleRow {
+                                    title: Lang.t("Định tuyến CDN gần nhất (ECS)", "Nearest CDN routing (ECS)");
+                                    subtitle: Lang.t("Gửi subnet /24 và ưu tiên Google ở chế độ Tự động để CDN (CloudFront, Akamai, BunnyCDN) chọn máy chủ gần bạn nhất", "Sends a /24 subnet and prefers Google in Auto mode so CDNs (CloudFront, Akamai, BunnyCDN) pick your nearest server");
+                                    checked: root.dns-ecs;
+                                    toggled(v) => { root.set-dns-ecs(v); }
+                                }
+                                RowSeparator { }
+                                ToggleRow {
+                                    title: Lang.t("Ưu tiên IPv4 (Chống treo IPv6)", "Prefer IPv4 (Prevent IPv6 stalls)");
+                                    subtitle: Lang.t("Trả về rỗng bản ghi IPv6 (AAAA) trên DNS cục bộ để tránh bị treo khi tuyến IPv6 quốc tế của nhà mạng bị nghẽn", "Returns empty IPv6 (AAAA) answers on local DNS to avoid stalls when your ISP's international IPv6 route is degraded");
+                                    checked: root.dns-prefer-ipv4;
+                                    toggled(v) => { root.set-dns-prefer-ipv4(v); }
                                 }
                             }
                             GroupBox {

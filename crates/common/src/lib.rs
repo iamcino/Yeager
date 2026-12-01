@@ -209,6 +209,11 @@ pub struct Config {
     pub compatibility_mode_enabled: bool,
     /// User-defined domains excluded from transport resilience (raw pass-through).
     pub custom_excluded_domains: Vec<String>,
+    /// Attach EDNS Client Subnet (/24) and prefer ECS-capable DoH (Google) in Auto mode
+    /// so CDNs route to the nearest PoP.
+    pub dns_ecs_enabled: bool,
+    /// Suppress AAAA (IPv6) answers on the local DNS stub to prevent stalls on broken IPv6 routes.
+    pub dns_prefer_ipv4: bool,
 }
 
 impl Default for Config {
@@ -229,7 +234,7 @@ impl Default for Config {
             low_latency: false,
             doh_enabled: true,
             doh_provider: DohProvider::default(),
-            doh_auto: false,
+            doh_auto: true,
             doh_http3: true,
             connect_on_launch: true,
             launch_at_login: false,
@@ -241,6 +246,8 @@ impl Default for Config {
             window_size: None,
             compatibility_mode_enabled: true,
             custom_excluded_domains: Vec::new(),
+            dns_ecs_enabled: true,
+            dns_prefer_ipv4: false,
         }
     }
 }

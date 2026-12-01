@@ -45,11 +45,21 @@ struct Active {
 }
 
 /// The provider Windows is pointed at for `choice`: in Auto mode the stub
-/// picks, and Windows keeps Cloudflare behind it.
+/// picks, and Windows keeps Google (when ECS is enabled) or Cloudflare behind it.
 pub fn system_provider(choice: Choice) -> DohProvider {
+    system_provider_with_options(choice, Options::default())
+}
+
+pub fn system_provider_with_options(choice: Choice, opts: Options) -> DohProvider {
     match choice {
         Choice::Fixed(p) => p,
-        Choice::Auto => AUTO_PROVIDERS[0],
+        Choice::Auto => {
+            if opts.ecs_enabled {
+                DohProvider::Google
+            } else {
+                AUTO_PROVIDERS[0]
+            }
+        }
     }
 }
 
@@ -61,14 +71,37 @@ fn active() -> std::sync::MutexGuard<'static, Option<Active>> {
     ACTIVE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Runtime optimization options for the local DNS stub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Options {
+    /// Attach EDNS Client Subnet (/24) and prefer Google in Auto mode for nearest CDN PoPs.
+    pub ecs_enabled: bool,
+    /// Suppress AAAA (IPv6) responses for public hosts to prevent broken-IPv6 stalls.
+    pub prefer_ipv4: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            ecs_enabled: true,
+            prefer_ipv4: false,
+        }
+    }
+}
+
 /// Starts the stub (if `local` and port 53 is free) and points every online
 /// adapter at it and at the provider's encrypted resolvers.
 pub fn enable(choice: Choice, local: bool) -> Result<Applied> {
+    enable_with_options(choice, local, Options::default())
+}
+
+/// Starts the stub with explicit optimization [`Options`].
+pub fn enable_with_options(choice: Choice, local: bool, opts: Options) -> Result<Applied> {
     let mut active = active();
     *active = None; // stop an earlier stub first: it holds port 53
 
-    let provider = system_provider(choice);
-    let stub = if local { start_stub(choice) } else { None };
+    let provider = system_provider_with_options(choice, opts);
+    let stub = if local { start_stub(choice, opts) } else { None };
     let local: Vec<String> = stub
         .iter()
         .flat_map(|s| &s.addrs)
@@ -83,6 +116,20 @@ pub fn enable(choice: Choice, local: bool) -> Result<Applied> {
     };
     *active = Some(Active { stub });
     Ok(applied)
+}
+
+/// Updates optimization [`Options`] on the running stub without restarting it.
+pub fn set_options(opts: Options) {
+    if let Some(stub) = active().as_ref().and_then(|a| a.stub.as_ref()) {
+        stub.set_options(opts.ecs_enabled, opts.prefer_ipv4);
+    }
+}
+
+/// Supplies the caller's public IPv4 address for EDNS Client Subnet (/24) routing.
+pub fn set_ecs_ip(ip: Option<Ipv4Addr>) {
+    if let Some(stub) = active().as_ref().and_then(|a| a.stub.as_ref()) {
+        stub.set_ecs_ip(ip);
+    }
 }
 
 /// Puts DNS back to DHCP and stops the stub. A no-op if nothing is enabled.
@@ -103,12 +150,24 @@ pub fn clean_up_leftovers() {
 
 /// Binds the loopback addresses Windows will query. IPv6 loopback is a bonus:
 /// some machines have IPv6 disabled.
-fn start_stub(choice: Choice) -> Option<Stub> {
+fn start_stub(choice: Choice, opts: Options) -> Option<Stub> {
     let v4 = SocketAddr::from((Ipv4Addr::LOCALHOST, 53));
     let v6 = SocketAddr::from((Ipv6Addr::LOCALHOST, 53));
-    Stub::start(pool::Pool::new(choice), &[v4, v6])
-        .or_else(|_| Stub::start(pool::Pool::new(choice), &[v4]))
-        .ok()
+    Stub::start_with_options(
+        pool::Pool::new_with_ecs(choice, opts.ecs_enabled),
+        &[v4, v6],
+        opts.ecs_enabled,
+        opts.prefer_ipv4,
+    )
+    .or_else(|_| {
+        Stub::start_with_options(
+            pool::Pool::new_with_ecs(choice, opts.ecs_enabled),
+            &[v4],
+            opts.ecs_enabled,
+            opts.prefer_ipv4,
+        )
+    })
+    .ok()
 }
 
 /// Which provider the stub is using now, over which route. `None` without

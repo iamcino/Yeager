@@ -82,10 +82,17 @@ fn provider_index(cfg: &Config) -> i32 {
 }
 
 fn dns_choice(cfg: &Config) -> hange::Choice {
-    if cfg.doh_auto {
+    if cfg.doh_auto || (cfg.dns_ecs_enabled && cfg.doh_provider == DohProvider::Cloudflare) {
         hange::Choice::Auto
     } else {
         hange::Choice::Fixed(cfg.doh_provider)
+    }
+}
+
+fn dns_options(cfg: &Config) -> hange::Options {
+    hange::Options {
+        ecs_enabled: cfg.dns_ecs_enabled,
+        prefer_ipv4: cfg.dns_prefer_ipv4,
     }
 }
 
@@ -107,6 +114,8 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     ui.set_doh_enabled(cfg.doh_enabled);
     ui.set_doh_provider(provider_index(cfg));
     ui.set_doh_http3(cfg.doh_http3);
+    ui.set_dns_ecs(cfg.dns_ecs_enabled);
+    ui.set_dns_prefer_ipv4(cfg.dns_prefer_ipv4);
     set_hosts(ui, cfg);
     ui.set_game_protection(cfg.compatibility_mode_enabled);
     set_excluded_domains(ui, cfg);
@@ -258,8 +267,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 if hange::is_enabled() {
                     start_engine(&ui, &snapshot);
                 } else {
-                    let (choice, http3) = (dns_choice(&snapshot), snapshot.doh_http3);
-                    enable_doh_then(&ui, w.clone(), choice, http3, move |ui, _, ok| {
+                    let (choice, http3, opts) = (dns_choice(&snapshot), snapshot.doh_http3, dns_options(&snapshot));
+                    enable_doh_then(&ui, w.clone(), choice, http3, opts, move |ui, _, ok| {
                         // Switched off again while DoH was coming up.
                         if !ui.get_engine_active() {
                             return;
@@ -676,7 +685,8 @@ fn main() -> Result<(), slint::PlatformError> {
             config::save(&cfg.borrow());
             let Some(ui) = w.upgrade() else { return };
             if on {
-                enable_doh(&ui, w.clone(), dns_choice(&cfg.borrow()), cfg.borrow().doh_http3);
+                let c = cfg.borrow();
+                enable_doh(&ui, w.clone(), dns_choice(&c), c.doh_http3, dns_options(&c));
             } else if ui.get_engine_active() {
                 // The engine cannot run without DoH, so it goes too.
                 engine::stop();
@@ -697,13 +707,19 @@ fn main() -> Result<(), slint::PlatformError> {
                 cfg.doh_auto = i < 0;
                 if let Some(&p) = usize::try_from(i).ok().and_then(|i| DohProvider::ALL.get(i)) {
                     cfg.doh_provider = p;
+                    // Cloudflare strips EDNS Client Subnet; turn off ECS if user explicitly picks Cloudflare.
+                    if p == DohProvider::Cloudflare {
+                        cfg.dns_ecs_enabled = false;
+                    }
                 }
                 config::save(&cfg);
             }
             if let Some(ui) = w.upgrade() {
-                ui.set_doh_provider(provider_index(&cfg.borrow()));
-                if cfg.borrow().doh_enabled {
-                    enable_doh(&ui, w.clone(), dns_choice(&cfg.borrow()), cfg.borrow().doh_http3);
+                let c = cfg.borrow();
+                ui.set_doh_provider(provider_index(&c));
+                ui.set_dns_ecs(c.dns_ecs_enabled);
+                if c.doh_enabled {
+                    enable_doh(&ui, w.clone(), dns_choice(&c), c.doh_http3, dns_options(&c));
                 }
             }
         });
@@ -717,8 +733,48 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = w.upgrade() else { return };
             ui.set_doh_http3(on);
             if hange::is_enabled() {
-                enable_doh(&ui, w.clone(), dns_choice(&cfg.borrow()), on);
+                enable_doh(&ui, w.clone(), dns_choice(&cfg.borrow()), on, dns_options(&cfg.borrow()));
             }
+        });
+    }
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_set_dns_ecs(move |on| {
+            let switched_to_auto = {
+                let mut cfg = cfg.borrow_mut();
+                cfg.dns_ecs_enabled = on;
+                // Cloudflare strips ECS; automatically switch to Auto (Google + Cloudflare failover)
+                // when ECS is enabled while Cloudflare was selected.
+                let switched = on && !cfg.doh_auto && cfg.doh_provider == DohProvider::Cloudflare;
+                if switched {
+                    cfg.doh_auto = true;
+                }
+                config::save(&cfg);
+                switched
+            };
+            if let Some(ui) = w.upgrade() {
+                ui.set_dns_ecs(on);
+                let c = cfg.borrow();
+                ui.set_doh_provider(provider_index(&c));
+                if switched_to_auto && c.doh_enabled {
+                    enable_doh(&ui, w.clone(), dns_choice(&c), c.doh_http3, dns_options(&c));
+                    return;
+                }
+            }
+            hange::set_options(dns_options(&cfg.borrow()));
+        });
+    }
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_set_dns_prefer_ipv4(move |on| {
+            cfg.borrow_mut().dns_prefer_ipv4 = on;
+            config::save(&cfg.borrow());
+            if let Some(ui) = w.upgrade() {
+                ui.set_dns_prefer_ipv4(on);
+            }
+            hange::set_options(dns_options(&cfg.borrow()));
         });
     }
     {
@@ -726,7 +782,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let cfg = cfg.clone();
         ui.on_test_dns(move || {
             let Some(ui) = w.upgrade() else { return };
-            let provider = hange::system_provider(dns_choice(&cfg.borrow()));
+            let provider = {
+                let c = cfg.borrow();
+                hange::system_provider_with_options(dns_choice(&c), dns_options(&c))
+            };
             ui.set_log(tr("Đang kiểm tra DNS mã hóa…", "Checking encrypted DNS…").into());
             spawn(
                 w.clone(),
@@ -959,7 +1018,8 @@ fn main() -> Result<(), slint::PlatformError> {
     if connect || resume {
         ui.invoke_toggle_engine(true);
     } else if doh {
-        enable_doh(&ui, ui.as_weak(), dns_choice(&cfg.borrow()), cfg.borrow().doh_http3);
+        let c = cfg.borrow();
+        enable_doh(&ui, ui.as_weak(), dns_choice(&c), c.doh_http3, dns_options(&c));
     } else {
         std::thread::spawn(hange::clean_up_leftovers);
     }
@@ -1023,6 +1083,9 @@ fn refresh_network(ui: &MainWindow) {
     spawn(ui.as_weak(), lookup, |ui, ((local4, public4), (local6, public6))| {
         let show = |ip: Option<std::net::IpAddr>, none: &str| ip.map_or_else(|| none.to_string(), |ip| ip.to_string());
         let none = tr("Không có", "None");
+        if let Some(std::net::IpAddr::V4(v4)) = public4 {
+            hange::set_ecs_ip(Some(v4));
+        }
         ui.set_net_local4(show(local4, none).into());
         ui.set_net_public4(show(public4, if local4.is_some() { tr("Không lấy được", "Unavailable") } else { none }).into());
         ui.set_net_local6(show(local6, tr("Không có (chỉ IPv4)", "None (IPv4 only)")).into());
@@ -1119,8 +1182,8 @@ fn check_for_update(ui: &MainWindow, w: Weak<MainWindow>, quiet: bool) {
     });
 }
 
-fn enable_doh(ui: &MainWindow, w: Weak<MainWindow>, choice: hange::Choice, http3: bool) {
-    enable_doh_then(ui, w, choice, http3, |_, _, _| {});
+fn enable_doh(ui: &MainWindow, w: Weak<MainWindow>, choice: hange::Choice, http3: bool, opts: hange::Options) {
+    enable_doh_then(ui, w, choice, http3, opts, |_, _, _| {});
 }
 
 /// Applies DoH off the UI thread, then calls `then` on the UI thread with
@@ -1130,11 +1193,12 @@ fn enable_doh_then(
     w: Weak<MainWindow>,
     choice: hange::Choice,
     http3: bool,
+    opts: hange::Options,
     then: impl FnOnce(&MainWindow, Weak<MainWindow>, bool) + Send + 'static,
 ) {
     ui.set_log(tr("Đang bật DNS mã hóa…", "Turning encrypted DNS on…").into());
     let weak = w.clone();
-    spawn(w, move || hange::enable(choice, http3), move |ui, res| {
+    spawn(w, move || hange::enable_with_options(choice, http3, opts), move |ui, res| {
         let ok = res.is_ok();
         show_doh_result(&ui, choice, http3, res);
         then(&ui, weak, ok);
@@ -1276,7 +1340,7 @@ fn refresh_dns_stats(ui: &MainWindow, cfg: &Config, stats: &Arc<Mutex<DnsStats>>
     let wanted: Vec<DohProvider> = if on_dns_page {
         DohProvider::ALL.into_iter().filter(|&p| live.is_none_or(|s| s.provider != p || s.stat.is_none())).collect()
     } else if live.is_none() {
-        vec![hange::system_provider(dns_choice(cfg))]
+        vec![hange::system_provider_with_options(dns_choice(cfg), dns_options(cfg))]
     } else {
         Vec::new()
     };
@@ -1334,7 +1398,7 @@ fn show_dns_stats(ui: &MainWindow, live: Option<hange::PoolStatus>, stats: &DnsS
     .into());
 
     let home = in_use.or_else(|| {
-        let provider = hange::system_provider(dns_choice(cfg?));
+        let provider = hange::system_provider_with_options(dns_choice(cfg?), dns_options(cfg?));
         let i = DohProvider::ALL.iter().position(|&p| p == provider)?;
         Some((DohProvider::ALL[i], stats.measured[i].flatten()?))
     });

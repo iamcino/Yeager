@@ -62,6 +62,8 @@ pub struct Pool {
     /// Fixed: the choice, then its backup. Auto: [`AUTO_PROVIDERS`].
     members: [Arc<Upstream>; 2],
     auto: bool,
+    /// When true in Auto mode, prefer Google (index 1) because it supports EDNS Client Subnet.
+    ecs_enabled: AtomicBool,
     /// The member answering queries.
     active: AtomicUsize,
     checked_at: Mutex<Option<Instant>>,
@@ -73,24 +75,48 @@ pub struct Pool {
 }
 
 impl Pool {
+    #[allow(dead_code)]
     pub fn new(choice: Choice) -> Self {
+        Self::new_with_ecs(choice, false)
+    }
+
+    pub fn new_with_ecs(choice: Choice, ecs_enabled: bool) -> Self {
         let (members, auto) = match choice {
             Choice::Fixed(p) => ([p, backup(p)], false),
             Choice::Auto => (AUTO_PROVIDERS, true),
         };
-        Self::from_upstreams(members.map(|p| Arc::new(Upstream::new(p))), auto)
+        let pool = Self::from_upstreams(members.map(|p| Arc::new(Upstream::new(p))), auto);
+        pool.ecs_enabled.store(ecs_enabled, Ordering::Relaxed);
+        if auto && ecs_enabled {
+            // AUTO_PROVIDERS[1] is Google, which supports EDNS Client Subnet (Cloudflare strips it).
+            pool.active.store(1, Ordering::Relaxed);
+        }
+        pool
     }
 
     pub(crate) fn from_upstreams(members: [Arc<Upstream>; 2], auto: bool) -> Self {
         Self {
             members,
             auto,
+            ecs_enabled: AtomicBool::new(false),
             active: AtomicUsize::new(0),
             checked_at: Mutex::new(None),
             checking: AtomicBool::new(false),
             streak: AtomicU8::new(0),
             used_at: Mutex::new(None),
         }
+    }
+
+    pub fn set_ecs_enabled(&self, enabled: bool) {
+        self.ecs_enabled.store(enabled, Ordering::Relaxed);
+        if self.auto && enabled {
+            self.active.store(1, Ordering::Relaxed);
+            self.streak.store(0, Ordering::Relaxed);
+        }
+    }
+
+    pub fn current_provider(&self) -> DohProvider {
+        self.members[self.active()].provider()
     }
 
     fn active(&self) -> usize {
@@ -183,6 +209,14 @@ impl Pool {
     /// has been clearly faster. The first measurement switches at once.
     async fn compare(&self) {
         let i = self.active();
+        if self.auto
+            && self.ecs_enabled.load(Ordering::Relaxed)
+            && self.members[i].provider() == DohProvider::Google
+        {
+            // Keep Google as primary while ECS is enabled (Cloudflare strips ECS).
+            // Failover to Cloudflare still happens immediately in `query()` if Google fails.
+            return;
+        }
         let (current, other) = (&self.members[i], &self.members[1 - i]);
         let first = current.stat().is_none();
         if first {
