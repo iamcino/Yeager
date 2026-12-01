@@ -6,17 +6,21 @@
 //! user has visited keep opening through a short outage.
 
 use crate::pool::Pool;
-use hickory_proto::op::{Message, MessageType, ResponseCode};
+use common::DohProvider;
+use hickory_proto::op::{Edns, Message, MessageType, OpCode, ResponseCode};
+use hickory_proto::rr::rdata::opt::{ClientSubnet, EdnsOption};
 use hickory_proto::rr::{DNSClass, Name, RecordType};
 use lru::LruCache;
+use std::collections::HashMap;
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::num::NonZeroUsize;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
-use tokio::sync::oneshot;
+use tokio::sync::{broadcast, oneshot};
 
 const CACHE_SIZE: usize = 4096;
 /// Never keep an answer longer than this, whatever its TTL says.
@@ -35,10 +39,46 @@ const STALE_TTL: u32 = 30;
 /// With a stale answer at hand, how long the upstream gets before it is used.
 const STALE_AFTER: Duration = Duration::from_millis(1500);
 
+/// Runtime optimization toggles for the local DNS stub.
+pub(crate) struct StubOptions {
+    pub ecs_enabled: AtomicBool,
+    pub prefer_ipv4: AtomicBool,
+    /// Public IPv4 masked to /24 (`a.b.c.0`) in network byte order; 0 when unknown.
+    pub ecs_subnet_v4: AtomicU32,
+}
+
+impl StubOptions {
+    fn new(ecs_enabled: bool, prefer_ipv4: bool) -> Self {
+        Self {
+            ecs_enabled: AtomicBool::new(ecs_enabled),
+            prefer_ipv4: AtomicBool::new(prefer_ipv4),
+            ecs_subnet_v4: AtomicU32::new(0),
+        }
+    }
+}
+
+/// Deduplicates concurrent upstream lookups for the same [`CacheKey`].
+type InFlightMap = Mutex<HashMap<CacheKey, broadcast::Sender<Result<Message, String>>>>;
+
+struct InFlightGuard<'a> {
+    map: &'a InFlightMap,
+    key: Option<CacheKey>,
+}
+
+impl Drop for InFlightGuard<'_> {
+    fn drop(&mut self) {
+        if let Some(key) = self.key.take() {
+            self.map.lock().unwrap().remove(&key);
+        }
+    }
+}
+
 /// A running stub. Dropping it stops the listeners.
 pub struct Stub {
     pub pool: Arc<Pool>,
     pub addrs: Vec<SocketAddr>,
+    opts: Arc<StubOptions>,
+    cache: Arc<Cache>,
     stop: Option<oneshot::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -46,7 +86,17 @@ pub struct Stub {
 impl Stub {
     /// Binds every address in `addrs` (port 0 picks a free port) and serves
     /// them on a background runtime. Fails if any address cannot be bound.
+    #[allow(dead_code)]
     pub fn start(pool: Pool, addrs: &[SocketAddr]) -> io::Result<Stub> {
+        Self::start_with_options(pool, addrs, false, false)
+    }
+
+    pub fn start_with_options(
+        pool: Pool,
+        addrs: &[SocketAddr],
+        ecs_enabled: bool,
+        prefer_ipv4: bool,
+    ) -> io::Result<Stub> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("hange-stub")
@@ -54,6 +104,8 @@ impl Stub {
             .build()?;
         let pool = Arc::new(pool);
         let cache = Arc::new(Cache::new(CACHE_SIZE));
+        let opts = Arc::new(StubOptions::new(ecs_enabled, prefer_ipv4));
+        let inflight = Arc::new(InFlightMap::default());
 
         let mut bound = Vec::new();
         let mut sockets = Vec::new();
@@ -69,14 +121,31 @@ impl Stub {
 
         let (stop, stopped) = oneshot::channel::<()>();
         let served = pool.clone();
+        let cache_bg = cache.clone();
+        let opts_bg = opts.clone();
         let thread = std::thread::Builder::new()
             .name("hange-stub".into())
             .spawn(move || {
                 runtime.block_on(async move {
                     tokio::spawn(served.clone().keep_warm());
+                    if opts_bg.ecs_enabled.load(Ordering::Relaxed) {
+                        tokio::spawn(discover_ecs_subnet(opts_bg.clone()));
+                    }
                     for (udp, tcp) in sockets {
-                        tokio::spawn(serve_udp(Arc::new(udp), served.clone(), cache.clone()));
-                        tokio::spawn(serve_tcp(tcp, served.clone(), cache.clone()));
+                        tokio::spawn(serve_udp(
+                            Arc::new(udp),
+                            served.clone(),
+                            cache_bg.clone(),
+                            opts_bg.clone(),
+                            inflight.clone(),
+                        ));
+                        tokio::spawn(serve_tcp(
+                            tcp,
+                            served.clone(),
+                            cache_bg.clone(),
+                            opts_bg.clone(),
+                            inflight.clone(),
+                        ));
                     }
                     let _ = stopped.await;
                 });
@@ -86,9 +155,25 @@ impl Stub {
         Ok(Stub {
             pool,
             addrs: bound,
+            opts,
+            cache,
             stop: Some(stop),
             thread: Some(thread),
         })
+    }
+
+    pub fn set_options(&self, ecs_enabled: bool, prefer_ipv4: bool) {
+        let prev_ecs = self.opts.ecs_enabled.swap(ecs_enabled, Ordering::Relaxed);
+        let prev_v4 = self.opts.prefer_ipv4.swap(prefer_ipv4, Ordering::Relaxed);
+        self.pool.set_ecs_enabled(ecs_enabled);
+        if prev_ecs != ecs_enabled || prev_v4 != prefer_ipv4 {
+            self.cache.clear();
+        }
+    }
+
+    pub fn set_ecs_ip(&self, ip: Option<Ipv4Addr>) {
+        let masked = ip.map_or(0, mask_v4_24);
+        self.opts.ecs_subnet_v4.store(masked, Ordering::Relaxed);
     }
 }
 
@@ -103,32 +188,51 @@ impl Drop for Stub {
     }
 }
 
-async fn serve_udp(socket: Arc<UdpSocket>, pool: Arc<Pool>, cache: Arc<Cache>) {
+async fn serve_udp(
+    socket: Arc<UdpSocket>,
+    pool: Arc<Pool>,
+    cache: Arc<Cache>,
+    opts: Arc<StubOptions>,
+    inflight: Arc<InFlightMap>,
+) {
     let mut buf = vec![0u8; 4096];
     loop {
         let Ok((len, peer)) = socket.recv_from(&mut buf).await else {
             continue;
         };
         let packet = buf[..len].to_vec();
-        let (socket, pool, cache) = (socket.clone(), pool.clone(), cache.clone());
+        let (socket, pool, cache, opts, inflight) = (
+            socket.clone(),
+            pool.clone(),
+            cache.clone(),
+            opts.clone(),
+            inflight.clone(),
+        );
         tokio::spawn(async move {
-            if let Some(reply) = handle(&packet, &pool, &cache, true).await {
+            if let Some(reply) = handle(&packet, &pool, &cache, &opts, &inflight, true).await {
                 let _ = socket.send_to(&reply, peer).await;
             }
         });
     }
 }
 
-async fn serve_tcp(listener: TcpListener, pool: Arc<Pool>, cache: Arc<Cache>) {
+async fn serve_tcp(
+    listener: TcpListener,
+    pool: Arc<Pool>,
+    cache: Arc<Cache>,
+    opts: Arc<StubOptions>,
+    inflight: Arc<InFlightMap>,
+) {
     loop {
         let Ok((stream, _)) = listener.accept().await else {
             continue;
         };
-        let (pool, cache) = (pool.clone(), cache.clone());
+        let (pool, cache, opts, inflight) =
+            (pool.clone(), cache.clone(), opts.clone(), inflight.clone());
         tokio::spawn(async move {
             let _ = tokio::time::timeout(
                 Duration::from_secs(10),
-                serve_tcp_conn(stream, &pool, &cache),
+                serve_tcp_conn(stream, &pool, &cache, &opts, &inflight),
             )
             .await;
         });
@@ -139,12 +243,14 @@ async fn serve_tcp_conn(
     mut stream: TcpStream,
     pool: &Arc<Pool>,
     cache: &Arc<Cache>,
+    opts: &Arc<StubOptions>,
+    inflight: &Arc<InFlightMap>,
 ) -> io::Result<()> {
     loop {
         let len = stream.read_u16().await? as usize;
         let mut packet = vec![0u8; len];
         stream.read_exact(&mut packet).await?;
-        let Some(reply) = handle(&packet, pool, cache, false).await else {
+        let Some(reply) = handle(&packet, pool, cache, opts, inflight, false).await else {
             return Ok(());
         };
         stream.write_u16(reply.len() as u16).await?;
@@ -152,15 +258,159 @@ async fn serve_tcp_conn(
     }
 }
 
+#[inline]
+fn mask_v4_24(ip: Ipv4Addr) -> u32 {
+    u32::from(ip) & 0xFFFF_FF00
+}
+
+fn attach_ecs(query: &Message, pool: &Pool, opts: &StubOptions) -> Message {
+    if !opts.ecs_enabled.load(Ordering::Relaxed)
+        || pool.current_provider() == DohProvider::Cloudflare
+    {
+        return query.clone();
+    }
+    let raw_subnet = opts.ecs_subnet_v4.load(Ordering::Relaxed);
+    if raw_subnet == 0 {
+        return query.clone();
+    }
+    let mut out = query.clone();
+    let edns = out.edns.get_or_insert_with(Edns::new);
+    if edns.option(hickory_proto::rr::rdata::opt::EdnsCode::Subnet).is_none() {
+        edns.options_mut().insert(EdnsOption::Subnet(ClientSubnet::new(
+            IpAddr::V4(Ipv4Addr::from(raw_subnet)),
+            24,
+            0,
+        )));
+    }
+    out
+}
+
+/// Discovers the caller's public IPv4 once in the background and stores its /24
+/// prefix for EDNS Client Subnet (RFC 7871) Geo-DNS routing.
+async fn discover_ecs_subnet(opts: Arc<StubOptions>) {
+    let fetch = async {
+        let mut stream = TcpStream::connect(("1.1.1.1", 80)).await.ok()?;
+        stream
+            .write_all(b"GET /cdn-cgi/trace HTTP/1.1\r\nHost: 1.1.1.1\r\nConnection: close\r\n\r\n")
+            .await
+            .ok()?;
+        let mut buf = Vec::with_capacity(1024);
+        stream.read_to_end(&mut buf).await.ok()?;
+        let text = std::str::from_utf8(&buf).ok()?;
+        for line in text.lines() {
+            if let Some(ip_str) = line.strip_prefix("ip=") {
+                if let Ok(ip) = ip_str.trim().parse::<Ipv4Addr>() {
+                    return Some(ip);
+                }
+            }
+        }
+        None
+    };
+    if let Ok(Some(ip)) = tokio::time::timeout(Duration::from_secs(3), fetch).await {
+        opts.ecs_subnet_v4.store(mask_v4_24(ip), Ordering::Relaxed);
+    }
+}
+
+/// Resolves an uncached query upstream, coalescing concurrent identical lookups
+/// (singleflight) so bursty page loads only send one DoH request per name.
+async fn resolve_upstream(
+    key: Option<CacheKey>,
+    query: Message,
+    pool: Arc<Pool>,
+    cache: Arc<Cache>,
+    opts: Arc<StubOptions>,
+    inflight: Arc<InFlightMap>,
+) -> Result<Message, String> {
+    if let Some(ref k) = key {
+        let maybe_rx = {
+            let mut map = inflight.lock().unwrap();
+            if let Some(tx) = map.get(k) {
+                Some(tx.subscribe())
+            } else {
+                let (tx, _) = broadcast::channel(1);
+                map.insert(k.clone(), tx);
+                None
+            }
+        };
+        if let Some(mut rx) = maybe_rx {
+            return match rx.recv().await {
+                Ok(res) => res,
+                Err(_) => Err("coalesced query cancelled".into()),
+            };
+        }
+    }
+
+    let _guard = key.as_ref().map(|k| InFlightGuard {
+        map: &inflight,
+        key: Some(k.clone()),
+    });
+
+    let upstream_query = attach_ecs(&query, &pool, &opts);
+    let res = pool.query(&upstream_query).await.map(|(answer, _)| answer);
+    if let (Ok(answer), Some(k)) = (&res, &key) {
+        cache.put(k.clone(), answer);
+    }
+    if let Some(ref k) = key {
+        if let Some(tx) = inflight.lock().unwrap().get(k) {
+            let _ = tx.send(res.clone());
+        }
+    }
+    res
+}
+
+fn empty_aaaa_response(query: &Message) -> Message {
+    let mut resp = Message::response(query.metadata.id, OpCode::Query);
+    resp.metadata.recursion_desired = query.metadata.recursion_desired;
+    resp.metadata.recursion_available = true;
+    resp.metadata.response_code = ResponseCode::NoError;
+    resp.queries = query.queries.clone();
+    resp
+}
+
 /// Answers one wire-format query. `None` drops packets that are not queries.
-async fn handle(packet: &[u8], pool: &Arc<Pool>, cache: &Arc<Cache>, udp: bool) -> Option<Vec<u8>> {
+async fn handle(
+    packet: &[u8],
+    pool: &Arc<Pool>,
+    cache: &Arc<Cache>,
+    opts: &Arc<StubOptions>,
+    inflight: &Arc<InFlightMap>,
+    udp: bool,
+) -> Option<Vec<u8>> {
     let query = Message::from_vec(packet).ok()?;
     if query.metadata.message_type != MessageType::Query {
         return None;
     }
+
+    // IPv6 stall guard: suppress AAAA for public hosts when Prefer IPv4 is active.
+    if opts.prefer_ipv4.load(Ordering::Relaxed)
+        && query.queries.len() == 1
+        && query.queries[0].query_type == RecordType::AAAA
+    {
+        let name = query.queries[0].name.to_ascii();
+        if !name.eq_ignore_ascii_case("localhost.") && !name.to_ascii_lowercase().ends_with(".local.") {
+            let resp = empty_aaaa_response(&query);
+            return resp.to_vec().ok();
+        }
+    }
+
     let key = CacheKey::of(&query);
     let answer = match key.as_ref().and_then(|k| cache.get(k)) {
-        Some(mut cached) => {
+        Some((mut cached, needs_refresh)) => {
+            if needs_refresh {
+                if let Some(k) = key.clone() {
+                    let already = inflight.lock().unwrap().contains_key(&k);
+                    if !already {
+                        tokio::spawn(resolve_upstream(
+                            Some(k),
+                            query.clone(),
+                            pool.clone(),
+                            cache.clone(),
+                            opts.clone(),
+                            inflight.clone(),
+                        ));
+                    }
+                }
+            }
             cached.metadata.id = query.metadata.id;
             cached
         }
@@ -168,22 +418,23 @@ async fn handle(packet: &[u8], pool: &Arc<Pool>, cache: &Arc<Cache>, udp: bool) 
             let stale = key.as_ref().and_then(|k| cache.get_stale(k));
             // Spawned so that, if the stale answer goes out first, the query
             // still finishes and refreshes the cache.
-            let ask = {
-                let (pool, cache, query) = (pool.clone(), cache.clone(), query.clone());
-                tokio::spawn(async move {
-                    let result = pool.query(&query).await;
-                    if let (Ok((answer, _)), Some(key)) = (&result, key) {
-                        cache.put(key, answer);
-                    }
-                    result
-                })
-            };
+            let ask = tokio::spawn(resolve_upstream(
+                key,
+                query.clone(),
+                pool.clone(),
+                cache.clone(),
+                opts.clone(),
+                inflight.clone(),
+            ));
             let result = match stale {
                 Some(_) => tokio::time::timeout(STALE_AFTER, ask).await.ok(),
                 None => Some(ask.await),
             };
             match (result, stale) {
-                (Some(Ok(Ok((answer, _)))), _) => answer,
+                (Some(Ok(Ok(mut answer))), _) => {
+                    answer.metadata.id = query.metadata.id;
+                    answer
+                }
                 (_, Some(mut stale)) => {
                     stale.metadata.id = query.metadata.id;
                     stale
@@ -244,16 +495,22 @@ impl Cache {
         Cache(Mutex::new(LruCache::new(NonZeroUsize::new(size).unwrap())))
     }
 
-    /// The cached answer with every TTL counted down by its age. Expired
-    /// entries stay (for [`Cache::get_stale`]) until the LRU drops them.
-    fn get(&self, key: &CacheKey) -> Option<Message> {
+    /// The cached answer with every TTL counted down by its age, plus whether
+    /// it is near expiry and should be refreshed in the background.
+    fn get(&self, key: &CacheKey) -> Option<(Message, bool)> {
         let mut cache = self.0.lock().unwrap();
         let entry = cache.get(key)?;
         let age = entry.stored.elapsed().as_secs().min(u32::MAX as u64) as u32;
         if age >= entry.ttl {
             return None;
         }
-        Some(with_ttl(&entry.answer, |ttl| ttl.saturating_sub(age).max(1)))
+        let needs_refresh = age >= entry.ttl.saturating_mul(5) / 6;
+        let msg = with_ttl(&entry.answer, |ttl| ttl.saturating_sub(age).max(1));
+        Some((msg, needs_refresh))
+    }
+
+    fn clear(&self) {
+        self.0.lock().unwrap().clear();
     }
 
     /// An expired answer still within [`MAX_STALE`], with a short TTL.
@@ -322,6 +579,7 @@ fn cache_ttl(answer: &Message) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pool::Choice;
     use crate::upstream::Upstream;
     use common::DohProvider;
     use hickory_proto::op::{OpCode, Query};
@@ -400,8 +658,9 @@ mod tests {
         let cache = Cache::new(8);
         let key = CacheKey::of(&query("discord.com.")).unwrap();
         cache.put(key.clone(), &answer("discord.com.", 300));
-        let hit = cache.get(&key).unwrap();
+        let (hit, needs_refresh) = cache.get(&key).unwrap();
         assert_eq!(hit.answers[0].ttl, 300);
+        assert!(!needs_refresh);
 
         let zero = CacheKey::of(&query("zero.example.")).unwrap();
         cache.put(zero.clone(), &answer("zero.example.", 0));
@@ -439,5 +698,60 @@ mod tests {
             Some(MAX_TTL)
         );
         assert_eq!(cache_ttl(&answer("short.example.", 5)), Some(MIN_TTL));
+    }
+
+    #[test]
+    fn ecs_subnet_masked_to_24_and_skipped_for_cloudflare() {
+        let opts = StubOptions::new(true, false);
+        opts.ecs_subnet_v4
+            .store(mask_v4_24("113.161.82.45".parse().unwrap()), Ordering::Relaxed);
+
+        let q = query("www.themoviedb.org.");
+
+        let google_pool = Pool::new_with_ecs(Choice::Fixed(DohProvider::Google), true);
+        let q_google = attach_ecs(&q, &google_pool, &opts);
+        let subnet = q_google
+            .edns
+            .as_ref()
+            .and_then(|e| e.option(hickory_proto::rr::rdata::opt::EdnsCode::Subnet));
+        assert!(subnet.is_some());
+        if let Some(EdnsOption::Subnet(cs)) = subnet {
+            assert_eq!(cs.addr(), IpAddr::V4("113.161.82.0".parse().unwrap()));
+            assert_eq!(cs.source_prefix(), 24);
+        }
+
+        let cf_pool = Pool::new_with_ecs(Choice::Fixed(DohProvider::Cloudflare), true);
+        let q_cf = attach_ecs(&q, &cf_pool, &opts);
+        assert!(q_cf.edns.is_none());
+    }
+
+    #[tokio::test]
+    async fn prefer_ipv4_suppresses_public_aaaa_without_upstream() {
+        let dead = || {
+            Arc::new(Upstream::with_addrs(
+                DohProvider::Google,
+                vec!["127.0.0.1:1".parse().unwrap()],
+            ))
+        };
+        let pool = Arc::new(Pool::from_upstreams([dead(), dead()], false));
+        let cache = Arc::new(Cache::new(8));
+        let opts = Arc::new(StubOptions::new(false, true));
+        let inflight = Arc::new(InFlightMap::default());
+
+        let mut q = Message::query();
+        q.metadata.id = 99;
+        q.metadata.recursion_desired = true;
+        q.add_query(Query::query(
+            Name::from_str("www.themoviedb.org.").unwrap(),
+            RecordType::AAAA,
+        ));
+        let bytes = q.to_vec().unwrap();
+        let reply_bytes = handle(&bytes, &pool, &cache, &opts, &inflight, true)
+            .await
+            .unwrap();
+        let reply = Message::from_vec(&reply_bytes).unwrap();
+        assert_eq!(reply.metadata.id, 99);
+        assert_eq!(reply.metadata.response_code, ResponseCode::NoError);
+        assert!(reply.answers.is_empty());
     }
 }
