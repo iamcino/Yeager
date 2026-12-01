@@ -6,6 +6,14 @@ All notable changes to Yeager are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-01
+### Added
+- **Nearest CDN routing (ECS):** encrypted DNS can now send your /24 subnet to providers that support EDNS Client Subnet and prefers Google in Auto mode, so CDNs such as CloudFront, Akamai and BunnyCDN answer with the server nearest you. On by default; toggle it on the DNS page.
+- **Prefer IPv4:** a new DNS toggle that returns empty IPv6 (AAAA) answers so apps stop stalling when your ISP's international IPv6 route is degraded. Off by default.
+- **Faster DNS under load:** duplicate lookups for the same name are merged into one request, and popular names are refreshed in the background before their answers expire.
+- Fresh installs now start with the DNS provider mode set to Auto.
+- **Adobe Creative Cloud and Delta Force connections, fixed:** their licensing, sign-in and game endpoints now pass through untouched, ending the offline errors and connection failures the transport resilience could cause.
+
 ## [1.1.14] - 2026-12-01
 ### Fixed
 - **Collapsed window on show, fixed:** a frameless window could shrink below its minimum size and stay collapsed when shown. The app now enforces a minimum inner size of 700x500 logical pixels, restores the window to 860x600 when it would otherwise open too small, and no longer remembers a minimized or undersized window size.

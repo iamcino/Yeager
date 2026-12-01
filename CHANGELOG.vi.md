@@ -6,6 +6,14 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [1.2.0] - 2026-12-01
+### Đã thêm
+- **Định tuyến CDN gần nhất (ECS):** DNS mã hoá nay có thể gửi subnet /24 của bạn tới nhà cung cấp hỗ trợ EDNS Client Subnet và ưu tiên Google ở chế độ Tự động, để các CDN như CloudFront, Akamai, BunnyCDN trả về máy chủ gần bạn nhất. Bật mặc định; tắt/mở ở trang DNS.
+- **Ưu tiên IPv4:** công tắc DNS mới trả về rỗng bản ghi IPv6 (AAAA) để ứng dụng không bị treo khi tuyến IPv6 quốc tế của nhà mạng bị nghẽn. Tắt mặc định.
+- **DNS nhanh hơn khi tải nặng:** các truy vấn trùng tên được gộp thành một yêu cầu, và tên phổ biến được làm mới ngầm trước khi đáp án hết hạn.
+- Bản cài mới nay bắt đầu với chế độ nhà cung cấp DNS là Tự động.
+- **Kết nối Adobe Creative Cloud và Delta Force, đã sửa:** các đầu mối cấp phép, đăng nhập và máy chủ game của chúng nay đi thẳng không can thiệp, chấm dứt lỗi ngoại tuyến và rớt kết nối mà lớp ổn định truyền tải có thể gây ra.
+
 ## [1.1.14] - 2026-12-01
 ### Đã sửa
 - **Cửa sổ bị co nhỏ khi hiện lên, đã sửa:** cửa sổ frameless có thể co xuống dưới kích thước tối thiểu rồi giữ nguyên khi hiện lên. App nay ép kích thước trong tối thiểu 700x500 pixel logic, khôi phục cửa sổ về 860x600 khi nó mở ra quá nhỏ, và không còn ghi nhớ kích thước của cửa sổ đang thu nhỏ hay quá nhỏ.
