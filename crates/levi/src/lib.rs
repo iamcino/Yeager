@@ -180,6 +180,13 @@ pub const GAME_PLATFORM_DOMAINS: &[&str] = &[
     "neteasegames.com",
     "163.com",
     "127.net",
+    "intlgame.com",
+    "proximabeta.com",
+    "playdeltaforce.com",
+    "levelinfinite.com",
+    "gcloudsdk.com",
+    "anticheatexpert.com",
+    "garenacdn.com",
     "xboxlive.com",
     "playfabapi.com",
 ];
@@ -291,8 +298,24 @@ pub const UNIFIED_COMPAT_DOMAINS: &[&str] = &[
     "neteasegames.com",
     "163.com",
     "127.net",
+    "intlgame.com",
+    "proximabeta.com",
+    "playdeltaforce.com",
+    "levelinfinite.com",
+    "gcloudsdk.com",
+    "anticheatexpert.com",
+    "garenacdn.com",
     "xboxlive.com",
     "playfabapi.com",
+
+    // Creative & Productivity suites sensitive to TLS ClientHello fragmentation (Adobe Creative Cloud)
+    "adobe.com",
+    "adobe.io",
+    "adobelogin.com",
+    "adobesc.com",
+    "typekit.net",
+    "typekit.com",
+    "ftcdn.net",
 ];
 
 /// Reason why an outbound TLS connection was passed through raw.
@@ -401,6 +424,23 @@ pub fn is_cloud_storage_endpoint(domain: &str) -> bool {
     if matches_host(&lower, "easebar.com")
         || matches_host(&lower, "127.net")
         || matches_host(&lower, "eac-cdn.com")
+    {
+        return true;
+    }
+
+    // Delta Force / Level Infinite / Tencent GCloud & ACE Anti-Cheat (always raw pass-through)
+    if matches_host(&lower, "intlgame.com")
+        || matches_host(&lower, "gcloudsdk.com")
+        || matches_host(&lower, "anticheatexpert.com")
+        || matches_host(&lower, "garenacdn.com")
+    {
+        return true;
+    }
+
+    // Adobe Creative Cloud licensing, IMS auth, and cloud storage API (always raw pass-through)
+    if matches_host(&lower, "adobe.io")
+        || matches_host(&lower, "adobelogin.com")
+        || matches_host(&lower, "adobe.com")
     {
         return true;
     }
@@ -1116,6 +1156,9 @@ mod tests {
         assert_eq!(evaluate_pass_through(Some("dota2.com"), true, &custom), Some(PassThroughReason::Compat));
         assert_eq!(evaluate_pass_through(Some("api.epicgames.dev"), true, &custom), Some(PassThroughReason::Compat));
         assert_eq!(evaluate_pass_through(Some("marvelrivals.com"), true, &custom), Some(PassThroughReason::Compat));
+        assert_eq!(evaluate_pass_through(Some("playdeltaforce.com"), true, &custom), Some(PassThroughReason::Compat));
+        assert_eq!(evaluate_pass_through(Some("privacy.proximabeta.com"), true, &custom), Some(PassThroughReason::Compat));
+        assert_eq!(evaluate_pass_through(Some("use.typekit.net"), true, &custom), Some(PassThroughReason::Compat));
 
         // Steam platform domains (Store, Community, API, etc.) MUST NOT be bypassed by Compatibility Mode!
         // They are actively blocked by ISP DPI in Vietnam and require transport resilience stabilization.
@@ -1291,6 +1334,12 @@ mod tests {
         assert!(is_cloud_storage_endpoint("unisdk.easebar.com"));
         assert!(is_cloud_storage_endpoint("x20na.gdl.easebar.com"));
         assert!(is_cloud_storage_endpoint("nosdn.127.net"));
+        assert!(is_cloud_storage_endpoint("playernetwork.intlgame.com"));
+        assert!(is_cloud_storage_endpoint("anticheatexpert.com"));
+        assert!(is_cloud_storage_endpoint("gcloudsdk.com"));
+        assert!(is_cloud_storage_endpoint("lm.licenses.adobe.com"));
+        assert!(is_cloud_storage_endpoint("ims-na1.adobelogin.com"));
+        assert!(is_cloud_storage_endpoint("cc-api-storage.adobe.io"));
 
         // Non-storage domains that must be stabilized (must NOT match)
         assert!(!is_cloud_storage_endpoint("store.steampowered.com"));
