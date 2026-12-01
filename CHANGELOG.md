@@ -6,6 +6,10 @@ All notable changes to Yeager are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.14] - 2026-12-01
+### Fixed
+- **Collapsed window on show, fixed:** a frameless window could shrink below its minimum size and stay collapsed when shown. The app now enforces a minimum inner size of 700x500 logical pixels, restores the window to 860x600 when it would otherwise open too small, and no longer remembers a minimized or undersized window size.
+
 ## [1.1.13] - 2026-11-29
 ### Fixed
 - **Dota 2 and Marvel Rivals server connections, fixed:** Dota 2 relay connections and the Marvel Rivals sign-in and update services were not covered yet, so the games could fail to connect. Their relay, service, and anti-cheat addresses are covered now, and the publisher update and probe services pass through untouched.

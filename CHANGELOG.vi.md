@@ -6,6 +6,10 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [1.1.14] - 2026-12-01
+### Đã sửa
+- **Cửa sổ bị co nhỏ khi hiện lên, đã sửa:** cửa sổ frameless có thể co xuống dưới kích thước tối thiểu rồi giữ nguyên khi hiện lên. App nay ép kích thước trong tối thiểu 700x500 pixel logic, khôi phục cửa sổ về 860x600 khi nó mở ra quá nhỏ, và không còn ghi nhớ kích thước của cửa sổ đang thu nhỏ hay quá nhỏ.
+
 ## [1.1.13] - 2026-11-29
 ### Đã sửa
 - **Kết nối máy chủ của Dota 2 và Marvel Rivals, đã sửa:** kết nối relay của Dota 2 cùng các dịch vụ đăng nhập và cập nhật của Marvel Rivals chưa được phủ nên game có thể không kết nối được. Nay các địa chỉ relay, dịch vụ và chống gian lận của chúng đã được phủ, và các dịch vụ cập nhật cùng thăm dò của nhà phát hành đi qua nguyên vẹn.
