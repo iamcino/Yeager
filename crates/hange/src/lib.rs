@@ -13,6 +13,7 @@
 //! than plaintext. If port 53 is taken, or the stub is switched off, only
 //! Windows DoH is used.
 
+pub mod detect;
 mod pool;
 mod stub;
 mod system;
