@@ -666,3 +666,14 @@ pub fn verify_system_split(
     verify_split_system(last_applied, deferred)
 }
 
+
+
+pub fn verify_system(last_applied: &HashMap<String, DnsTuple>, deferred: bool) -> Result<()> {
+    verify_split_system(last_applied, deferred)
+}
+
+pub fn clean_up_leftovers_split(last_applied: &HashMap<String, DnsTuple>) {
+    reset_split(last_applied);
+}
+
+pub fn reset_split(_last_applied: &HashMap<String, DnsTuple>) {}
