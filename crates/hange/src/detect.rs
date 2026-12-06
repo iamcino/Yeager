@@ -1145,6 +1145,66 @@ mod tests {
         assert!(!managed.contains(&"g".to_string()));
         assert!(!h.is_managed("g"));
     }
+
+    #[test]
+    fn hysteresis_losing_gateway_stays_managed_no_flap() {
+        let mut h = GatewayHysteresis::default();
+        let base = Adapter {
+            guid: "eth0".into(),
+            friendly_name: "Ethernet".into(),
+            description: "Intel".into(),
+            up: true,
+            has_gateway: true,
+            dns_servers: vec![],
+            gateways: vec![],
+            component_id: None,
+            dns_suffix: String::new(),
+        };
+        assert!(h.tick(&[base.clone()]).is_empty());
+        assert!(h.tick(&[base.clone()]).contains(&"eth0".to_string()));
+        // Gateway lost transiently: stays managed, no flap.
+        let mut down = base.clone();
+        down.has_gateway = false;
+        assert!(h.tick(&[down.clone()]).contains(&"eth0".to_string()));
+        assert!(h.is_managed("eth0"));
+        assert!(h.tick(&[down]).contains(&"eth0".to_string()));
+        // Gateway back: still managed immediately (no re-wait).
+        assert!(h.tick(&[base]).contains(&"eth0".to_string()));
+    }
+
+    #[test]
+    fn guid_normalization_braced_vs_unbraced() {
+        assert_eq!(
+            normalize_guid("{4D36E972-E325-11CE-BFC1-08002BE10318}"),
+            normalize_guid("4d36e972-e325-11ce-bfc1-08002be10318")
+        );
+        assert_eq!(normalize_guid("  {ABC}  "), "abc");
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn cli_reader_small_output() {
+        let out = run_cli(&["cmd".to_string()], &["/C", "echo hello"]);
+        assert!(out.is_some_and(|s| s.contains("hello")));
+        // Missing program yields None without hanging.
+        assert!(run_cli(&["definitely-not-a-program-xyz".to_string()], &["--json"]).is_none());
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn cli_reader_returns_large_output() {
+        // ~300KB of output exceeds any pipe buffer: proves the drain thread
+        // keeps the child from blocking.
+        let out = run_cli(
+            &["cmd".to_string()],
+            &[
+                "/C",
+                "for /L %i in (1,1,3000) do @echo XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+            ],
+        );
+        let s = out.expect("large CLI output must be captured");
+        assert!(s.len() > 200_000, "got {} bytes", s.len());
+    }
 }
 
 
@@ -1166,6 +1226,8 @@ pub struct DetectionSnapshot {
     pub lan_snapshots: HashMap<String, LanSnapshot>,
     pub route_all_netbird: bool,
     pub route_all_effective: bool,
+    pub validated_lan_candidates: Vec<IpAddr>,
+    pub custom_server_probe_ok: Option<bool>,
 }
 
 pub fn enumerate_adapters() -> Vec<Adapter> {
@@ -1328,7 +1390,7 @@ fn lookup_component_id(guid: &str) -> Option<String> {
         let wide2: Vec<u16> = OsStr::new(&sub_path).encode_wide().chain(Some(0)).collect();
         if unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, wide2.as_ptr(), 0, KEY_READ, &mut hsub) } == 0 {
             // read NetCfgInstanceId
-            let mut id = read_reg_string(hsub, "NetCfgInstanceId");
+            let id = read_reg_string(hsub, "NetCfgInstanceId");
             if let Some(ref v) = id {
                 if normalize_guid(v) == normalize_guid(guid) {
                     let cid = read_reg_string(hsub, "ComponentId");
@@ -1370,12 +1432,6 @@ fn read_reg_string(hkey: windows_sys::Win32::System::Registry::HKEY, value: &str
     } else {
         None
     }
-}
-
-// helper to parse guid not needed; enumerate uses raw guid string.
-
-fn parse_guid_helper(s: &str) -> Option<String> {
-    Some(s.to_string())
 }
 
 pub fn detect_netbird() -> NetBirdDetection {
@@ -1567,6 +1623,36 @@ pub fn refresh_detection_snapshot(
     lan_snapshots.retain(|g, _| managed.contains(g));
     let netbird = detect_netbird();
     let tailscale = detect_tailscale();
+    // validated LAN candidates (probed)
+    let gws_all: Vec<IpAddr> = lan_snapshots.values().flat_map(|s| s.gateways.clone()).collect();
+    let mut candidates: Vec<IpAddr> = Vec::new();
+    for snap in lan_snapshots.values() {
+        for ip in &snap.dns_servers {
+            if !candidates.contains(ip) { candidates.push(*ip); }
+        }
+        for ip in &snap.gateways {
+            if !candidates.contains(ip) { candidates.push(*ip); }
+        }
+    }
+    let mut validated: Vec<IpAddr> = Vec::new();
+    for ip in candidates {
+        if ip.is_loopback() || ip.is_unspecified() { continue; }
+        if is_yeager_doh_ip(ip) { continue; }
+        if validate_secondary_candidate(ip) {
+            validated.push(ip);
+        }
+    }
+    validated.sort_by_key(|ip| match classify_candidate(*ip, &gws_all) {
+        TrustClass::Gateway => 0,
+        TrustClass::PrivateIp => 1,
+        TrustClass::PublicIp => 2,
+    });
+    let mut deduped: Vec<IpAddr> = Vec::new();
+    for ip in validated {
+        if !deduped.contains(&ip) { deduped.push(ip); }
+    }
+    let validated = deduped;
+
     let catch_all = read_catch_all_nrpt_with_resolvers(&netbird.resolvers);
     let route_all_netbird = netbird.route_all;
     let route_all_effective = route_all_netbird && catch_all.owner == CatchAllOwner::NetBird;
@@ -1579,6 +1665,8 @@ pub fn refresh_detection_snapshot(
         lan_snapshots: lan_snapshots.clone(),
         route_all_netbird,
         route_all_effective,
+        validated_lan_candidates: validated,
+        custom_server_probe_ok: None,
     }
 }
 
@@ -1596,8 +1684,8 @@ pub fn build_table(
     tailscale_enabled: bool,
     custom_server: Option<&str>,
     stub_listeners: &[IpAddr],
+    custom_probe_ok: Option<bool>,
 ) -> crate::split::SplitDnsTable {
-    use crate::split::SplitDnsTable;
     let mut table = crate::split::SplitDnsTable::default();
     if netbird_enabled {
         let nb = &snapshot.netbird;
@@ -1627,35 +1715,22 @@ pub fn build_table(
     }
     table.lan_suffixes = lan_suffixes;
 
-    // LAN candidates
+    // LAN candidates: probed once in refresh_detection_snapshot; filter here
+    // without probing (stub listeners and Yeager DoH are config-dependent).
     let gws_all: Vec<IpAddr> = snapshot.lan_snapshots.values().flat_map(|s| s.gateways.clone()).collect();
-    let mut candidates: Vec<IpAddr> = Vec::new();
-    for snap in snapshot.lan_snapshots.values() {
-        for ip in &snap.dns_servers {
-            if !candidates.contains(ip) {
-                candidates.push(*ip);
-            }
-        }
-        for ip in &snap.gateways {
-            if !candidates.contains(ip) {
-                candidates.push(*ip);
-            }
-        }
-    }
-    // exclude loopback, unspecified, stub listeners, yeager doh
     let mut validated: Vec<IpAddr> = Vec::new();
-    for ip in candidates {
+    for ip in &snapshot.validated_lan_candidates {
         if ip.is_loopback() || ip.is_unspecified() {
             continue;
         }
-        if stub_listeners.contains(&ip) {
+        if stub_listeners.contains(ip) {
             continue;
         }
-        if is_yeager_doh_ip(ip) {
+        if is_yeager_doh_ip(*ip) {
             continue;
         }
-        if crate::detect::validate_secondary_candidate(ip) {
-            validated.push(ip);
+        if !validated.contains(ip) {
+            validated.push(*ip);
         }
     }
     // order by trust class
@@ -1677,9 +1752,9 @@ pub fn build_table(
         let mut lan_resolvers = Vec::new();
         if let Some(custom) = custom_server {
             let stubs = stub_listeners.to_vec();
-            if crate::detect::validate_lan_custom_server(custom, &stubs) {
+            if validate_lan_custom_server(custom, &stubs) {
                 if let Ok(ip) = custom.trim().parse::<IpAddr>() {
-                    if crate::detect::probe_dns(ip, 800) {
+                    if custom_probe_ok != Some(false) {
                         lan_resolvers.push(ip.to_string());
                     } else {
                         lan_resolvers = validated.iter().map(|ip| ip.to_string()).collect();

@@ -834,6 +834,36 @@ mod tests {
         assert!(q_cf.edns.is_none());
     }
 
+    #[test]
+    fn cache_ttl_non_public_clamps_long_to_300() {
+        for route in [crate::split::Route::Lan, crate::split::Route::NetBird, crate::split::Route::Tailscale] {
+            assert_eq!(cache_ttl(route, &answer("big.example.", 86400)), Some(300));
+        }
+    }
+
+    #[test]
+    fn cache_ttl_non_public_raises_short_to_5() {
+        for route in [crate::split::Route::Lan, crate::split::Route::NetBird, crate::split::Route::Tailscale] {
+            assert_eq!(cache_ttl(route, &answer("short.example.", 3)), Some(5));
+        }
+    }
+
+    #[test]
+    fn cache_ttl_non_public_negative_is_5() {
+        for route in [crate::split::Route::Lan, crate::split::Route::NetBird, crate::split::Route::Tailscale] {
+            let mut nx = Message::response(1, OpCode::Query);
+            nx.metadata.response_code = ResponseCode::NXDomain;
+            assert_eq!(cache_ttl(route, &nx), Some(5));
+        }
+    }
+
+    #[test]
+    fn cache_ttl_non_public_zero_ttl_is_none() {
+        for route in [crate::split::Route::Lan, crate::split::Route::NetBird, crate::split::Route::Tailscale] {
+            assert_eq!(cache_ttl(route, &answer("zero.example.", 0)), None);
+        }
+    }
+
     #[tokio::test]
     async fn prefer_ipv4_suppresses_public_aaaa_without_upstream() {
         let dead = || {

@@ -93,6 +93,11 @@ fn dns_options(cfg: &Config) -> hange::Options {
     hange::Options {
         ecs_enabled: cfg.dns_ecs_enabled,
         prefer_ipv4: cfg.dns_prefer_ipv4,
+        dns_split_enabled: cfg.dns_split_enabled,
+        dns_split_lan_enabled: cfg.dns_split_lan_enabled,
+        dns_split_netbird_enabled: cfg.dns_split_netbird_enabled,
+        dns_split_tailscale_enabled: cfg.dns_split_tailscale_enabled,
+        dns_lan_custom_server: cfg.dns_lan_custom_server.clone(),
     }
 }
 

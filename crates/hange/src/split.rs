@@ -333,11 +333,16 @@ pub fn forward_udp(server: &str, query: &Message, budget_ms: u64) -> ForwardOutc
 }
 
 pub fn tcp_query(ip: IpAddr, query_bytes: &[u8], deadline: Instant) -> Option<Message> {
+    tcp_query_sockaddr(&SocketAddr::new(ip, 53), query_bytes, deadline)
+}
+
+// Port seam for tests: same 2-byte framing exchange against any socket address.
+pub fn tcp_query_sockaddr(addr: &SocketAddr, query_bytes: &[u8], deadline: Instant) -> Option<Message> {
     use std::io::{Read, Write};
-    let remaining = || deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
+    let remaining = || deadline.saturating_duration_since(Instant::now());
     let r = remaining();
     if r.is_zero() { return None; }
-    let mut stream = std::net::TcpStream::connect_timeout(&SocketAddr::new(ip, 53), r).ok()?;
+    let mut stream = std::net::TcpStream::connect_timeout(addr, r).ok()?;
     let _ = stream.set_write_timeout(Some(remaining()));
     let mut frame = Vec::with_capacity(2 + query_bytes.len());
     frame.extend_from_slice(&(query_bytes.len() as u16).to_be_bytes());
@@ -563,7 +568,7 @@ mod tests {
 
     #[test]
     fn strip_ecs_preserves_other() {
-        let mut q = Message::query();
+        let q = Message::query();
         // add edns with subnet + do bit not represented; just ensure no panic
         let out = strip_ecs(&q);
         assert_eq!(out.queries, q.queries);
@@ -582,16 +587,140 @@ mod tests {
         assert_eq!(map_upstream_rcode(Route::NetBird, ResponseCode::Refused), ResponseCode::NXDomain);
         assert_eq!(map_upstream_rcode(Route::Lan, ResponseCode::ServFail), ResponseCode::ServFail);
     }
+
+    fn full_tailscale_zones() -> Vec<String> {
+        (64..=127).map(|i| format!("{}.100.in-addr.arpa", i)).collect()
+    }
+
+    fn ptr_for_v6(addr: std::net::Ipv6Addr) -> String {
+        let hex: String = addr.segments().iter().map(|s| format!("{:04x}", s)).collect();
+        let mut labels: Vec<String> = hex.chars().rev().map(|c| c.to_string()).collect();
+        labels.push("ip6.arpa".to_string());
+        labels.join(".") + "."
+    }
+
+    #[test]
+    fn ipv6_ptr_ula_is_lan() {
+        let t = SplitDnsTable::default();
+        let name = ptr_for_v6("fd00::1".parse().unwrap());
+        assert_eq!(t.classify(&name), Route::Lan);
+    }
+
+    #[test]
+    fn ipv6_ptr_link_local_is_lan() {
+        let t = SplitDnsTable::default();
+        let name = ptr_for_v6("fe80::1".parse().unwrap());
+        assert_eq!(t.classify(&name), Route::Lan);
+    }
+
+    #[test]
+    fn ipv6_ptr_public_is_public() {
+        let t = SplitDnsTable::default();
+        let name = ptr_for_v6("2606:4700:4700::1111".parse().unwrap());
+        assert_eq!(t.classify(&name), Route::Public);
+    }
+
+    #[test]
+    fn ipv4_ptr_164_100_boundary_not_tailscale() {
+        let mut t = SplitDnsTable::default();
+        t.tailscale_reverse_zones = full_tailscale_zones();
+        // 100.164.x.x is outside 100.64/10 (second octet 164 > 127).
+        assert_eq!(t.classify("1.1.164.100.in-addr.arpa."), Route::Public);
+        // Sanity: inside the range still routes to Tailscale.
+        assert_eq!(t.classify("100.100.100.100.in-addr.arpa."), Route::Tailscale);
+    }
+
+    #[test]
+    fn refresh_never_selects_pool_for_non_public() {
+        for route in [
+            Route::Localhost,
+            Route::LocalNx,
+            Route::Lan,
+            Route::NetBird,
+            Route::Tailscale,
+        ] {
+            assert!(!refresh_via_pool(route), "{:?} must not refresh via pool", route);
+        }
+        assert!(refresh_via_pool(Route::Public));
+    }
+
+    #[test]
+    fn strip_ecs_removes_subnet_keeps_other_options() {
+        use hickory_proto::op::Edns;
+        use hickory_proto::rr::rdata::opt::{ClientSubnet, EdnsCode, EdnsOption};
+        let mut q = Message::query();
+        let edns = q.edns.get_or_insert_with(Edns::new);
+        edns.options_mut().insert(EdnsOption::Subnet(ClientSubnet::new(
+            std::net::IpAddr::V4(std::net::Ipv4Addr::new(192, 0, 2, 1)),
+            24,
+            0,
+        )));
+        edns.options_mut().insert(EdnsOption::Unknown(65001, vec![9, 9, 9]));
+        let out = strip_ecs(&q);
+        let out_edns = out.edns.as_ref().expect("edns kept");
+        assert!(out_edns.option(EdnsCode::Subnet).is_none());
+        assert!(out_edns.option(EdnsCode::Unknown(65001)).is_some());
+    }
+
+    #[test]
+    fn tcp_frame_roundtrip() {
+        let mut msg = Message::query();
+        msg.metadata.id = 0xbeef;
+        let bytes = msg.to_vec().unwrap();
+        let frame = encode_tcp_frame(&bytes);
+        assert_eq!(frame.len(), 2 + bytes.len());
+        let back = decode_tcp_frame(&frame).unwrap();
+        assert_eq!(back.metadata.id, 0xbeef);
+        assert!(decode_tcp_frame(&[]).is_none());
+        assert!(decode_tcp_frame(&[0x00]).is_none());
+    }
+
+    #[test]
+    fn tcp_query_deadline_passed_returns_none() {
+        let past = Instant::now() - Duration::from_secs(1);
+        assert!(tcp_query("127.0.0.1".parse().unwrap(), &[0u8; 12], past).is_none());
+        assert!(tcp_query_sockaddr(
+            &"127.0.0.1:9".parse().unwrap(),
+            &[0u8; 12],
+            past
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn tcp_listener_serves_canned_response_through_seam() {
+        use std::io::{Read, Write};
+        let mut canned = Message::query();
+        canned.metadata.id = 0x1234;
+        let canned_bytes = canned.to_vec().unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut len = [0u8; 2];
+            stream.read_exact(&mut len).unwrap();
+            let n = u16::from_be_bytes(len) as usize;
+            let mut buf = vec![0u8; n];
+            stream.read_exact(&mut buf).unwrap();
+            let frame = encode_tcp_frame(&canned_bytes);
+            stream.write_all(&frame).unwrap();
+        });
+        let mut query = Message::query();
+        query.metadata.id = 0x1234;
+        let got = tcp_query_sockaddr(
+            &addr,
+            &query.to_vec().unwrap(),
+            Instant::now() + Duration::from_secs(5),
+        )
+        .expect("local TCP listener answers");
+        assert_eq!(got.metadata.id, 0x1234);
+        server.join().unwrap();
+    }
 }
 
 
 
 
 
-pub fn tcp_query_with_timeout(ip: IpAddr, query_bytes: &[u8], timeout: Duration) -> Option<Message> {
-    tcp_query(ip, query_bytes, Instant::now() + timeout)
-}
 
-pub fn tcp_query_deadline(ip: IpAddr, query_bytes: &[u8], deadline: Instant) -> Option<Message> {
-    tcp_query(ip, query_bytes, deadline)
-}
