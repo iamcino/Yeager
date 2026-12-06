@@ -585,7 +585,9 @@ pub fn apply_decision(
                 let stubs = config.stub_listeners.clone();
                 if crate::detect::validate_lan_custom_server(custom, &stubs) {
                     if let Ok(ip) = custom.trim().parse::<IpAddr>() {
-                        let probe_ok = config.custom_server_probe_ok.unwrap_or(true);
+                        // A custom server is used only after a successful live
+                        // probe (Some(true)); None means never probed.
+                        let probe_ok = config.custom_server_probe_ok == Some(true);
                         if probe_ok {
                             if ip.is_ipv4() {
                                 secondary_v4 = Some(ip.to_string());
@@ -838,7 +840,10 @@ pub fn reset_split(last_applied: &HashMap<String, DnsTuple>) {
                     let _ = win::set_dns(&adapter.guid, ipv6, &[], &[], "");
                 }
                 restored = true;
-            } else {
+            } else if last.is_some() || is_yeager_signature(&current) {
+                // Log only adapters we once managed (or that still carry our
+                // signature): foreign unmanaged adapters are left alone
+                // silently to avoid alarming on every unrelated adapter.
                 eprintln!("reset_split: adapter {} user-changed, left alone", guid_str);
             }
         }
@@ -1025,16 +1030,23 @@ where
             },
         };
         let gnorm = crate::detect::normalize_guid(&action.guid);
-        // idempotence: memory
-        if let Some(last) = state.last_applied.get(&action.guid) {
-            if last == &desired {
-                continue;
+        // idempotence: the live OS tuple is authoritative. Skip only when the
+        // current tuple is known and already equals desired, so an external
+        // drift (user change, DHCP reset) is rewritten. The memory record is
+        // only a fallback for adapters whose current tuple is unknown
+        // (for example no OS reader in tests).
+        match current_map.get(&gnorm) {
+            Some(cur) => {
+                if cur == &desired {
+                    continue;
+                }
             }
-        }
-        // current OS tuple already desired -> zero calls
-        if let Some(cur) = current_map.get(&gnorm) {
-            if cur == &desired {
-                continue;
+            None => {
+                if let Some(last) = state.last_applied.get(&action.guid) {
+                    if last == &desired {
+                        continue;
+                    }
+                }
             }
         }
 
@@ -1160,7 +1172,6 @@ mod split_dns_tests {
             route_all_netbird: false,
             route_all_effective: false,
             validated_lan_candidates: validated.iter().map(|s| ip(s)).collect(),
-            custom_server_probe_ok: None,
         }
     }
 
@@ -1374,7 +1385,17 @@ mod split_dns_tests {
             Ok(())
         });
         assert_eq!(calls, 2);
-        // Second apply with identical actions hits the memory record and skips.
+        // Model the post-apply OS state: current == desired on the second
+        // apply, so the live-tuple check skips. Memory alone must not skip
+        // (see executor_memory_match_current_drift_rewrites).
+        state.lan_snapshots.insert(
+            guid.to_string(),
+            LanSnapshot {
+                dns_servers: vec![ip("127.0.0.1"), ip("::1")],
+                gateways: vec![ip("192.168.1.1")],
+                captured: true,
+            },
+        );
         let mut calls2 = 0usize;
         let fx2 = execute_apply(&mut state, &actions, |_, _, _, _, _| {
             calls2 += 1;
@@ -1382,6 +1403,38 @@ mod split_dns_tests {
         });
         assert_eq!(calls2, 0);
         assert_eq!(fx2.writes, 0);
+    }
+
+    #[test]
+    fn executor_memory_match_current_drift_rewrites() {
+        let guid = "exec-drift-1";
+        let mut state = counting_state(guid, &["192.168.1.1"], &["192.168.1.1"]);
+        let snap = snapshot_for(guid, &["192.168.1.1"], &["192.168.1.1"], &[], false);
+        let cfg = ApplyConfig::default();
+        let actions = apply_decision(&snap, &cfg);
+        let _ = execute_apply(&mut state, &actions, |_, _, _, _, _| Ok(()));
+        assert!(state.last_applied.get(guid).is_some());
+        // Memory matches desired, but the live tuple drifted (user change /
+        // DHCP reset): the writer must be called again and the tuple
+        // re-recorded.
+        state.lan_snapshots.insert(
+            guid.to_string(),
+            LanSnapshot {
+                dns_servers: vec![ip("9.9.9.9")],
+                gateways: vec![ip("192.168.1.1")],
+                captured: true,
+            },
+        );
+        let mut calls = 0usize;
+        let fx = execute_apply(&mut state, &actions, |_, _, _, _, _| {
+            calls += 1;
+            Ok(())
+        });
+        assert_eq!(calls, 2);
+        assert_eq!(fx.writes, 2);
+        let rec = state.last_applied.get(guid).expect("re-recorded");
+        assert_eq!(rec.v4, vec!["127.0.0.1".to_string()]);
+        assert_eq!(rec.v6, vec!["::1".to_string()]);
     }
 
     // ---- Group B: config derivation (G3) ----
@@ -1517,7 +1570,6 @@ mod split_dns_tests {
             route_all_netbird: false,
             route_all_effective: false,
             validated_lan_candidates: Vec::new(),
-            custom_server_probe_ok: None,
         };
         (snap, crate::split::SplitDnsTable::default())
     }
@@ -1556,8 +1608,7 @@ mod split_dns_tests {
 
     #[test]
     fn badge_lan_no_local_and_custom_probe_pending() {
-        let (mut snap, table) = status_snapshot();
-        snap.custom_server_probe_ok = Some(false);
+        let (snap, table) = status_snapshot();
         let mut cfg = ApplyConfig::default();
         cfg.custom_server = Some("192.168.1.7".to_string());
         cfg.custom_server_probe_ok = Some(false);
@@ -1624,6 +1675,41 @@ mod split_dns_tests {
     }
 
     // ---- Group B: candidate hygiene ----
+
+    #[test]
+    fn custom_server_requires_successful_probe() {
+        let guid = "exec-custom-1";
+        let snap = snapshot_for(guid, &["192.168.1.1"], &["192.168.1.1"], &["192.168.1.9"], false);
+        // Probe None (never probed): custom must not be used, fallback wins.
+        let mut cfg = ApplyConfig::default();
+        cfg.custom_server = Some("192.168.1.7".to_string());
+        cfg.custom_server_probe_ok = None;
+        let actions = apply_decision(&snap, &cfg);
+        let a = actions.iter().find(|a| a.guid == guid).unwrap();
+        assert_eq!(a.secondary_v4.as_deref(), Some("192.168.1.9"));
+        let table = crate::detect::build_table(&snap, true, false, false, Some("192.168.1.7"), &[], None);
+        assert_eq!(table.lan_resolvers, vec!["192.168.1.9".to_string()]);
+        // Probe Some(true): custom is used on both layers.
+        let mut cfg_ok = ApplyConfig::default();
+        cfg_ok.custom_server = Some("192.168.1.7".to_string());
+        cfg_ok.custom_server_probe_ok = Some(true);
+        let actions_ok = apply_decision(&snap, &cfg_ok);
+        let a_ok = actions_ok.iter().find(|a| a.guid == guid).unwrap();
+        assert_eq!(a_ok.secondary_v4.as_deref(), Some("192.168.1.7"));
+        let table_ok =
+            crate::detect::build_table(&snap, true, false, false, Some("192.168.1.7"), &[], Some(true));
+        assert_eq!(table_ok.lan_resolvers, vec!["192.168.1.7".to_string()]);
+        // Probe Some(false): fallback wins on both layers.
+        let mut cfg_bad = ApplyConfig::default();
+        cfg_bad.custom_server = Some("192.168.1.7".to_string());
+        cfg_bad.custom_server_probe_ok = Some(false);
+        let actions_bad = apply_decision(&snap, &cfg_bad);
+        let a_bad = actions_bad.iter().find(|a| a.guid == guid).unwrap();
+        assert_eq!(a_bad.secondary_v4.as_deref(), Some("192.168.1.9"));
+        let table_bad =
+            crate::detect::build_table(&snap, true, false, false, Some("192.168.1.7"), &[], Some(false));
+        assert_eq!(table_bad.lan_resolvers, vec!["192.168.1.9".to_string()]);
+    }
 
     #[test]
     fn hygiene_loopback_candidate_rejected() {

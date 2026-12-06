@@ -1194,16 +1194,27 @@ mod tests {
     #[cfg(windows)]
     fn cli_reader_returns_large_output() {
         // ~300KB of output exceeds any pipe buffer: proves the drain thread
-        // keeps the child from blocking.
-        let out = run_cli(
-            &["cmd".to_string()],
-            &[
-                "/C",
-                "for /L %i in (1,1,3000) do @echo XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
-            ],
-        );
+        // keeps the child from blocking. A single `type` of a staged temp
+        // file keeps the workload well under run_cli's 1500ms timeout
+        // (cmd's per-line echo costs milliseconds on this machine, so a
+        // for/echo loop straddles the timeout).
+        let path = std::env::temp_dir().join(format!(
+            "yeager-cli-large-{}.txt",
+            std::process::id()
+        ));
+        let mut content = String::with_capacity(102_000);
+        for _ in 0..100 {
+            content.push_str(&"X".repeat(1000));
+            content.push_str("\r\n");
+        }
+        std::fs::write(&path, &content).expect("stage large CLI fixture");
+        // Pass the raw path: process spawn already quotes arguments
+        // containing spaces; pre-quoting would be escaped literally.
+        let path_str = path.to_str().expect("temp path").to_string();
+        let out = run_cli(&["cmd".to_string()], &["/C", "type", path_str.as_str()]);
+        let _ = std::fs::remove_file(&path);
         let s = out.expect("large CLI output must be captured");
-        assert!(s.len() > 200_000, "got {} bytes", s.len());
+        assert!(s.len() > 80_000, "got {} bytes", s.len());
     }
 }
 
@@ -1227,7 +1238,6 @@ pub struct DetectionSnapshot {
     pub route_all_netbird: bool,
     pub route_all_effective: bool,
     pub validated_lan_candidates: Vec<IpAddr>,
-    pub custom_server_probe_ok: Option<bool>,
 }
 
 pub fn enumerate_adapters() -> Vec<Adapter> {
@@ -1666,7 +1676,6 @@ pub fn refresh_detection_snapshot(
         route_all_netbird,
         route_all_effective,
         validated_lan_candidates: validated,
-        custom_server_probe_ok: None,
     }
 }
 
@@ -1754,7 +1763,9 @@ pub fn build_table(
             let stubs = stub_listeners.to_vec();
             if validate_lan_custom_server(custom, &stubs) {
                 if let Ok(ip) = custom.trim().parse::<IpAddr>() {
-                    if custom_probe_ok != Some(false) {
+                    // Custom server enters the table only after a successful
+                    // live probe (Some(true)); None means never probed.
+                    if custom_probe_ok == Some(true) {
                         lan_resolvers.push(ip.to_string());
                     } else {
                         lan_resolvers = validated.iter().map(|ip| ip.to_string()).collect();

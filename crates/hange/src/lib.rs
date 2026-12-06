@@ -113,31 +113,40 @@ pub fn enable(choice: Choice, local: bool) -> Result<Applied> {
 
 /// Starts the stub with explicit optimization [`Options`].
 pub fn enable_with_options(choice: Choice, local: bool, opts: Options) -> Result<Applied> {
-    let mut active = active();
-    *active = None; // stop an earlier stub first: it holds port 53
+    // Stop the split tick before taking the active() guard: the old tick
+    // thread takes short active() locks each iteration (stub presence check,
+    // route-table publish), so joining it while holding the guard deadlocks
+    // on re-enable. Stopping first also keeps the old tick from applying
+    // split writes during the stub swap below. The guard is never held
+    // across start/stop_split_tick.
+    stop_split_tick();
+    let (applied, listeners) = {
+        let mut active = active();
+        *active = None; // stop an earlier stub first: it holds port 53
 
-    let provider = system_provider_with_options(choice, opts.clone());
-    let stub = if local { start_stub(choice, opts.clone()) } else { None };
-    let local: Vec<String> = stub
-        .iter()
-        .flat_map(|s| &s.addrs)
-        .map(|a| a.ip().to_string())
-        .collect();
-    let local: Vec<&str> = local.iter().map(String::as_str).collect();
-    let interfaces = system::apply(provider, &local).inspect_err(|_| system::reset())?;
-
-    let applied = Applied {
-        interfaces,
-        stub: stub.is_some(),
-    };
-    *active = Some(Active { stub });
-    // Start split DNS tick if configured.
-    if opts.dns_split_enabled {
+        let provider = system_provider_with_options(choice, opts.clone());
+        let stub = if local { start_stub(choice, opts.clone()) } else { None };
+        let local: Vec<String> = stub
+            .iter()
+            .flat_map(|s| &s.addrs)
+            .map(|a| a.ip().to_string())
+            .collect();
+        let local: Vec<&str> = local.iter().map(String::as_str).collect();
         let listeners: Vec<std::net::IpAddr> = local.iter().filter_map(|s| s.parse().ok()).collect();
+        let interfaces = system::apply(provider, &local).inspect_err(|_| system::reset())?;
+
+        let applied = Applied {
+            interfaces,
+            stub: stub.is_some(),
+        };
+        *active = Some(Active { stub });
+        (applied, listeners)
+    };
+    // Start split DNS tick if configured (no active() guard held here).
+    if opts.dns_split_enabled {
         set_split_config(system::apply_config_from_options(&opts, listeners));
         start_split_tick();
     } else {
-        stop_split_tick();
         *SPLIT_TICK_CONFIG.lock().unwrap() = None;
     }
     Ok(applied)
@@ -381,8 +390,10 @@ pub fn start_split_tick() {
             };
             let _ = system::execute_apply(&mut state, &actions, writer);
             *system::split_last_applied().lock().unwrap() = state.last_applied.clone();
-            // wire verify
-            let _ = system::verify_split_system(&state.last_applied, cfg_apply.deferred);
+            // wire verify (log failures like the reset path does)
+            if let Err(e) = system::verify_split_system(&state.last_applied, cfg_apply.deferred) {
+                eprintln!("split tick: verify_split_system failed: {}", e);
+            }
             // wait 30s or stop
             if rx.recv_timeout(std::time::Duration::from_secs(30)).is_ok() {
                 break;
