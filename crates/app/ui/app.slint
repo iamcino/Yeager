@@ -317,7 +317,9 @@ export component MainWindow inherits Window {
 
     in-out property <int> page: 0;
 
-    // Rounded, bordered shell
+    // Rounded, bordered shell. The corner triangles outside this
+    // arc stay transparent and show the desktop (the platform layer
+    // sets no system backdrop, so nothing paints them).
     Rectangle {
         border-radius: Theme.r-window;
         background: Theme.window-bg;

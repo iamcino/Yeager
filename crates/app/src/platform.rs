@@ -429,7 +429,7 @@ pub fn apply_window_chrome(ui: &MainWindow) {
         LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR, WM_SETICON,
     };
 
-    const DWMSBT_MAINWINDOW: i32 = 2; // Mica
+    const DWMSBT_NONE: i32 = 1; // no system backdrop (the shell is opaque)
 
     let Some(hwnd) = hwnd(ui) else { return };
     unsafe {
@@ -450,7 +450,11 @@ pub fn apply_window_chrome(ui: &MainWindow) {
             &round as *const _ as *const _,
             std::mem::size_of_val(&round) as u32,
         );
-        let backdrop = DWMSBT_MAINWINDOW;
+        // No system backdrop: with a transparent window background
+        // a backdrop material (Mica) would paint the corner
+        // triangles outside the shell's rounded arc (the crescent
+        // defect). DWMSBT_NONE leaves them showing the desktop.
+        let backdrop = DWMSBT_NONE;
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_SYSTEMBACKDROP_TYPE as u32,
