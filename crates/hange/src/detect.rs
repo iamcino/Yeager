@@ -4,11 +4,10 @@
 //! Pure parsing helpers are platform-independent so they can be unit-tested
 //! on any host; Windows-only registry/CLI capture lives behind `cfg(windows)`.
 
-use common::{Error, Result};
 use serde::Deserialize;
 use std::str::FromStr;
 use std::collections::{HashMap, HashSet};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::time::Duration;
 
 // ---------- Adapter model ----------
@@ -67,16 +66,6 @@ pub fn tier1_skip(adapter: &Adapter) -> bool {
     false
 }
 
-pub fn is_tier1_skipped(adapter: &Adapter) -> bool {
-    tier1_skip(adapter)
-}
-pub fn should_skip(adapter: &Adapter) -> bool {
-    tier1_skip(adapter)
-}
-pub fn skip_adapter(adapter: &Adapter) -> bool {
-    tier1_skip(adapter)
-}
-
 // ---------- ComponentId cache ----------
 
 #[derive(Default)]
@@ -120,8 +109,16 @@ impl GatewayHysteresis {
     }
     pub fn tick(&mut self, adapters: &[Adapter]) -> Vec<String> {
         let present: HashSet<String> = adapters.iter().map(|a| a.guid.clone()).collect();
+        let skipped: HashSet<String> = adapters
+            .iter()
+            .filter(|a| tier1_skip(a))
+            .map(|a| a.guid.clone())
+            .collect();
         for a in adapters {
             if tier1_skip(a) {
+                // drop from managed set if it became tier-1-skipped
+                self.managed.remove(&a.guid);
+                self.consecutive.remove(&a.guid);
                 continue;
             }
             if a.has_gateway {
@@ -135,9 +132,9 @@ impl GatewayHysteresis {
                 // managed stays managed (no flap)
             }
         }
-        // drop state for adapters that disappeared
-        self.consecutive.retain(|g, _| present.contains(g));
-        self.managed.retain(|g| present.contains(g));
+        // drop state for adapters that disappeared or became skipped
+        self.consecutive.retain(|g, _| present.contains(g) && !skipped.contains(g));
+        self.managed.retain(|g| present.contains(g) && !skipped.contains(g));
         self.managed.iter().cloned().collect()
     }
 }
@@ -194,10 +191,6 @@ pub fn classify_candidate(ip: IpAddr, gateways: &[IpAddr]) -> TrustClass {
     }
 }
 
-pub fn trust_class(ip: IpAddr, gateways: &[IpAddr]) -> TrustClass {
-    classify_candidate(ip, gateways)
-}
-
 pub fn probe_dns(server: IpAddr, timeout_ms: u64) -> bool {
     let socket = match UdpSocket::bind(if server.is_ipv4() {
         "0.0.0.0:0"
@@ -209,11 +202,11 @@ pub fn probe_dns(server: IpAddr, timeout_ms: u64) -> bool {
     };
     let _ = socket.set_read_timeout(Some(Duration::from_millis(timeout_ms)));
     let addr = SocketAddr::new(server, 53);
-    // build query for example.com A
-    let mut msg = hickory_proto::op::Message::new(0x1234, hickory_proto::op::MessageType::Query, hickory_proto::op::OpCode::Query);
-    msg.metadata.recursion_desired = true;
-    msg.metadata.message_type = hickory_proto::op::MessageType::Query;
-    msg.metadata.op_code = hickory_proto::op::OpCode::Query;
+    if socket.connect(addr).is_err() {
+        return false;
+    }
+    let query_id: u16 = 0x1234;
+    let mut msg = hickory_proto::op::Message::new(query_id, hickory_proto::op::MessageType::Query, hickory_proto::op::OpCode::Query);
     msg.metadata.recursion_desired = true;
     let name = match hickory_proto::rr::Name::from_str("example.com.") {
         Ok(n) => n,
@@ -224,13 +217,18 @@ pub fn probe_dns(server: IpAddr, timeout_ms: u64) -> bool {
         Ok(b) => b,
         Err(_) => return false,
     };
-    if socket.send_to(&bytes, addr).is_err() {
+    if socket.send(&bytes).is_err() {
         return false;
     }
     let mut buf = [0u8; 512];
     match socket.recv(&mut buf) {
         Ok(n) if n >= 12 => {
-            hickory_proto::op::Message::from_vec(&buf[..n]).is_ok()
+            if let Ok(resp) = hickory_proto::op::Message::from_vec(&buf[..n]) {
+                resp.metadata.id == query_id
+                    && resp.metadata.message_type == hickory_proto::op::MessageType::Response
+            } else {
+                false
+            }
         }
         _ => false,
     }
@@ -261,16 +259,6 @@ pub fn validate_lan_custom_server(value: &str, stub_listeners: &[IpAddr]) -> boo
         return false;
     }
     true
-}
-
-pub fn validate_custom_lan_server(value: &str, stub_listeners: &[IpAddr]) -> bool {
-    validate_lan_custom_server(value, stub_listeners)
-}
-pub fn validate_lan_server(value: &str) -> bool {
-    validate_lan_custom_server(value, &[IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)])
-}
-pub fn valid_custom_server(value: &str, stubs: &[IpAddr]) -> bool {
-    validate_lan_custom_server(value, stubs)
 }
 
 // ---------- NetBird parsing ----------
@@ -387,10 +375,6 @@ pub fn parse_netbird_status(json: &str) -> std::result::Result<NetBirdDetection,
     })
 }
 
-pub fn parse_netbird(json: &str) -> std::result::Result<NetBirdDetection, serde_json::Error> {
-    parse_netbird_status(json)
-}
-
 fn peer_domain_from_fqdn(fqdn: &str) -> Option<String> {
     let s = fqdn.trim().trim_end_matches('.').to_lowercase();
     if let Some(idx) = s.find('.') {
@@ -426,10 +410,6 @@ pub fn reverse_zones_for_ip_str(ip: &str) -> Vec<String> {
         }
         IpAddr::V6(_) => Vec::new(),
     }
-}
-
-pub fn reverse_zones_for_ip(ip: &str) -> Vec<String> {
-    reverse_zones_for_ip_str(ip)
 }
 
 // ---------- Tailscale parsing ----------
@@ -494,16 +474,14 @@ pub fn parse_tailscale_status(json: &str) -> std::result::Result<TailscaleDetect
 
     let mut resolvers = Vec::new();
     let mut reverse_zones = Vec::new();
-    if magic_dns_enabled {
+        if magic_dns_enabled {
         resolvers.push("100.100.100.100".to_string());
         resolvers.push("fd7a:115c:a1e0::53".to_string());
-        // reverse zones
-        reverse_zones.push("64.100.in-addr.arpa".to_string());
-        // 64.100..127.100.in-addr.arpa -> represent as 100.64/10 zones: 64..127
+        // 64.100..127.100.in-addr.arpa -> 64..=127
         for i in 64..=127 {
             reverse_zones.push(format!("{}.100.in-addr.arpa", i));
         }
-        reverse_zones.push("e1.0.a.e.5.1.c.1.a.7.d.f.ip6.arpa".to_string()); // /48 zone placeholder
+        reverse_zones.push("0.e.1.a.c.5.1.1.a.7.d.f.ip6.arpa".to_string()); // fd7a:115c:a1e0::/48
     }
 
     let l2_fallback = !backend_running;
@@ -521,10 +499,6 @@ pub fn parse_tailscale_status(json: &str) -> std::result::Result<TailscaleDetect
         reverse_zones,
         l2_fallback,
     })
-}
-
-pub fn parse_tailscale(json: &str) -> std::result::Result<TailscaleDetection, serde_json::Error> {
-    parse_tailscale_status(json)
 }
 
 fn strip_first_label_opt(name: &str) -> Option<String> {
@@ -570,41 +544,36 @@ impl Default for CatchAllState {
 }
 
 pub fn read_catch_all_nrpt() -> CatchAllState {
+    read_catch_all_nrpt_with_resolvers(&[])
+}
+
+pub fn read_catch_all_nrpt_with_resolvers(netbird_resolvers: &[String]) -> CatchAllState {
     #[cfg(windows)]
     {
-        read_catch_all_nrpt_windows()
+        read_catch_all_nrpt_windows(netbird_resolvers)
     }
     #[cfg(not(windows))]
     {
+        let _ = netbird_resolvers;
         CatchAllState::default()
     }
 }
 
-pub fn catch_all_state() -> CatchAllState {
-    read_catch_all_nrpt()
-}
-pub fn is_deferred_to_catch_all() -> bool {
-    read_catch_all_nrpt().deferred
-}
-
-#[cfg(windows)]
-fn read_catch_all_nrpt_windows() -> CatchAllState {
-    use windows_sys::Win32::System::Registry::*;
-    // enumerate subkeys under both stores
-    let params_path = "SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters\\DnsPolicyConfig";
-    let policies_path = "SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient\\DnsPolicyConfig";
-
-    let policies = enum_nrpt_subkeys(policies_path);
-    let (store, keys) = if !policies.is_empty() {
-        (policies_path, policies)
+// Pure classification (testable): store precedence (Policies if any subkeys, else
+// Params), "." name + non-empty servers => catch-all, owner from name or servers.
+pub fn classify_catch_all(
+    policies: &[(String, Vec<String>)],
+    params: &[(String, Vec<String>)],
+    netbird_resolvers: &[String],
+) -> CatchAllState {
+    let keys = if !policies.is_empty() {
+        policies
     } else {
-        (params_path, enum_nrpt_subkeys(params_path))
+        params
     };
-    let _ = store;
-
     let mut catch_all = Vec::new();
     let mut owner = CatchAllOwner::None;
-    for (name, servers) in &keys {
+    for (name, servers) in keys {
         if !name.contains('.') {
             continue;
         }
@@ -613,9 +582,20 @@ fn read_catch_all_nrpt_windows() -> CatchAllState {
         }
         catch_all.push(name.clone());
         if owner == CatchAllOwner::None {
-            if name.starts_with("NetBird-") || name.to_lowercase().contains("netbird") {
+            let low = name.to_lowercase();
+            let nb_match = low.starts_with("netbird-")
+                || low.contains("netbird")
+                || servers.iter().any(|s| {
+                    netbird_resolvers
+                        .iter()
+                        .any(|r| r.eq_ignore_ascii_case(s.trim_end_matches(":53")))
+                });
+            if nb_match {
                 owner = CatchAllOwner::NetBird;
-            } else if servers.iter().any(|s| s == "100.100.100.100" || s == "fd7a:115c:a1e0::53") {
+            } else if servers
+                .iter()
+                .any(|s| s == "100.100.100.100" || s == "fd7a:115c:a1e0::53")
+            {
                 owner = CatchAllOwner::Tailscale;
             } else {
                 owner = CatchAllOwner::Other;
@@ -631,6 +611,25 @@ fn read_catch_all_nrpt_windows() -> CatchAllState {
         },
         catch_all_keys: catch_all,
     }
+}
+
+pub fn classify_catch_all_nrpt(
+    policies: &[(String, Vec<String>)],
+    params: &[(String, Vec<String>)],
+    netbird_resolvers: &[String],
+) -> CatchAllState {
+    classify_catch_all(policies, params, netbird_resolvers)
+}
+
+#[cfg(windows)]
+fn read_catch_all_nrpt_windows(netbird_resolvers: &[String]) -> CatchAllState {
+    let params_path = "SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters\\DnsPolicyConfig";
+    let policies_path = "SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient\\DnsPolicyConfig";
+
+    let policies = enum_nrpt_subkeys(policies_path);
+    let params = enum_nrpt_subkeys(params_path);
+    let _ = (params_path, policies_path);
+    classify_catch_all(&policies, &params, netbird_resolvers)
 }
 
 #[cfg(windows)]
@@ -764,9 +763,32 @@ pub fn tailscale_service_running() -> bool {
 }
 
 #[cfg(windows)]
-fn service_running(_name: &str) -> bool {
-    // Best-effort: not required for unit tests.
-    false
+fn service_running(name: &str) -> bool {
+    use windows_sys::Win32::System::Services::*;
+    unsafe {
+        let scm = OpenSCManagerW(std::ptr::null(), std::ptr::null(), SC_MANAGER_CONNECT);
+        if scm.is_null() {
+            return false;
+        }
+        let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+        let svc = OpenServiceW(scm, wide.as_ptr(), SERVICE_QUERY_STATUS);
+        if svc.is_null() {
+            CloseServiceHandle(scm);
+            return false;
+        }
+        let mut status: SERVICE_STATUS_PROCESS = std::mem::zeroed();
+        let mut needed: u32 = 0;
+        let ok = QueryServiceStatusEx(
+            svc,
+            SC_STATUS_PROCESS_INFO,
+            (&mut status as *mut SERVICE_STATUS_PROCESS).cast(),
+            std::mem::size_of::<SERVICE_STATUS_PROCESS>() as u32,
+            &mut needed,
+        );
+        CloseServiceHandle(svc);
+        CloseServiceHandle(scm);
+        ok != 0 && status.dwCurrentState == SERVICE_RUNNING
+    }
 }
 
 // ---------- Tests ----------
@@ -1034,5 +1056,76 @@ mod tests {
         assert!(!c.refresh_if_changed(&["b".into(), "a".into()]));
         c.insert("a".into(), Some("wintun".into()));
         assert_eq!(c.get("a"), Some(Some("wintun".into())));
+    }
+
+    #[test]
+    fn tailscale_reverse_zones_exact() {
+        let json = r#"{"BackendState":"Running","CurrentTailnet":{"MagicDNSSuffix":"x.ts.net","MagicDNSEnabled":true}}"#;
+        let r = parse_tailscale_status(json).unwrap();
+        // v4 exact set 64..=127
+        for i in 64..=127 {
+            assert!(r.reverse_zones.contains(&format!("{}.100.in-addr.arpa", i)), "missing {}", i);
+        }
+        assert!(!r.reverse_zones.iter().filter(|z| *z == "64.100.in-addr.arpa").count().gt(&1));
+        // no duplicate base 64.100
+        assert_eq!(r.reverse_zones.iter().filter(|z| *z == "64.100.in-addr.arpa").count(), 1);
+        assert!(r.reverse_zones.contains(&"0.e.1.a.c.5.1.1.a.7.d.f.ip6.arpa".to_string()));
+    }
+
+    #[test]
+    fn netbird_t16_fixture() {
+        let json = r#"{
+            "daemonStatus": "Connected",
+            "fqdn": "peer.garen-pc.cino.io.vn",
+            "netbirdIp": "10.47.45.21/20",
+            "dnsServers": [{"enabled": true, "servers": ["100.64.0.1:53"], "domains": ["cino.io.vn"]}]
+        }"#;
+        let r = parse_netbird_status(json).unwrap();
+        assert!(r.reverse_zones.contains(&"45.47.10.in-addr.arpa".to_string()));
+        assert!(r.reverse_zones.contains(&"47.10.in-addr.arpa".to_string()));
+    }
+
+    #[test]
+    fn catch_all_classification_pure() {
+        let policies = vec![("netbird.example.com".to_string(), vec!["100.64.0.1".to_string()])];
+        let params: Vec<(String, Vec<String>)> = vec![];
+        let st = classify_catch_all(&policies, &params, &["100.64.0.1".to_string()]);
+        assert!(st.deferred);
+        assert_eq!(st.owner, CatchAllOwner::NetBird);
+
+        // store precedence: policies wins even if params present
+        let params2 = vec![("foo.".to_string(), vec!["8.8.8.8".to_string()])];
+        let policies2 = vec![("bar.".to_string(), vec!["100.100.100.100".to_string()])];
+        let st2 = classify_catch_all(&policies2, &params2, &[]);
+        assert_eq!(st2.owner, CatchAllOwner::Tailscale);
+
+        // empty servers not catch-all
+        let st3 = classify_catch_all(&[("x.".to_string(), vec![])], &[], &[]);
+        assert!(!st3.deferred);
+    }
+
+    #[test]
+    fn gateway_hysteresis_drops_skipped() {
+        let mut h = GatewayHysteresis::default();
+        let a = Adapter {
+            guid: "g".into(),
+            friendly_name: "Ethernet".into(),
+            description: "x".into(),
+            up: true,
+            has_gateway: true,
+            dns_servers: vec![],
+            gateways: vec![],
+            component_id: None,
+        };
+        // manage after 2 ticks
+        let _ = h.tick(&[a.clone()]);
+        let _ = h.tick(&[a.clone()]);
+        assert!(h.is_managed("g"));
+        // now adapter becomes tier-1 skipped (e.g. description changes)
+        let mut a2 = a.clone();
+        a2.description = "NetBird adapter".into();
+        let managed = h.tick(&[a2]);
+        assert!(!managed.contains(&"g".to_string()));
+        assert!(!h.is_managed("g"));
     }
 }
