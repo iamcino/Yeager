@@ -15,9 +15,9 @@
 
 pub mod detect;
 pub mod split;
+pub mod system;
 mod pool;
 mod stub;
-mod system;
 mod upstream;
 
 pub use pool::{Choice, PoolStatus, AUTO_PROVIDERS};
@@ -329,6 +329,15 @@ pub fn is_enabled() -> bool {
     active().is_some()
 }
 
+/// Returns the IP addresses the local stub is currently listening on.
+pub fn stub_listeners() -> Vec<std::net::IpAddr> {
+    active()
+        .as_ref()
+        .and_then(|a| a.stub.as_ref())
+        .map(|s| s.addrs.iter().map(|a| a.ip()).collect())
+        .unwrap_or_default()
+}
+
 /// Last published Split DNS status (updated every tick).
 pub fn split_status() -> Option<system::SplitDnsStatus> {
     system::split_status()
@@ -340,6 +349,22 @@ pub fn set_split_config(cfg: system::ApplyConfig) {
 
 pub fn set_split_config_from_common(cfg: &common::Config, stub_listeners: Vec<std::net::IpAddr>) {
     set_split_config(system::apply_config_from_common(cfg, stub_listeners));
+}
+
+/// Snapshot of the current live split-DNS tick configuration, if set.
+pub fn split_tick_config_snapshot() -> Option<system::ApplyConfig> {
+    SPLIT_TICK_CONFIG.lock().unwrap().clone()
+}
+
+/// Stops the split-DNS reconciliation tick and clears any active route table
+/// on the running stub without disabling DoH itself.
+pub fn disable_split() {
+    stop_split_tick();
+    *SPLIT_TICK_CONFIG.lock().unwrap() = None;
+    if let Some(stub) = active().as_ref().and_then(|a| a.stub.as_ref()) {
+        stub.set_route_table(crate::split::SplitDnsTable::default());
+    }
+    system::set_split_status(None);
 }
 
 pub fn start_split_tick() {

@@ -6841,6 +6841,7 @@ dependencies = [
  "muda 0.17.2",
  "raw-window-handle",
  "ring",
+ "serde_json",
  "slint",
  "slint-build",
  "tray-icon",

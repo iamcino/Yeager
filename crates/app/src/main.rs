@@ -9,6 +9,7 @@ slint::include_modules!();
 mod engine;
 #[cfg(windows)]
 mod platform;
+mod split_dns;
 mod updater;
 
 use common::lang::{self, tr};
@@ -28,6 +29,10 @@ const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 const NETWORK_REFRESH: Duration = Duration::from_secs(10 * 60);
 /// How long the domain sheets wait after the last edit before writing config.json.
 const DOMAIN_SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
+
+thread_local! {
+    static UI_CFG: RefCell<Option<Rc<RefCell<Config>>>> = const { RefCell::new(None) };
+}
 
 /// Runs a blocking operation off the UI thread and reports the result through a
 /// closure back on the UI thread.
@@ -121,6 +126,14 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     ui.set_doh_http3(cfg.doh_http3);
     ui.set_dns_ecs(cfg.dns_ecs_enabled);
     ui.set_dns_prefer_ipv4(cfg.dns_prefer_ipv4);
+    ui.set_dns_split_enabled(cfg.dns_split_enabled);
+    ui.set_dns_split_lan_enabled(cfg.dns_split_lan_enabled);
+    ui.set_dns_split_netbird_enabled(cfg.dns_split_netbird_enabled);
+    ui.set_dns_split_tailscale_enabled(cfg.dns_split_tailscale_enabled);
+    ui.set_dns_lan_custom_server(cfg.dns_lan_custom_server.as_deref().unwrap_or("").into());
+    ui.set_dns_lan_custom_error("".into());
+    ui.set_split_upgrade_prompt(split_dns::should_show_upgrade_prompt(cfg));
+    refresh_split_dns_status(ui, cfg);
     set_hosts(ui, cfg);
     ui.set_game_protection(cfg.compatibility_mode_enabled);
     set_excluded_domains(ui, cfg);
@@ -175,6 +188,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let ui = MainWindow::new()?;
     let cfg = Rc::new(RefCell::new(config::load()));
+    UI_CFG.with(|c| *c.borrow_mut() = Some(cfg.clone()));
     if let Some([width, height]) = cfg.borrow().window_size {
         let (min_w, min_h) = (ui.get_min_width_px(), ui.get_min_height_px());
         ui.window().set_size(slint::LogicalSize::new((width as f32).max(min_w), (height as f32).max(min_h)));
@@ -617,6 +631,7 @@ fn main() -> Result<(), slint::PlatformError> {
         dns_stats_timer.start(slint::TimerMode::Repeated, Duration::from_secs(2), move || {
             if let Some(ui) = w.upgrade().filter(|ui| ui.window().is_visible()) {
                 refresh_dns_stats(&ui, &cfg.borrow(), &dns_stats);
+                refresh_split_dns_status(&ui, &cfg.borrow());
                 refresh_engine_stats(&ui);
                 if ui.get_page() == 0 && network_at.get().is_none_or(|at| at.elapsed() >= NETWORK_REFRESH) {
                     network_at.set(Some(Instant::now()));
@@ -768,6 +783,181 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
             hange::set_options(dns_options(&cfg.borrow()));
+        });
+    }
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_set_dns_split(move |on| {
+            let snapshot = {
+                let mut c = cfg.borrow_mut();
+                c.dns_split_enabled = on;
+                c.dns_split_upgrade_prompt_dismissed = true;
+                config::save(&c);
+                c.clone()
+            };
+            if let Some(ui) = w.upgrade() {
+                ui.set_dns_split_enabled(on);
+                ui.set_split_upgrade_prompt(false);
+            }
+            let snapshot_done = snapshot.clone();
+            spawn(
+                w.clone(),
+                move || {
+                    if on {
+                        if hange::is_enabled() {
+                            hange::set_split_config_from_common(&snapshot, hange::stub_listeners());
+                            hange::start_split_tick();
+                        }
+                    } else {
+                        hange::disable_split();
+                    }
+                },
+                move |ui, ()| {
+                    refresh_split_dns_status(&ui, &snapshot_done);
+                },
+            );
+        });
+    }
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_set_dns_split_lan(move |on| {
+            let snapshot = {
+                let mut c = cfg.borrow_mut();
+                c.dns_split_lan_enabled = on;
+                config::save(&c);
+                c.clone()
+            };
+            if let Some(ui) = w.upgrade() {
+                ui.set_dns_split_lan_enabled(on);
+            }
+            push_split_config_live(snapshot);
+        });
+    }
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_set_dns_split_netbird(move |on| {
+            let snapshot = {
+                let mut c = cfg.borrow_mut();
+                c.dns_split_netbird_enabled = on;
+                config::save(&c);
+                c.clone()
+            };
+            if let Some(ui) = w.upgrade() {
+                ui.set_dns_split_netbird_enabled(on);
+            }
+            push_split_config_live(snapshot);
+        });
+    }
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_set_dns_split_tailscale(move |on| {
+            let snapshot = {
+                let mut c = cfg.borrow_mut();
+                c.dns_split_tailscale_enabled = on;
+                config::save(&c);
+                c.clone()
+            };
+            if let Some(ui) = w.upgrade() {
+                ui.set_dns_split_tailscale_enabled(on);
+            }
+            push_split_config_live(snapshot);
+        });
+    }
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_save_dns_lan_custom(move |raw| {
+            let Some(ui) = w.upgrade() else { return };
+            let listeners = hange::stub_listeners();
+            match split_dns::validate_custom_server_input(&raw, &listeners) {
+                Err(err) => {
+                    ui.set_dns_lan_custom_error(err.message().into());
+                }
+                Ok(None) => {
+                    let snapshot = {
+                        let mut c = cfg.borrow_mut();
+                        c.dns_lan_custom_server = None;
+                        config::save(&c);
+                        c.clone()
+                    };
+                    ui.set_dns_lan_custom_server("".into());
+                    ui.set_dns_lan_custom_error("".into());
+                    push_split_config_live(snapshot);
+                }
+                Ok(Some(ip)) => {
+                    ui.set_dns_lan_custom_error(tr("Dang kiem tra may chu DNS...", "Probing DNS server...").into());
+                    spawn(
+                        w.clone(),
+                        move || hange::detect::probe_dns(ip, 800),
+                        move |ui, ok| {
+                            if !ok {
+                                ui.set_dns_lan_custom_error(
+                                    split_dns::CustomServerError::ProbeFailed.message().into(),
+                                );
+                                return;
+                            }
+                            let s = ip.to_string();
+                            let snapshot = UI_CFG.with(|cell| {
+                                cell.borrow().as_ref().map(|cfg_rc| {
+                                    let mut c = cfg_rc.borrow_mut();
+                                    c.dns_lan_custom_server = Some(s.clone());
+                                    config::save(&c);
+                                    c.clone()
+                                })
+                            });
+                            ui.set_dns_lan_custom_server(s.into());
+                            ui.set_dns_lan_custom_error("".into());
+                            if let Some(snapshot) = snapshot {
+                                push_split_config_live(snapshot);
+                            }
+                        },
+                    );
+                }
+            }
+        });
+    }
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_dismiss_split_upgrade_prompt(move || {
+            split_dns::dismiss_upgrade_prompt(&mut cfg.borrow_mut());
+            config::save(&cfg.borrow());
+            if let Some(ui) = w.upgrade() {
+                ui.set_split_upgrade_prompt(false);
+            }
+        });
+    }
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_enable_split_from_prompt(move || {
+            let snapshot = {
+                let mut c = cfg.borrow_mut();
+                split_dns::enable_from_upgrade_prompt(&mut c);
+                config::save(&c);
+                c.clone()
+            };
+            if let Some(ui) = w.upgrade() {
+                ui.set_dns_split_enabled(true);
+                ui.set_split_upgrade_prompt(false);
+            }
+            let snapshot_done = snapshot.clone();
+            spawn(
+                w.clone(),
+                move || {
+                    if hange::is_enabled() {
+                        hange::set_split_config_from_common(&snapshot, hange::stub_listeners());
+                        hange::start_split_tick();
+                    }
+                },
+                move |ui, ()| {
+                    refresh_split_dns_status(&ui, &snapshot_done);
+                },
+            );
         });
     }
     {
@@ -1260,6 +1450,34 @@ fn restore_doh(ui: &MainWindow, w: Weak<MainWindow>, done_log: &'static str) {
         ui.set_dns_status(tr("Đã tắt", "Off").into());
         ui.set_log(done_log.into());
     });
+}
+
+fn tone_index(tone: split_dns::BadgeTone) -> i32 {
+    match tone {
+        split_dns::BadgeTone::Neutral => 0,
+        split_dns::BadgeTone::Ok => 1,
+        split_dns::BadgeTone::Warn => 2,
+    }
+}
+
+fn refresh_split_dns_status(ui: &MainWindow, cfg: &Config) {
+    let status = hange::split_status();
+    let derived = split_dns::derive_split_ui_state(status.as_ref(), cfg.dns_split_enabled);
+    ui.set_split_lan_badge(derived.lan.text.into());
+    ui.set_split_lan_tone(tone_index(derived.lan.tone));
+    ui.set_split_netbird_badge(derived.netbird.text.into());
+    ui.set_split_netbird_tone(tone_index(derived.netbird.tone));
+    ui.set_split_tailscale_badge(derived.tailscale.text.into());
+    ui.set_split_tailscale_tone(tone_index(derived.tailscale.tone));
+    ui.set_split_deferral_banner(derived.deferral_banner);
+    ui.set_split_stub_less(derived.stub_less);
+    ui.set_dns_lan_custom_placeholder(derived.lan_placeholder.into());
+}
+
+fn push_split_config_live(cfg: Config) {
+    if cfg.dns_split_enabled && hange::is_enabled() {
+        hange::set_split_config_from_common(&cfg, hange::stub_listeners());
+    }
 }
 
 fn apply_congestion(ui: &MainWindow, w: Weak<MainWindow>, choice: Congestion) {

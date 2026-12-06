@@ -260,6 +260,22 @@ export component MainWindow inherits Window {
     in property <[string]> dns-stats: ["—", "—", "—"];
     in property <string> dns-auto-detail;
     in property <string> dns-status: Lang.t("Chưa kiểm tra", "Not checked");
+    in-out property <bool> dns-split-enabled: true;
+    in-out property <bool> dns-split-lan-enabled: true;
+    in-out property <bool> dns-split-netbird-enabled: true;
+    in-out property <bool> dns-split-tailscale-enabled: true;
+    in-out property <string> dns-lan-custom-server: "";
+    in property <string> dns-lan-custom-placeholder: Lang.t("Tự động", "Auto");
+    in property <string> dns-lan-custom-error: "";
+    in property <string> split-lan-badge: Lang.t("Không có DNS cục bộ", "No local DNS");
+    in property <int> split-lan-tone: 0;
+    in property <string> split-netbird-badge: Lang.t("Không phát hiện", "Not detected");
+    in property <int> split-netbird-tone: 0;
+    in property <string> split-tailscale-badge: Lang.t("Không phát hiện", "Not detected");
+    in property <int> split-tailscale-tone: 0;
+    in property <bool> split-deferral-banner: false;
+    in property <bool> split-stub-less: false;
+    in property <bool> split-upgrade-prompt: false;
     in property <string> log: Lang.t("Sẵn sàng", "Ready");
     in property <bool> connect-on-launch: true;
     in property <bool> launch-login: false;
@@ -302,6 +318,13 @@ export component MainWindow inherits Window {
     callback set-dns-ecs(bool);
     callback set-dns-prefer-ipv4(bool);
     callback test-dns();
+    callback set-dns-split(bool);
+    callback set-dns-split-lan(bool);
+    callback set-dns-split-netbird(bool);
+    callback set-dns-split-tailscale(bool);
+    callback save-dns-lan-custom(string);
+    callback dismiss-split-upgrade-prompt();
+    callback enable-split-from-prompt();
     // 0 GitHub, 1 GitLab
     callback open-repo(int);
     callback set-connect-on-launch(bool);
@@ -1007,6 +1030,117 @@ export component MainWindow inherits Window {
                                     subtitle: Lang.t("Trả về rỗng bản ghi IPv6 (AAAA) trên DNS cục bộ để tránh bị treo khi tuyến IPv6 quốc tế của nhà mạng bị nghẽn", "Returns empty IPv6 (AAAA) answers on local DNS to avoid stalls when your ISP's international IPv6 route is degraded");
                                     checked: root.dns-prefer-ipv4;
                                     toggled(v) => { root.set-dns-prefer-ipv4(v); }
+                                }
+                            }
+                            GroupBox {
+                                title: "Split DNS";
+                                if root.split-upgrade-prompt: Row {
+                                    title: Lang.t("Tính năng mới: Split DNS", "New feature: Split DNS");
+                                    subtitle: Lang.t("Định tuyến tên miền nội bộ, NetBird và Tailscale riêng biệt. Bản nâng cấp mặc định tắt - bật ngay nếu bạn muốn dùng.", "Routes LAN, NetBird, and Tailscale domains separately. Upgrades start with it off - enable it now if you want it.");
+                                    PillButton {
+                                        text: Lang.t("Bật", "Enable");
+                                        primary: true;
+                                        clicked => { root.enable-split-from-prompt(); }
+                                    }
+                                    PillButton {
+                                        text: Lang.t("Bỏ qua", "Dismiss");
+                                        clicked => { root.dismiss-split-upgrade-prompt(); }
+                                    }
+                                }
+                                if root.split-upgrade-prompt: RowSeparator { }
+                                if root.split-deferral-banner: Row {
+                                    title: Lang.t("Đang nhường quyền cho Mesh DNS", "Deferred to mesh DNS override");
+                                    subtitle: Lang.t("Đang có quy tắc NRPT toàn cục (mesh override). Yeager tạm dừng ghi DNS adapter cho đến khi quy tắc này tắt.", "A global mesh DNS override (NRPT catch-all) is active. Yeager pauses adapter writes until it clears.");
+                                    Text {
+                                        text: Lang.t("Đang tạm nhường", "Deferred");
+                                        color: #ff9f0a;
+                                        font-size: Theme.fs-sub;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                if root.split-deferral-banner: RowSeparator { }
+                                if root.split-stub-less && root.dns-split-enabled: Row {
+                                    title: Lang.t("Chế độ không stub (cổng 53 bận)", "Stub-less mode (port 53 busy)");
+                                    subtitle: Lang.t("Đang dùng DoH của Windows; định tuyến Split DNS tạm ngưng nhưng vẫn giữ nguyên adapter VPN.", "Using Windows DoH fallback; split routing is inactive while VPN adapters remain preserved.");
+                                    Text {
+                                        text: Lang.t("Không có stub", "Stub-less");
+                                        color: #ff9f0a;
+                                        font-size: Theme.fs-sub;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                if root.split-stub-less && root.dns-split-enabled: RowSeparator { }
+                                ToggleRow {
+                                    title: "Split DNS";
+                                    subtitle: Lang.t("Tách tên miền nội bộ và mesh khỏi DoH công cộng. Nếu app tắt đột ngột, Windows sẽ tự dùng DNS nội bộ dự phòng.", "Keeps local and mesh names off public DoH. If Yeager exits unexpectedly, Windows falls back to your secondary LAN resolver.");
+                                    checked: root.dns-split-enabled;
+                                    toggled(v) => { root.set-dns-split(v); }
+                                }
+                                RowSeparator { }
+                                Row {
+                                    title: "LAN DNS";
+                                    subtitle: Lang.t("Tự động dùng DNS nội bộ cho tên miền cục bộ", "Automatically routes local names to your LAN resolver");
+                                    Text {
+                                        text: root.split-lan-badge;
+                                        color: root.split-lan-tone == 1 ? #34c759 : (root.split-lan-tone == 2 ? #ff9f0a : Theme.label2);
+                                        font-size: Theme.fs-sub;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    Switch {
+                                        checked <=> root.dns-split-lan-enabled;
+                                        toggled(v) => { root.set-dns-split-lan(v); }
+                                    }
+                                }
+                                Row {
+                                    title: Lang.t("Máy chủ DNS nội bộ tùy chỉnh", "Custom LAN DNS server");
+                                    subtitle: root.dns-lan-custom-error != ""
+                                        ? root.dns-lan-custom-error
+                                        : Lang.t("Tùy chọn ghi đè IP (để trống để dùng Tự động)", "Optional IP override (leave blank for Auto)");
+                                    TextField {
+                                        width: 170px;
+                                        placeholder: root.dns-lan-custom-placeholder;
+                                        text <=> root.dns-lan-custom-server;
+                                        accepted(v) => { root.save-dns-lan-custom(v); }
+                                    }
+                                    PillButton {
+                                        text: Lang.t("Lưu", "Save");
+                                        clicked => { root.save-dns-lan-custom(root.dns-lan-custom-server); }
+                                    }
+                                }
+                                RowSeparator { }
+                                Row {
+                                    title: "NetBird DNS";
+                                    subtitle: Lang.t("Định tuyến tên miền NetBird qua máy chủ DNS của NetBird", "Routes NetBird mesh domains through NetBird DNS");
+                                    Text {
+                                        text: root.split-netbird-badge;
+                                        color: root.split-netbird-tone == 1 ? #34c759 : (root.split-netbird-tone == 2 ? #ff9f0a : Theme.label2);
+                                        font-size: Theme.fs-sub;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    Switch {
+                                        checked <=> root.dns-split-netbird-enabled;
+                                        toggled(v) => { root.set-dns-split-netbird(v); }
+                                    }
+                                }
+                                RowSeparator { }
+                                Row {
+                                    title: "Tailscale DNS";
+                                    subtitle: Lang.t("Định tuyến tên miền Tailscale qua 100.100.100.100", "Routes Tailscale MagicDNS domains through 100.100.100.100");
+                                    Text {
+                                        text: root.split-tailscale-badge;
+                                        color: root.split-tailscale-tone == 1 ? #34c759 : (root.split-tailscale-tone == 2 ? #ff9f0a : Theme.label2);
+                                        font-size: Theme.fs-sub;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    Switch {
+                                        checked <=> root.dns-split-tailscale-enabled;
+                                        toggled(v) => { root.set-dns-split-tailscale(v); }
+                                    }
                                 }
                             }
                             GroupBox {
