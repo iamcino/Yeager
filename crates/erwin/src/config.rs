@@ -32,7 +32,7 @@ fn load_from(path: &Path) -> Config {
         return Config::default();
     }
     let read = |p: &Path| std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok());
-    if let Some(mut cfg) = read(path) {
+    if let Some(cfg) = read(path) {
         return cfg;
     }
     // Present but unreadable: never silently enable split DNS. Try the backup

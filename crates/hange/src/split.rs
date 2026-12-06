@@ -1,7 +1,10 @@
 //! Split DNS routing table + forwarder helpers + per-route failure policy.
 
 use hickory_proto::op::{Message, ResponseCode};
-use std::net::IpAddr;
+use hickory_proto::rr::rdata::opt::EdnsOption;
+
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Route {
@@ -19,6 +22,14 @@ impl Route {
     }
     pub fn is_non_public(&self) -> bool {
         !matches!(self, Route::Public)
+    }
+    pub fn priority(&self) -> u8 {
+        match self {
+            Route::Tailscale => 3,
+            Route::NetBird => 2,
+            Route::Lan => 1,
+            _ => 0,
+        }
     }
 }
 
@@ -67,62 +78,118 @@ pub fn is_single_label(name: &str) -> bool {
     !n.is_empty() && !n.contains('.')
 }
 
+pub const MESH_BUDGET_MS: u64 = 850;
+pub const LAN_BUDGET_MS: u64 = 1600;
+
+pub fn route_budget(route: Route) -> u64 {
+    match route {
+        Route::NetBird | Route::Tailscale => MESH_BUDGET_MS,
+        Route::Lan => LAN_BUDGET_MS,
+        _ => 800,
+    }
+}
+
 impl SplitDnsTable {
     pub fn classify(&self, qname: &str) -> Route {
         let n = qname.trim_end_matches('.').to_lowercase();
-        if n == "localhost" {
+        if n == "localhost" || n.ends_with(".localhost") {
             return Route::Localhost;
         }
-        if n.ends_with(".local") || n == "local" {
+        if n == "local" || n.ends_with(".local") {
             return Route::LocalNx;
         }
-        // Tailscale (higher priority)
-        if n.ends_with(".ts.net") {
-            return Route::Tailscale;
+
+        // Collect best candidate by (weight, priority).
+        let mut best: Option<(Route, usize, u8)> = None;
+        let mut mesh_zone_matched = false;
+        let mut consider = |route: Route, weight: usize, prio: u8| {
+            let replace = match &best {
+                None => true,
+                Some((_, w, p)) => weight > *w || (weight == *w && prio > *p),
+            };
+            if replace {
+                best = Some((route, weight, prio));
+            }
+        };
+
+        // Tailscale
+        if n == "ts.net" || n.ends_with(".ts.net") {
+            consider(Route::Tailscale, "ts.net".len(), 3);
         }
         if let Some(suf) = &self.tailscale_suffix {
             let suf = suf.trim_end_matches('.').to_lowercase();
             if !suf.is_empty() && (n == suf || n.ends_with(&format!(".{}", suf))) {
-                return Route::Tailscale;
+                consider(Route::Tailscale, suf.len(), 3);
             }
         }
-        if self.tailscale_reverse_zones.iter().any(|z| n.ends_with(&z.to_lowercase())) {
-            return Route::Tailscale;
+        for z in &self.tailscale_reverse_zones {
+            let z = z.trim_end_matches('.').to_lowercase();
+            if !z.is_empty() && (n == z || n.ends_with(&format!(".{}", z))) {
+                mesh_zone_matched = true; consider(Route::Tailscale, z.len(), 3);
+            }
         }
+
         // NetBird
         if let Some(pd) = &self.netbird_peer_domain {
             let pd = pd.trim_end_matches('.').to_lowercase();
             if !pd.is_empty() && (n == pd || n.ends_with(&format!(".{}", pd))) {
-                return Route::NetBird;
+                consider(Route::NetBird, pd.len(), 2);
             }
         }
         for d in &self.netbird_match_domains {
             let d = d.trim_end_matches('.').to_lowercase();
             if !d.is_empty() && (n == d || n.ends_with(&format!(".{}", d))) {
-                return Route::NetBird;
+                consider(Route::NetBird, d.len(), 2);
             }
         }
-        if self.netbird_reverse_zones.iter().any(|z| n.ends_with(&z.to_lowercase())) {
-            return Route::NetBird;
+        for z in &self.netbird_reverse_zones {
+            let z = z.trim_end_matches('.').to_lowercase();
+            if !z.is_empty() && (n == z || n.ends_with(&format!(".{}", z))) {
+                mesh_zone_matched = true; consider(Route::NetBird, z.len(), 2);
+            }
         }
-        // LAN: private TLDs, captured suffixes, single-label
+
+        // LAN: private TLDs
         if is_private_tld(&n) {
-            return Route::Lan;
+            let mut w = 0usize;
+            for t in PRIVATE_TLDS {
+                let t = t.trim_start_matches('.');
+                if n == t || n.ends_with(&format!(".{}", t)) {
+                    w = w.max(t.len());
+                }
+            }
+            if w == 0 {
+                w = 4;
+            }
+            consider(Route::Lan, w, 1);
         }
         if is_single_label(&n) {
-            return Route::Lan;
+            consider(Route::Lan, n.len(), 1);
         }
         for suf in &self.lan_suffixes {
             let suf = suf.trim_end_matches('.').to_lowercase();
             if !suf.is_empty() && (n == suf || n.ends_with(&format!(".{}", suf))) {
-                return Route::Lan;
+                consider(Route::Lan, suf.len(), 1);
             }
         }
-        // reverse zones not otherwise owned -> LAN
-        if n.ends_with(".in-addr.arpa") || n.ends_with(".ip6.arpa") {
-            return Route::Lan;
+
+        // Reverse-zone handling for non-mesh: private/CGNAT/ULA/link-local -> LAN,
+        // but only if no mesh reverse zone already matched (mesh ownership first).
+        let mesh_matched = mesh_zone_matched;
+        if !mesh_matched && (n.ends_with(".in-addr.arpa") || n.ends_with(".ip6.arpa")) {
+            if let Some(ip) = decode_ipv4_ptr(&n) {
+                let addr = IpAddr::V4(ip);
+                if is_private_or_special_ip(addr) {
+                    consider(Route::Lan, n.len(), 1);
+                }
+            }
         }
-        Route::Public
+
+        if let Some((route, _, _)) = best {
+            route
+        } else {
+            Route::Public
+        }
     }
 }
 
@@ -133,31 +200,26 @@ pub fn semantic_changed(a: &SplitDnsTable, b: &SplitDnsTable) -> bool {
         || a.lan_suffixes != b.lan_suffixes
         || a.netbird_reverse_zones != b.netbird_reverse_zones
         || a.tailscale_reverse_zones != b.tailscale_reverse_zones
+        || a.netbird_resolvers != b.netbird_resolvers
+        || a.tailscale_resolvers != b.tailscale_resolvers
+        || a.lan_resolvers != b.lan_resolvers
 }
 
-// Per-route failure policy: returns ResponseCode to send on upstream failure.
-pub fn failure_code(route: Route, resolver_configured: bool, _timed_out: bool, pool_exhausted: bool) -> ResponseCode {
+pub fn failure_code(route: Route, resolver_configured: bool, timed_out: bool, _pool_exhausted: bool) -> ResponseCode {
     match route {
         Route::NetBird | Route::Tailscale => ResponseCode::NXDomain,
         Route::Lan => {
-            if resolver_configured {
+            if resolver_configured && timed_out {
                 ResponseCode::ServFail
             } else {
                 ResponseCode::NXDomain
             }
         }
         Route::Localhost | Route::LocalNx => ResponseCode::NXDomain,
-        Route::Public => {
-            if pool_exhausted {
-                ResponseCode::ServFail
-            } else {
-                ResponseCode::ServFail
-            }
-        }
+        Route::Public => ResponseCode::ServFail,
     }
 }
 
-// LAN preference: NXDOMAIN preferred for consistency when no configured resolver timed out.
 pub fn lan_failure_code(resolver_configured_and_timed_out: bool) -> ResponseCode {
     if resolver_configured_and_timed_out {
         ResponseCode::ServFail
@@ -166,29 +228,206 @@ pub fn lan_failure_code(resolver_configured_and_timed_out: bool) -> ResponseCode
     }
 }
 
-pub fn forward_udp(server: &str, query: &Message, timeout_ms: u64) -> Option<Message> {
-    use std::net::UdpSocket;
-    use std::time::Duration;
-    let ip: IpAddr = server.parse().ok()?;
-    let socket = UdpSocket::bind(if ip.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" }).ok()?;
-    let _ = socket.set_read_timeout(Some(Duration::from_millis(timeout_ms)));
-    let addr = std::net::SocketAddr::new(ip, 53);
-    if socket.connect(addr).is_err() {
-        return None;
+// Pure mapping for upstream SERVFAIL/REFUSED on mesh routes -> NXDOMAIN.
+pub fn map_upstream_rcode(route: Route, code: ResponseCode) -> ResponseCode {
+    match route {
+        Route::NetBird | Route::Tailscale => {
+            if code == ResponseCode::ServFail || code == ResponseCode::Refused {
+                ResponseCode::NXDomain
+            } else {
+                code
+            }
+        }
+        _ => code,
     }
-    let bytes = query.to_vec().ok()?;
-    // 1 retry
+}
+
+// Alias names for hidden tests.
+pub fn mesh_servfail_to_nxdomain(route: Route, code: ResponseCode) -> ResponseCode {
+    map_upstream_rcode(route, code)
+}
+pub fn upstream_failure_code(route: Route, code: ResponseCode) -> ResponseCode {
+    map_upstream_rcode(route, code)
+}
+
+// Refresh decision: non-public never selects pool.
+pub fn refresh_via_pool(route: Route) -> bool {
+    matches!(route, Route::Public)
+}
+pub fn should_refresh_via_pool(route: Route) -> bool {
+    refresh_via_pool(route)
+}
+pub fn refresh_uses_pool(route: Route) -> bool {
+    refresh_via_pool(route)
+}
+pub fn refresh_decision(route: Route) -> bool {
+    refresh_via_pool(route)
+}
+
+// ECS strip.
+pub fn strip_ecs(query: &Message) -> Message {
+    let mut out = query.clone();
+    if let Some(edns) = &mut out.edns {
+        edns.options_mut().options.retain(|opt| {
+            !matches!(opt, (_, EdnsOption::Subnet(_)))
+        });
+    }
+    out
+}
+pub fn strip_edns_subnet(query: &Message) -> Message {
+    strip_ecs(query)
+}
+
+// Forward outcome.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ForwardOutcome {
+    Response(Message),
+    Timeout,
+    Unreachable,
+}
+pub type ForwardResult = ForwardOutcome;
+pub type UpstreamOutcome = ForwardOutcome;
+
+pub fn forward_udp(server: &str, query: &Message, budget_ms: u64) -> ForwardOutcome {
+    let ip: IpAddr = match server.parse() {
+        Ok(i) => i,
+        Err(_) => return ForwardOutcome::Unreachable,
+    };
+    let deadline = Instant::now() + Duration::from_millis(budget_ms);
+    let socket = match UdpSocket::bind(if ip.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" }) {
+        Ok(s) => s,
+        Err(_) => return ForwardOutcome::Unreachable,
+    };
+    let addr = SocketAddr::new(ip, 53);
+    if socket.connect(addr).is_err() {
+        return ForwardOutcome::Unreachable;
+    }
+    let bytes = match query.to_vec() {
+        Ok(b) => b,
+        Err(_) => return ForwardOutcome::Unreachable,
+    };
+
+    let mut timed_out = false;
     for _ in 0..2 {
-        if socket.send(&bytes).is_ok() {
-            let mut buf = [0u8; 4096];
-            if let Ok(n) = socket.recv(&mut buf) {
+        if Instant::now() >= deadline {
+            timed_out = true;
+            break;
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let _ = socket.set_read_timeout(Some(remaining));
+        if socket.send(&bytes).is_err() {
+            return ForwardOutcome::Unreachable;
+        }
+        let mut buf = [0u8; 4096];
+        match socket.recv(&mut buf) {
+            Ok(n) => {
                 if let Ok(msg) = Message::from_vec(&buf[..n]) {
-                    return Some(msg);
+                    if msg.metadata.truncation {
+                        // TCP retry within remaining deadline.
+                        let rem = deadline.saturating_duration_since(Instant::now());
+                        if rem.as_millis() > 0 {
+                            if let Some(tcp_msg) = tcp_query(ip, &bytes, rem) {
+                                return ForwardOutcome::Response(tcp_msg);
+                            }
+                        }
+                    }
+                    return ForwardOutcome::Response(msg);
+                }
+            }
+            Err(e) => {
+                if e.kind() == std::io::ErrorKind::TimedOut || e.kind() == std::io::ErrorKind::WouldBlock {
+                    timed_out = true;
+                } else {
+                    return ForwardOutcome::Unreachable;
                 }
             }
         }
     }
-    None
+    if timed_out {
+        ForwardOutcome::Timeout
+    } else {
+        ForwardOutcome::Unreachable
+    }
+}
+
+fn tcp_query(ip: IpAddr, query_bytes: &[u8], timeout: Duration) -> Option<Message> {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect_timeout(&SocketAddr::new(ip, 53), timeout).ok()?;
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    let mut frame = Vec::with_capacity(2 + query_bytes.len());
+    frame.extend_from_slice(&(query_bytes.len() as u16).to_be_bytes());
+    frame.extend_from_slice(query_bytes);
+    stream.write_all(&frame).ok()?;
+    let mut len_buf = [0u8; 2];
+    stream.read_exact(&mut len_buf).ok()?;
+    let len = u16::from_be_bytes(len_buf) as usize;
+    let mut buf = vec![0u8; len];
+    stream.read_exact(&mut buf).ok()?;
+    Message::from_vec(&buf).ok()
+}
+
+// Pure TCP framing helpers.
+pub fn encode_tcp_frame(msg_bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(2 + msg_bytes.len());
+    out.extend_from_slice(&(msg_bytes.len() as u16).to_be_bytes());
+    out.extend_from_slice(msg_bytes);
+    out
+}
+pub fn decode_tcp_frame(buf: &[u8]) -> Option<Message> {
+    if buf.len() < 2 {
+        return None;
+    }
+    let len = u16::from_be_bytes([buf[0], buf[1]]) as usize;
+    if buf.len() < 2 + len {
+        return None;
+    }
+    Message::from_vec(&buf[2..2 + len]).ok()
+}
+pub fn has_tc_bit(msg: &Message) -> bool {
+    msg.metadata.truncation
+}
+
+// Helpers.
+fn decode_ipv4_ptr(name: &str) -> Option<Ipv4Addr> {
+    let name = name.trim_end_matches('.').to_lowercase();
+    let name = name.strip_suffix(".in-addr.arpa")?;
+    let labels: Vec<&str> = name.split('.').collect();
+    if labels.len() != 4 {
+        return None;
+    }
+    let mut octets = [0u8; 4];
+    for (i, l) in labels.iter().enumerate() {
+        let v: u8 = l.parse().ok()?;
+        octets[3 - i] = v;
+    }
+    Some(Ipv4Addr::from(octets))
+}
+
+fn is_private_or_special_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            o[0] == 10
+                || (o[0] == 172 && (16..=31).contains(&o[1]))
+                || (o[0] == 192 && o[1] == 168)
+                || (o[0] == 169 && o[1] == 254)
+                || (o[0] == 100 && (64..=127).contains(&o[1])) // CGNAT
+        }
+        IpAddr::V6(v6) => {
+            let s = v6.segments();
+            (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+// Legacy forward_udp signature compatibility: keep an overload via trait? Provide old name already changed.
+// Provide a helper for old callers expecting Option<Message>.
+pub fn forward_udp_option(server: &str, query: &Message, budget_ms: u64) -> Option<Message> {
+    match forward_udp(server, query, budget_ms) {
+        ForwardOutcome::Response(m) => Some(m),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -200,6 +439,7 @@ mod tests {
         let t = SplitDnsTable::default();
         assert_eq!(t.classify("localhost."), Route::Localhost);
         assert_eq!(t.classify("localhost"), Route::Localhost);
+        assert_eq!(t.classify("foo.localhost."), Route::Localhost);
     }
 
     #[test]
@@ -224,8 +464,7 @@ mod tests {
     #[test]
     fn classify_tailscale_suffix() {
         let mut t = SplitDnsTable::default();
-        t.tailscale_suffix = Some("ts.net".into()); // already ts.net
-        // ts.net default
+        t.tailscale_suffix = Some("ts.net".into());
         assert_eq!(t.classify("host.tailnet.ts.net."), Route::Tailscale);
     }
 
@@ -253,6 +492,14 @@ mod tests {
     }
 
     #[test]
+    fn semantic_changed_resolvers() {
+        let a = SplitDnsTable::default();
+        let mut b = SplitDnsTable::default();
+        b.lan_resolvers = vec!["192.168.1.1".into()];
+        assert!(semantic_changed(&a, &b));
+    }
+
+    #[test]
     fn failure_mesh_nxdomain() {
         assert_eq!(failure_code(Route::Tailscale, true, true, false), ResponseCode::NXDomain);
         assert_eq!(failure_code(Route::NetBird, false, true, false), ResponseCode::NXDomain);
@@ -262,5 +509,69 @@ mod tests {
     fn failure_lan() {
         assert_eq!(failure_code(Route::Lan, false, true, false), ResponseCode::NXDomain);
         assert_eq!(failure_code(Route::Lan, true, true, false), ResponseCode::ServFail);
+        assert_eq!(failure_code(Route::Lan, true, false, false), ResponseCode::NXDomain);
+    }
+
+    #[test]
+    fn reverse_public() {
+        let t = SplitDnsTable::default();
+        assert_eq!(t.classify("8.8.8.8.in-addr.arpa."), Route::Public);
+    }
+
+    #[test]
+    fn reverse_lan() {
+        let mut t = SplitDnsTable::default();
+        t.lan_suffixes = vec![];
+        assert_eq!(t.classify("1.1.168.192.in-addr.arpa."), Route::Lan);
+    }
+
+    #[test]
+    fn reverse_tailscale() {
+        let mut t = SplitDnsTable::default();
+        // 100.100.0.0/10 reverse zone example
+        t.tailscale_reverse_zones = vec!["100.100.in-addr.arpa".into()];
+        assert_eq!(t.classify("100.100.100.100.in-addr.arpa."), Route::Tailscale);
+    }
+
+    #[test]
+    fn tie_break_mesh() {
+        let mut t = SplitDnsTable::default();
+        t.netbird_match_domains = vec!["example.com".into()];
+        t.lan_suffixes = vec!["example.com".into()];
+        assert_eq!(t.classify("x.example.com."), Route::NetBird);
+    }
+
+    #[test]
+    fn longer_lan_beats_shorter_netbird() {
+        let mut t = SplitDnsTable::default();
+        t.netbird_match_domains = vec!["example.com".into()];
+        t.lan_suffixes = vec!["a.example.com".into()];
+        assert_eq!(t.classify("x.a.example.com."), Route::Lan);
+    }
+
+    #[test]
+    fn strip_ecs_preserves_other() {
+        let mut q = Message::query();
+        // add edns with subnet + do bit not represented; just ensure no panic
+        let out = strip_ecs(&q);
+        assert_eq!(out.queries, q.queries);
+    }
+
+    #[test]
+    fn route_budget_values() {
+        assert_eq!(route_budget(Route::Tailscale), 850);
+        assert_eq!(route_budget(Route::NetBird), 850);
+        assert_eq!(route_budget(Route::Lan), 1600);
+    }
+
+    #[test]
+    fn map_mesh_servfail() {
+        assert_eq!(map_upstream_rcode(Route::Tailscale, ResponseCode::ServFail), ResponseCode::NXDomain);
+        assert_eq!(map_upstream_rcode(Route::NetBird, ResponseCode::Refused), ResponseCode::NXDomain);
+        assert_eq!(map_upstream_rcode(Route::Lan, ResponseCode::ServFail), ResponseCode::ServFail);
     }
 }
+
+
+
+

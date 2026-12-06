@@ -22,6 +22,7 @@ pub struct Adapter {
     pub dns_servers: Vec<IpAddr>,
     pub gateways: Vec<IpAddr>,
     pub component_id: Option<String>,
+    pub dns_suffix: String,
 }
 
 // ---------- Tier 1 ----------
@@ -475,14 +476,14 @@ pub fn parse_tailscale_status(json: &str) -> std::result::Result<TailscaleDetect
     let mut resolvers = Vec::new();
     let mut reverse_zones = Vec::new();
         if magic_dns_enabled {
-        resolvers.push("100.100.100.100".to_string());
-        resolvers.push("fd7a:115c:a1e0::53".to_string());
-        // 64.100..127.100.in-addr.arpa -> 64..=127
-        for i in 64..=127 {
-            reverse_zones.push(format!("{}.100.in-addr.arpa", i));
+            resolvers.push("100.100.100.100".to_string());
+            resolvers.push("fd7a:115c:a1e0::53".to_string());
+            // 64.100..127.100.in-addr.arpa -> 64..=127
+            for i in 64..=127 {
+                reverse_zones.push(format!("{}.100.in-addr.arpa", i));
+            }
+            reverse_zones.push("0.e.1.a.c.5.1.1.a.7.d.f.ip6.arpa".to_string()); // fd7a:115c:a1e0::/48
         }
-        reverse_zones.push("0.e.1.a.c.5.1.1.a.7.d.f.ip6.arpa".to_string()); // fd7a:115c:a1e0::/48
-    }
 
     let l2_fallback = !backend_running;
 
@@ -611,14 +612,6 @@ pub fn classify_catch_all(
         },
         catch_all_keys: catch_all,
     }
-}
-
-pub fn classify_catch_all_nrpt(
-    policies: &[(String, Vec<String>)],
-    params: &[(String, Vec<String>)],
-    netbird_resolvers: &[String],
-) -> CatchAllState {
-    classify_catch_all(policies, params, netbird_resolvers)
 }
 
 #[cfg(windows)]
@@ -808,6 +801,7 @@ mod tests {
             dns_servers: vec![],
             gateways: vec![],
             component_id: None,
+            dns_suffix: String::new(),
         };
         assert!(tier1_skip(&a));
     }
@@ -824,6 +818,7 @@ mod tests {
                 dns_servers: vec![],
                 gateways: vec![],
                 component_id: None,
+            dns_suffix: String::new(),
             };
             assert!(tier1_skip(&a), "{name}");
         }
@@ -837,6 +832,7 @@ mod tests {
             dns_servers: vec![],
             gateways: vec![],
             component_id: None,
+            dns_suffix: String::new(),
         };
         assert!(!tier1_skip(&a));
     }
@@ -853,6 +849,7 @@ mod tests {
                 dns_servers: vec![],
                 gateways: vec![],
                 component_id: Some(cid.into()),
+            dns_suffix: String::new(),
             };
             assert!(tier1_skip(&a), "{cid}");
         }
@@ -870,6 +867,7 @@ mod tests {
                 dns_servers: vec![],
                 gateways: vec![],
                 component_id: None,
+            dns_suffix: String::new(),
             };
             assert!(tier1_skip(&a), "{desc}");
         }
@@ -887,6 +885,7 @@ mod tests {
                 dns_servers: vec![],
                 gateways: vec![],
                 component_id: None,
+            dns_suffix: String::new(),
             };
             assert!(!tier1_skip(&a), "{desc}");
         }
@@ -1038,6 +1037,7 @@ mod tests {
             dns_servers: vec![],
             gateways: vec![],
             component_id: None,
+            dns_suffix: String::new(),
         };
         assert!(h.tick(&[a.clone()]).is_empty());
         // second tick manages
@@ -1116,6 +1116,7 @@ mod tests {
             dns_servers: vec![],
             gateways: vec![],
             component_id: None,
+            dns_suffix: String::new(),
         };
         // manage after 2 ticks
         let _ = h.tick(&[a.clone()]);
@@ -1129,3 +1130,531 @@ mod tests {
         assert!(!h.is_managed("g"));
     }
 }
+
+
+
+
+
+
+// ---------- Detection snapshot + table builder (X11) ----------
+
+use std::process::{Command, Stdio};
+
+#[derive(Debug, Clone)]
+pub struct DetectionSnapshot {
+    pub adapters: Vec<Adapter>,
+    pub managed_guids: Vec<String>,
+    pub netbird: NetBirdDetection,
+    pub tailscale: TailscaleDetection,
+    pub catch_all: CatchAllState,
+    pub lan_snapshots: HashMap<String, LanSnapshot>,
+    pub route_all_netbird: bool,
+    pub route_all_effective: bool,
+}
+
+pub fn enumerate_adapters() -> Vec<Adapter> {
+    #[cfg(windows)]
+    {
+        enumerate_adapters_windows()
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
+#[cfg(windows)]
+fn enumerate_adapters_windows() -> Vec<Adapter> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::*;
+    use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+    use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, NO_ERROR};
+    use std::ptr;
+
+    let flags = GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST;
+    let mut size = 16 * 1024u32;
+    let mut buf: Vec<u64> = Vec::new();
+    let mut status = ERROR_BUFFER_OVERFLOW;
+    for _ in 0..3 {
+        buf.resize((size as usize).div_ceil(8), 0);
+        let head = buf.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+        status = unsafe { GetAdaptersAddresses(0 /* AF_UNSPEC */ as u32, flags, ptr::null(), head, &mut size) };
+        if status != ERROR_BUFFER_OVERFLOW {
+            break;
+        }
+    }
+    if status != NO_ERROR {
+        return Vec::new();
+    }
+
+    let mut raw: Vec<(String, String, String, bool, bool, Vec<IpAddr>, Vec<IpAddr>, Vec<IpAddr>, String)> = Vec::new();
+    let mut guids: Vec<String> = Vec::new();
+    let mut next = buf.as_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+    while let Some(a) = unsafe { next.as_ref() } {
+        next = a.Next;
+        if a.IfType == 24 { // software loopback (IF_TYPE_SOFTWARE_LOOPBACK)
+            continue;
+        }
+        let name = unsafe {
+            let p = a.AdapterName;
+            if p.is_null() { String::new() } else { std::ffi::CStr::from_ptr(p.cast()).to_string_lossy().into_owned() }
+        };
+        let Some(guid) = crate::detect::parse_guid_helper(&name) else { continue; };
+        // Actually parse_guid is in system::win; reimplement quick:
+        let guid = name.trim_matches(['{','}']).to_string();
+        let friendly = unsafe { wstr_detect(a.FriendlyName) };
+        let description = unsafe { wstr_detect(a.Description) };
+        let mut dns = Vec::new();
+        let mut d = a.FirstDnsServerAddress;
+        while let Some(entry) = unsafe { d.as_ref() } {
+            // parse sockaddr
+            if let Some(ip) = unsafe { sockaddr_ip_detect(&entry.Address) } {
+                dns.push(ip);
+            }
+            d = entry.Next;
+        }
+        let mut gateways = Vec::new();
+        let mut has_gateway = false;
+        let mut g = a.FirstGatewayAddress;
+        while let Some(entry) = unsafe { g.as_ref() } {
+            if let Some(ip) = unsafe { sockaddr_ip_detect(&entry.Address) } {
+                if !ip.is_unspecified() {
+                    gateways.push(ip);
+                    has_gateway = true;
+                }
+            }
+            g = entry.Next;
+        }
+        let up = a.OperStatus == IfOperStatusUp && has_gateway;
+        let dns_suffix = unsafe { wstr_detect(a.DnsSuffix) };
+        guids.push(guid.clone());
+        raw.push((guid, friendly, description, up, has_gateway, dns, gateways, Vec::new(), dns_suffix));
+    }
+
+    // ComponentId cache
+    let mut cache = ComponentIdCache::default();
+    let _ = cache.refresh_if_changed(&guids);
+    for guid in &guids {
+        if cache.get(guid).is_none() {
+            cache.insert(guid.clone(), lookup_component_id(guid));
+        }
+    }
+
+    let mut adapters = Vec::new();
+    for (guid, friendly, description, up, has_gateway, dns, gateways, _, dns_suffix) in raw {
+        let component_id = cache.get(&guid).flatten().clone();
+        adapters.push(Adapter {
+            guid,
+            friendly_name: friendly,
+            description,
+            up,
+            has_gateway,
+            dns_servers: dns,
+            gateways,
+            component_id,
+            dns_suffix,
+        });
+    }
+    adapters
+}
+
+#[cfg(windows)]
+unsafe fn wstr_detect(p: *const u16) -> String {
+    if p.is_null() { return String::new(); }
+    let mut len = 0;
+    while unsafe { *p.add(len) } != 0 { len += 1; }
+    String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(p, len) })
+}
+
+#[cfg(windows)]
+unsafe fn sockaddr_ip_detect(a: &windows_sys::Win32::Networking::WinSock::SOCKET_ADDRESS) -> Option<IpAddr> {
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
+    let p = a.lpSockaddr.cast::<u8>();
+    if p.is_null() { return None; }
+    let family = unsafe { (*a.lpSockaddr).sa_family };
+    if family == AF_INET && a.iSockaddrLength >= 8 {
+        let b = unsafe { std::slice::from_raw_parts(p.add(4), 4) };
+        Some(IpAddr::V4(std::net::Ipv4Addr::new(b[0], b[1], b[2], b[3])))
+    } else if family == AF_INET6 && a.iSockaddrLength >= 24 {
+        let mut b = [0u8; 16];
+        unsafe { b.copy_from_slice(std::slice::from_raw_parts(p.add(8), 16)); }
+        Some(IpAddr::V6(std::net::Ipv6Addr::from(b)))
+    } else {
+        None
+    }
+}
+
+#[cfg(windows)]
+fn lookup_component_id(guid: &str) -> Option<String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::Registry::*;
+    let class_path = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e972-e325-11ce-bfc1-08002be10318}";
+    let mut hkey: HKEY = std::ptr::null_mut();
+    let wide: Vec<u16> = OsStr::new(class_path).encode_wide().chain(Some(0)).collect();
+    let status = unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, wide.as_ptr(), 0, KEY_READ, &mut hkey) };
+    if status != 0 { return None; }
+    let mut i = 0u32;
+    loop {
+        let mut name_buf = [0u16; 256];
+        let mut name_len = name_buf.len() as u32;
+        let status = unsafe {
+            RegEnumKeyExW(hkey, i, name_buf.as_mut_ptr(), &mut name_len, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut())
+        };
+        if status != 0 { break; }
+        let subkey_name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
+        let sub_path = format!("{}\\{}", class_path, subkey_name);
+        // read NetCfgInstanceId
+        let mut hsub: HKEY = std::ptr::null_mut();
+        let wide2: Vec<u16> = OsStr::new(&sub_path).encode_wide().chain(Some(0)).collect();
+        if unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, wide2.as_ptr(), 0, KEY_READ, &mut hsub) } == 0 {
+            // read NetCfgInstanceId
+            let mut id = read_reg_string(hsub, "NetCfgInstanceId");
+            if let Some(ref v) = id {
+                if v.eq_ignore_ascii_case(guid) || v == guid {
+                    let cid = read_reg_string(hsub, "ComponentId");
+                    unsafe { RegCloseKey(hsub) };
+                    unsafe { RegCloseKey(hkey) };
+                    return cid;
+                }
+            }
+            unsafe { RegCloseKey(hsub) };
+        }
+        i += 1;
+    }
+    unsafe { RegCloseKey(hkey) };
+    None
+}
+
+#[cfg(windows)]
+fn read_reg_string(hkey: windows_sys::Win32::System::Registry::HKEY, value: &str) -> Option<String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::Registry::*;
+    let value_name: Vec<u16> = OsStr::new(value).encode_wide().chain(Some(0)).collect();
+    let mut ty: u32 = 0;
+    let mut size: u32 = 0;
+    let status = unsafe {
+        RegQueryValueExW(hkey, value_name.as_ptr(), std::ptr::null_mut(), &mut ty, std::ptr::null_mut(), &mut size)
+    };
+    if status != 0 || size == 0 { return None; }
+    let mut buf = vec![0u8; size as usize];
+    let status = unsafe {
+        RegQueryValueExW(hkey, value_name.as_ptr(), std::ptr::null_mut(), &mut ty, buf.as_mut_ptr(), &mut size)
+    };
+    if status != 0 { return None; }
+    if ty == REG_SZ || ty == REG_EXPAND_SZ || ty == REG_MULTI_SZ {
+        let u16s: Vec<u16> = buf.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let s = String::from_utf16_lossy(&u16s);
+        let s = s.trim_end_matches('\0').trim().to_string();
+        if s.is_empty() { None } else { Some(s) }
+    } else {
+        None
+    }
+}
+
+// helper to parse guid not needed; enumerate uses raw guid string.
+
+fn parse_guid_helper(s: &str) -> Option<String> {
+    Some(s.to_string())
+}
+
+pub fn detect_netbird() -> NetBirdDetection {
+    if !netbird_service_running() {
+        return NetBirdDetection {
+            daemon_connected: false,
+            peer_domain: None,
+            netbird_ip: None,
+            reverse_zones: Vec::new(),
+            resolvers: Vec::new(),
+            domains: Vec::new(),
+            route_all: false,
+            l2_fallback: true,
+        };
+    }
+    if let Some(out) = run_netbird_cli() {
+        if let Ok(parsed) = parse_netbird_status(&out) {
+            if parsed.daemon_connected {
+                return parsed;
+            }
+        }
+    }
+    l2_netbird_fallback()
+}
+
+pub fn detect_tailscale() -> TailscaleDetection {
+    if !tailscale_service_running() {
+        return TailscaleDetection {
+            backend_running: false,
+            magic_dns_suffix: None,
+            magic_dns_enabled: false,
+            resolvers: Vec::new(),
+            reverse_zones: Vec::new(),
+            l2_fallback: true,
+        };
+    }
+    if let Some(out) = run_tailscale_cli() {
+        if let Ok(parsed) = parse_tailscale_status(&out) {
+            if parsed.backend_running {
+                return parsed;
+            }
+        }
+    }
+    l2_tailscale_fallback()
+}
+
+fn l2_netbird_fallback() -> NetBirdDetection {
+    let adapters = enumerate_adapters();
+    let adapter = adapters.iter().find(|a| is_wt_name(&a.friendly_name) && a.up);
+    let mut resolvers = Vec::new();
+    let mut peer_domain = None;
+    if let Some(a) = adapter {
+        if let Some(first) = a.dns_servers.first() {
+            resolvers.push(first.to_string());
+        }
+        if !a.dns_suffix.is_empty() {
+            peer_domain = Some(a.dns_suffix.clone());
+        }
+    }
+    NetBirdDetection {
+        daemon_connected: true,
+        peer_domain,
+        netbird_ip: None,
+        reverse_zones: Vec::new(),
+        resolvers,
+        domains: Vec::new(),
+        route_all: false,
+        l2_fallback: true,
+    }
+}
+
+fn l2_tailscale_fallback() -> TailscaleDetection {
+    let adapters = enumerate_adapters();
+    let adapter = adapters.iter().find(|a| (a.friendly_name == "Tailscale" || a.description.to_lowercase().contains("tailscale")) && a.up);
+    let mut suffix = None;
+    if let Some(a) = adapter {
+        if !a.dns_suffix.is_empty() {
+            suffix = Some(a.dns_suffix.clone());
+        }
+    }
+    let mut reverse_zones = Vec::new();
+    for i in 64..=127 {
+        reverse_zones.push(format!("{}.100.in-addr.arpa", i));
+    }
+    reverse_zones.push("0.e.1.a.c.5.1.1.a.7.d.f.ip6.arpa".to_string());
+    TailscaleDetection {
+        backend_running: true,
+        magic_dns_suffix: suffix,
+        magic_dns_enabled: true,
+        resolvers: vec!["100.100.100.100".to_string(), "fd7a:115c:a1e0::53".to_string()],
+        reverse_zones,
+        l2_fallback: true,
+    }
+}
+
+fn run_netbird_cli() -> Option<String> {
+    let mut cands: Vec<String> = Vec::new();
+    cands.push("netbird".to_string());
+    if let Ok(pf) = std::env::var("ProgramFiles") {
+        cands.push(format!("{}\\NetBird\\netbird.exe", pf));
+    }
+    run_cli(&cands, &["status", "--json"])
+}
+
+fn run_tailscale_cli() -> Option<String> {
+    let mut cands: Vec<String> = Vec::new();
+    cands.push("tailscale".to_string());
+    if let Ok(pf) = std::env::var("ProgramFiles") {
+        cands.push(format!("{}\\Tailscale\\tailscale.exe", pf));
+    }
+    run_cli(&cands, &["status", "--json"])
+}
+
+fn run_cli(cands: &[String], args: &[&str]) -> Option<String> {
+    for prog in cands {
+        let mut cmd = Command::new(prog);
+        cmd.args(args).stdout(Stdio::piped()).stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        let start = std::time::Instant::now();
+        let timeout = std::time::Duration::from_millis(1500);
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(s)) => break Some(s),
+                Ok(None) => {
+                    if start.elapsed() >= timeout {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break None;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+                Err(_) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+            }
+        };
+        if let Some(status) = status {
+            if !status.success() {
+                continue;
+            }
+            let mut out = String::new();
+            if let Some(mut stdout) = child.stdout.take() {
+                use std::io::Read;
+                let _ = stdout.read_to_string(&mut out);
+            }
+            if out.trim().is_empty() {
+                continue;
+            }
+            return Some(out);
+        } else {
+            continue;
+        }
+    }
+    None
+}
+
+pub fn refresh_detection_snapshot(
+    hysteresis: &mut GatewayHysteresis,
+    component_cache: &mut ComponentIdCache,
+    lan_snapshots: &mut HashMap<String, LanSnapshot>,
+) -> DetectionSnapshot {
+    let adapters = enumerate_adapters();
+    // component cache refresh happens inside enumerate conceptually; ensure guid set
+    let guids: Vec<String> = adapters.iter().map(|a| a.guid.clone()).collect();
+    let _ = component_cache.refresh_if_changed(&guids);
+    let managed = hysteresis.tick(&adapters);
+    for g in &managed {
+        if !lan_snapshots.contains_key(g) {
+            if let Some(a) = adapters.iter().find(|x| x.guid == *g) {
+                lan_snapshots.insert(g.clone(), LanSnapshot::capture(a));
+            }
+        }
+    }
+    lan_snapshots.retain(|g, _| managed.contains(g));
+    let netbird = detect_netbird();
+    let tailscale = detect_tailscale();
+    let catch_all = read_catch_all_nrpt_with_resolvers(&netbird.resolvers);
+    let route_all_netbird = netbird.route_all;
+    let route_all_effective = route_all_netbird && catch_all.owner == CatchAllOwner::NetBird;
+    DetectionSnapshot {
+        adapters,
+        managed_guids: managed,
+        netbird,
+        tailscale,
+        catch_all,
+        lan_snapshots: lan_snapshots.clone(),
+        route_all_netbird,
+        route_all_effective,
+    }
+}
+
+pub fn build_snapshot() -> DetectionSnapshot {
+    let mut h = GatewayHysteresis::default();
+    let mut c = ComponentIdCache::default();
+    let mut l = HashMap::new();
+    refresh_detection_snapshot(&mut h, &mut c, &mut l)
+}
+
+pub fn build_table(
+    snapshot: &DetectionSnapshot,
+    lan_enabled: bool,
+    netbird_enabled: bool,
+    tailscale_enabled: bool,
+    custom_server: Option<&str>,
+    stub_listeners: &[IpAddr],
+) -> crate::split::SplitDnsTable {
+    use crate::split::SplitDnsTable;
+    let mut table = crate::split::SplitDnsTable::default();
+    if netbird_enabled {
+        let nb = &snapshot.netbird;
+        if nb.daemon_connected || nb.l2_fallback {
+            table.netbird_peer_domain = nb.peer_domain.clone();
+            table.netbird_match_domains = nb.domains.clone();
+            table.netbird_reverse_zones = nb.reverse_zones.clone();
+            table.netbird_resolvers = nb.resolvers.clone();
+        }
+    }
+    if tailscale_enabled {
+        let ts = &snapshot.tailscale;
+        if ts.backend_running || ts.l2_fallback {
+            table.tailscale_suffix = ts.magic_dns_suffix.clone();
+            table.tailscale_reverse_zones = ts.reverse_zones.clone();
+            table.tailscale_resolvers = ts.resolvers.clone();
+        }
+    }
+    // LAN suffixes from managed adapters
+    let mut lan_suffixes = Vec::new();
+    for g in &snapshot.managed_guids {
+        if let Some(a) = snapshot.adapters.iter().find(|x| x.guid == *g) {
+            if !a.dns_suffix.is_empty() && !lan_suffixes.contains(&a.dns_suffix) {
+                lan_suffixes.push(a.dns_suffix.clone());
+            }
+        }
+    }
+    table.lan_suffixes = lan_suffixes;
+
+    // LAN candidates
+    let mut candidates: Vec<IpAddr> = Vec::new();
+    for snap in snapshot.lan_snapshots.values() {
+        for ip in &snap.dns_servers {
+            if !candidates.contains(ip) {
+                candidates.push(*ip);
+            }
+        }
+        for ip in &snap.gateways {
+            if !candidates.contains(ip) {
+                candidates.push(*ip);
+            }
+        }
+    }
+    let mut validated: Vec<IpAddr> = Vec::new();
+    for ip in candidates {
+        let gws: Vec<IpAddr> = snapshot.lan_snapshots.values().flat_map(|s| s.gateways.clone()).collect();
+        if crate::detect::validate_secondary_candidate(ip) {
+            validated.push(ip);
+        }
+        let _ = gws;
+    }
+
+    if lan_enabled {
+        let mut lan_resolvers = Vec::new();
+        if let Some(custom) = custom_server {
+            let stubs = stub_listeners.to_vec();
+            if crate::detect::validate_lan_custom_server(custom, &stubs) {
+                if let Ok(ip) = custom.trim().parse::<IpAddr>() {
+                    if crate::detect::probe_dns(ip, 800) {
+                        lan_resolvers.push(ip.to_string());
+                    } else {
+                        lan_resolvers = validated.iter().map(|ip| ip.to_string()).collect();
+                    }
+                }
+            } else {
+                lan_resolvers = validated.iter().map(|ip| ip.to_string()).collect();
+            }
+        } else {
+            lan_resolvers = validated.iter().map(|ip| ip.to_string()).collect();
+        }
+        if lan_resolvers.is_empty() && !validated.is_empty() {
+            lan_resolvers = validated.iter().map(|ip| ip.to_string()).collect();
+        }
+        table.lan_resolvers = lan_resolvers;
+    }
+    table
+}
+
+pub fn build_table_simple(snapshot: &DetectionSnapshot) -> crate::split::SplitDnsTable {
+    build_table(snapshot, true, true, true, None, &[])
+}
+
+// re-export parse_guid helper? expose parse_guid from system? detect has its own not needed.
+
+

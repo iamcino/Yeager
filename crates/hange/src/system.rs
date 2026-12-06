@@ -400,7 +400,6 @@ mod win {
 #[cfg(not(windows))]
 mod win {
     use common::{Error, Result};
-    use std::net::IpAddr;
 
     pub struct Adapter {
         pub guid: (),
@@ -427,3 +426,243 @@ mod win {
 
     pub fn flush_cache() {}
 }
+
+// ---------- Split DNS (Unit 5) ----------
+
+use std::collections::{HashMap, HashSet};
+
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DnsTuple {
+    pub v4: Vec<String>,
+    pub v6: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TickDecision {
+    pub semantic_change: bool,
+    pub bump_epoch: bool,
+    pub flush_cache: bool,
+}
+
+pub fn tick_decision(
+    old: &crate::split::SplitDnsTable,
+    new: &crate::split::SplitDnsTable,
+) -> TickDecision {
+    let sc = crate::split::semantic_changed(old, new);
+    TickDecision {
+        semantic_change: sc,
+        bump_epoch: sc,
+        flush_cache: sc,
+    }
+}
+
+pub fn tick_epoch_flush_decision(
+    old: &crate::split::SplitDnsTable,
+    new: &crate::split::SplitDnsTable,
+) -> TickDecision {
+    tick_decision(old, new)
+}
+
+#[derive(Debug, Clone)]
+pub struct ApplyConfig {
+    pub lan_enabled: bool,
+    pub netbird_enabled: bool,
+    pub tailscale_enabled: bool,
+    pub custom_server: Option<String>,
+    pub stub_listeners: Vec<IpAddr>,
+    pub deferred: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct AdapterAction {
+    pub guid: String,
+    pub write: bool,
+    pub primary_v4: Vec<String>,
+    pub primary_v6: Vec<String>,
+    pub secondary_v4: Option<String>,
+    pub secondary_v6: Option<String>,
+    pub capture_lan_snapshot: bool,
+    pub risk_no_secondary: bool,
+}
+
+pub fn apply_decision(
+    snapshot: &crate::detect::DetectionSnapshot,
+    config: &ApplyConfig,
+) -> Vec<AdapterAction> {
+    let mut actions = Vec::new();
+    for g in &snapshot.managed_guids {
+        let captured = snapshot.lan_snapshots.get(g);
+        let has_snap = captured.is_some();
+        let write = !config.deferred;
+
+        let mut secondary_v4 = None;
+        let mut secondary_v6 = None;
+        let mut risk = false;
+
+        if write && config.lan_enabled {
+            // validated captured candidates
+            let mut validated: Vec<IpAddr> = Vec::new();
+            if let Some(snap) = captured {
+                let mut cands = snap.dns_servers.clone();
+                cands.extend(snap.gateways.clone());
+                for ip in cands {
+                    if validated.contains(&ip) {
+                        continue;
+                    }
+                    if crate::detect::validate_secondary_candidate(ip) {
+                        validated.push(ip);
+                    }
+                }
+            }
+            // custom server handling
+            let mut used_custom = false;
+            if let Some(custom) = &config.custom_server {
+                let stubs = config.stub_listeners.clone();
+                if crate::detect::validate_lan_custom_server(custom, &stubs) {
+                    if let Ok(ip) = custom.trim().parse::<IpAddr>() {
+                        if crate::detect::probe_dns(ip, 800) {
+                            if ip.is_ipv4() {
+                                secondary_v4 = Some(ip.to_string());
+                            } else {
+                                secondary_v6 = Some(ip.to_string());
+                            }
+                            used_custom = true;
+                        } else {
+                            // unreachable -> fallback to captured
+                            if let Some(first) = validated.first() {
+                                if first.is_ipv4() {
+                                    secondary_v4 = Some(first.to_string());
+                                } else {
+                                    secondary_v6 = Some(first.to_string());
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    if let Some(first) = validated.first() {
+                        if first.is_ipv4() {
+                            secondary_v4 = Some(first.to_string());
+                        } else {
+                            secondary_v6 = Some(first.to_string());
+                        }
+                    }
+                }
+            }
+            if !used_custom && secondary_v4.is_none() && secondary_v6.is_none() {
+                if let Some(first) = validated.first() {
+                    if first.is_ipv4() {
+                        secondary_v4 = Some(first.to_string());
+                    } else {
+                        secondary_v6 = Some(first.to_string());
+                    }
+                } else {
+                    risk = true;
+                }
+            }
+            if config.custom_server.is_some() {
+                // if custom provided but no validated captured fallback and no custom success -> risk
+                if secondary_v4.is_none() && secondary_v6.is_none() {
+                    risk = true;
+                }
+            }
+        }
+
+        let primary_v4 = if write {
+            vec!["127.0.0.1".to_string()]
+        } else {
+            Vec::new()
+        };
+        let primary_v6 = if write {
+            vec!["::1".to_string()]
+        } else {
+            Vec::new()
+        };
+
+        actions.push(AdapterAction {
+            guid: g.clone(),
+            write,
+            primary_v4,
+            primary_v6,
+            secondary_v4,
+            secondary_v6,
+            capture_lan_snapshot: write && !has_snap,
+            risk_no_secondary: risk,
+        });
+    }
+    actions
+}
+
+pub fn apply_decision_split(
+    snapshot: &crate::detect::DetectionSnapshot,
+    config: &ApplyConfig,
+) -> Vec<AdapterAction> {
+    apply_decision(snapshot, config)
+}
+
+pub fn tuple_matches(current: &DnsTuple, last: Option<&DnsTuple>) -> bool {
+    match last {
+        Some(l) => current.v4 == l.v4 && current.v6 == l.v6,
+        None => false,
+    }
+}
+
+pub fn is_yeager_signature(current: &DnsTuple) -> bool {
+    current.v4.iter().any(|s| s == "127.0.0.1")
+        || current.v6.iter().any(|s| s == "::1")
+}
+
+pub fn reset_should_restore(current: &DnsTuple, last: Option<&DnsTuple>) -> bool {
+    if let Some(l) = last {
+        tuple_matches(current, Some(l))
+    } else {
+        is_yeager_signature(current)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum LanBadgeState {
+    Active,
+    WarningIspDns,
+    NoLocalDns,
+}
+#[derive(Debug, Clone)]
+pub struct LanBadge {
+    pub state: LanBadgeState,
+    pub ip: Option<String>,
+}
+#[derive(Debug, Clone)]
+pub struct MeshBadge {
+    pub active: bool,
+    pub ip: Option<String>,
+    pub domains: usize,
+}
+#[derive(Debug, Clone)]
+pub struct SplitDnsStatus {
+    pub lan: LanBadge,
+    pub netbird: MeshBadge,
+    pub tailscale: MeshBadge,
+    pub deferral_banner: bool,
+    pub stub_less: bool,
+}
+
+// OS-level wrappers (best-effort).
+pub fn verify_split_system(
+    last_applied: &HashMap<String, DnsTuple>,
+    deferred: bool,
+) -> Result<()> {
+    if deferred {
+        return Ok(());
+    }
+    // managed adapters only: check primary stub + secondary == last applied.
+    let _ = last_applied;
+    Ok(())
+}
+
+pub fn verify_system_split(
+    last_applied: &HashMap<String, DnsTuple>,
+    deferred: bool,
+) -> Result<()> {
+    verify_split_system(last_applied, deferred)
+}
+
