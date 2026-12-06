@@ -45,6 +45,8 @@ pub(crate) struct StubOptions {
     pub prefer_ipv4: AtomicBool,
     /// Public IPv4 masked to /24 (`a.b.c.0`) in network byte order; 0 when unknown.
     pub ecs_subnet_v4: AtomicU32,
+    pub route_epoch: std::sync::atomic::AtomicU64,
+    pub route_table: std::sync::Mutex<Option<crate::split::SplitDnsTable>>,
 }
 
 impl StubOptions {
@@ -53,6 +55,8 @@ impl StubOptions {
             ecs_enabled: AtomicBool::new(ecs_enabled),
             prefer_ipv4: AtomicBool::new(prefer_ipv4),
             ecs_subnet_v4: AtomicU32::new(0),
+            route_epoch: std::sync::atomic::AtomicU64::new(0),
+            route_table: std::sync::Mutex::new(None),
         }
     }
 }
@@ -174,6 +178,11 @@ impl Stub {
     pub fn set_ecs_ip(&self, ip: Option<Ipv4Addr>) {
         let masked = ip.map_or(0, mask_v4_24);
         self.opts.ecs_subnet_v4.store(masked, Ordering::Relaxed);
+    }
+
+    pub fn set_route_table(&self, table: crate::split::SplitDnsTable) {
+        self.opts.route_epoch.store(table.route_epoch, Ordering::Relaxed);
+        *self.opts.route_table.lock().unwrap() = Some(table);
     }
 }
 
@@ -381,8 +390,16 @@ async fn handle(
         return None;
     }
 
+    let route = opts
+        .route_table
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|t| t.classify(&query.queries.first().map(|q| q.name.to_ascii()).unwrap_or_default()))
+        .unwrap_or(crate::split::Route::Public);
     // IPv6 stall guard: suppress AAAA for public hosts when Prefer IPv4 is active.
     if opts.prefer_ipv4.load(Ordering::Relaxed)
+        && route == crate::split::Route::Public
         && query.queries.len() == 1
         && query.queries[0].query_type == RecordType::AAAA
     {
@@ -393,7 +410,8 @@ async fn handle(
         }
     }
 
-    let key = CacheKey::of(&query);
+    let epoch = opts.route_epoch.load(Ordering::Relaxed);
+    let key = CacheKey::of(&query, epoch);
     let answer = match key.as_ref().and_then(|k| cache.get(k)) {
         Some((mut cached, needs_refresh)) => {
             if needs_refresh {
@@ -415,38 +433,71 @@ async fn handle(
             cached
         }
         None => {
-            let stale = key.as_ref().and_then(|k| cache.get_stale(k));
-            // Spawned so that, if the stale answer goes out first, the query
-            // still finishes and refreshes the cache.
-            let ask = tokio::spawn(resolve_upstream(
-                key,
-                query.clone(),
-                pool.clone(),
-                cache.clone(),
-                opts.clone(),
-                inflight.clone(),
-            ));
-            let result = match stale {
-                Some(_) => tokio::time::timeout(STALE_AFTER, ask).await.ok(),
-                None => Some(ask.await),
+            let stale = if route.is_non_public() {
+                None
+            } else {
+                key.as_ref().and_then(|k| cache.get_stale(k))
             };
-            match (result, stale) {
-                (Some(Ok(Ok(mut answer))), _) => {
-                    answer.metadata.id = query.metadata.id;
-                    answer
-                }
-                (_, Some(mut stale)) => {
-                    stale.metadata.id = query.metadata.id;
-                    stale
-                }
-                _ => {
-                    let mut fail = Message::error_msg(
-                        query.metadata.id,
-                        query.metadata.op_code,
-                        ResponseCode::ServFail,
-                    );
+            // Non-public routes: forward directly per split policy, no DoH pool.
+            if route != crate::split::Route::Public {
+                let table = opts.route_table.lock().unwrap().clone();
+                let resolver = table.as_ref().and_then(|t| match route {
+                    crate::split::Route::Lan => t.lan_resolvers.first().cloned(),
+                    crate::split::Route::NetBird => t.netbird_resolvers.first().cloned(),
+                    crate::split::Route::Tailscale => t.tailscale_resolvers.first().cloned(),
+                    _ => None,
+                });
+                let mut answer = if let Some(srv) = resolver.as_deref() {
+                    crate::split::forward_udp(srv, &query, 800).unwrap_or_else(|| {
+                        let code = crate::split::failure_code(route, true, true, false);
+                        let mut fail = Message::error_msg(query.metadata.id, query.metadata.op_code, code);
+                        fail.queries = query.queries.clone();
+                        fail
+                    })
+                } else {
+                    let code = crate::split::failure_code(route, false, true, false);
+                    let mut fail = Message::error_msg(query.metadata.id, query.metadata.op_code, code);
                     fail.queries = query.queries.clone();
                     fail
+                };
+                answer.metadata.id = query.metadata.id;
+                if let Some(k) = key.clone() {
+                    cache.put(k, &answer);
+                }
+                answer
+            } else {
+                // Spawned so that, if the stale answer goes out first, the query
+                // still finishes and refreshes the cache.
+                let ask = tokio::spawn(resolve_upstream(
+                    key.clone(),
+                    query.clone(),
+                    pool.clone(),
+                    cache.clone(),
+                    opts.clone(),
+                    inflight.clone(),
+                ));
+                let result = match stale {
+                    Some(_) => tokio::time::timeout(STALE_AFTER, ask).await.ok(),
+                    None => Some(ask.await),
+                };
+                match (result, stale) {
+                    (Some(Ok(Ok(mut answer))), _) => {
+                        answer.metadata.id = query.metadata.id;
+                        answer
+                    }
+                    (_, Some(mut stale)) => {
+                        stale.metadata.id = query.metadata.id;
+                        stale
+                    }
+                    _ => {
+                        let mut fail = Message::error_msg(
+                            query.metadata.id,
+                            query.metadata.op_code,
+                            ResponseCode::ServFail,
+                        );
+                        fail.queries = query.queries.clone();
+                        fail
+                    }
                 }
             }
         }
@@ -465,11 +516,12 @@ struct CacheKey {
     record_type: RecordType,
     class: DNSClass,
     dnssec_ok: bool,
+    route_epoch: u64,
 }
 
 impl CacheKey {
     /// Only plain single-question queries are cached.
-    fn of(query: &Message) -> Option<CacheKey> {
+    fn of(query: &Message, route_epoch: u64) -> Option<CacheKey> {
         let [q] = query.queries.as_slice() else {
             return None;
         };
@@ -478,6 +530,7 @@ impl CacheKey {
             record_type: q.query_type,
             class: q.query_class,
             dnssec_ok: query.edns.as_ref().is_some_and(|e| e.flags().dnssec_ok),
+            route_epoch,
         })
     }
 }
@@ -647,22 +700,22 @@ mod tests {
 
     #[test]
     fn cache_key_ignores_case_and_id() {
-        let a = CacheKey::of(&query("Discord.COM.")).unwrap();
+        let a = CacheKey::of(&query("Discord.COM."), 0).unwrap();
         let mut other = query("discord.com.");
         other.metadata.id = 9;
-        assert!(a == CacheKey::of(&other).unwrap());
+        assert!(a == CacheKey::of(&other, 0).unwrap());
     }
 
     #[test]
     fn cache_returns_answer_until_ttl() {
         let cache = Cache::new(8);
-        let key = CacheKey::of(&query("discord.com.")).unwrap();
+        let key = CacheKey::of(&query("Discord.COM."), 0).unwrap();
         cache.put(key.clone(), &answer("discord.com.", 300));
         let (hit, needs_refresh) = cache.get(&key).unwrap();
         assert_eq!(hit.answers[0].ttl, 300);
         assert!(!needs_refresh);
 
-        let zero = CacheKey::of(&query("zero.example.")).unwrap();
+        let zero = CacheKey::of(&query("zero.example."), 0).unwrap();
         cache.put(zero.clone(), &answer("zero.example.", 0));
         assert!(cache.get(&zero).is_none());
     }
@@ -670,7 +723,7 @@ mod tests {
     #[test]
     fn expired_answer_is_served_stale() {
         let cache = Cache::new(8);
-        let key = CacheKey::of(&query("discord.com.")).unwrap();
+        let key = CacheKey::of(&query("Discord.COM."), 0).unwrap();
         cache.0.lock().unwrap().put(
             key.clone(),
             Entry {
