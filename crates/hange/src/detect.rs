@@ -27,6 +27,14 @@ pub struct Adapter {
 
 // ---------- Tier 1 ----------
 
+pub fn normalize_guid(s: &str) -> String {
+    s.trim().trim_matches(['{', '}']).to_lowercase()
+}
+
+pub fn deferred_from_catch_all(state: &CatchAllState) -> bool {
+    state.owner != CatchAllOwner::None
+}
+
 pub fn is_wt_name(name: &str) -> bool {
     let rest = match name.strip_prefix("wt") {
         Some(r) => r,
@@ -236,7 +244,15 @@ pub fn probe_dns(server: IpAddr, timeout_ms: u64) -> bool {
 }
 
 pub fn validate_secondary_candidate(ip: IpAddr) -> bool {
+    if ip.is_loopback() || ip.is_unspecified() {
+        return false;
+    }
     probe_dns(ip, 800)
+}
+
+pub fn is_yeager_doh_ip(ip: IpAddr) -> bool {
+    use common::DohProvider;
+    DohProvider::ALL.iter().flat_map(|p| p.servers()).any(|s| s.parse::<IpAddr>().ok() == Some(ip))
 }
 
 // ---------- Custom LAN server validation ----------
@@ -475,8 +491,8 @@ pub fn parse_tailscale_status(json: &str) -> std::result::Result<TailscaleDetect
 
     let mut resolvers = Vec::new();
     let mut reverse_zones = Vec::new();
-        if magic_dns_enabled {
-            resolvers.push("100.100.100.100".to_string());
+    if magic_dns_enabled {
+        resolvers.push("100.100.100.100".to_string());
             resolvers.push("fd7a:115c:a1e0::53".to_string());
             // 64.100..127.100.in-addr.arpa -> 64..=127
             for i in 64..=127 {
@@ -1153,18 +1169,24 @@ pub struct DetectionSnapshot {
 }
 
 pub fn enumerate_adapters() -> Vec<Adapter> {
+    let mut cache = ComponentIdCache::default();
+    enumerate_adapters_with_cache(&mut cache)
+}
+
+pub fn enumerate_adapters_with_cache(cache: &mut ComponentIdCache) -> Vec<Adapter> {
     #[cfg(windows)]
     {
-        enumerate_adapters_windows()
+        enumerate_adapters_windows(cache)
     }
     #[cfg(not(windows))]
     {
+        let _ = cache;
         Vec::new()
     }
 }
 
 #[cfg(windows)]
-fn enumerate_adapters_windows() -> Vec<Adapter> {
+fn enumerate_adapters_windows(cache: &mut ComponentIdCache) -> Vec<Adapter> {
     use windows_sys::Win32::NetworkManagement::IpHelper::*;
     use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
     use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, NO_ERROR};
@@ -1198,9 +1220,8 @@ fn enumerate_adapters_windows() -> Vec<Adapter> {
             let p = a.AdapterName;
             if p.is_null() { String::new() } else { std::ffi::CStr::from_ptr(p.cast()).to_string_lossy().into_owned() }
         };
-        let Some(guid) = crate::detect::parse_guid_helper(&name) else { continue; };
-        // Actually parse_guid is in system::win; reimplement quick:
-        let guid = name.trim_matches(['{','}']).to_string();
+        let guid = normalize_guid(&name);
+        if guid.is_empty() { continue; }
         let friendly = unsafe { wstr_detect(a.FriendlyName) };
         let description = unsafe { wstr_detect(a.Description) };
         let mut dns = Vec::new();
@@ -1224,14 +1245,13 @@ fn enumerate_adapters_windows() -> Vec<Adapter> {
             }
             g = entry.Next;
         }
-        let up = a.OperStatus == IfOperStatusUp && has_gateway;
+        let up = a.OperStatus == IfOperStatusUp;
         let dns_suffix = unsafe { wstr_detect(a.DnsSuffix) };
         guids.push(guid.clone());
         raw.push((guid, friendly, description, up, has_gateway, dns, gateways, Vec::new(), dns_suffix));
     }
 
-    // ComponentId cache
-    let mut cache = ComponentIdCache::default();
+    // ComponentId cache (persists across ticks via caller)
     let _ = cache.refresh_if_changed(&guids);
     for guid in &guids {
         if cache.get(guid).is_none() {
@@ -1310,7 +1330,7 @@ fn lookup_component_id(guid: &str) -> Option<String> {
             // read NetCfgInstanceId
             let mut id = read_reg_string(hsub, "NetCfgInstanceId");
             if let Some(ref v) = id {
-                if v.eq_ignore_ascii_case(guid) || v == guid {
+                if normalize_guid(v) == normalize_guid(guid) {
                     let cid = read_reg_string(hsub, "ComponentId");
                     unsafe { RegCloseKey(hsub) };
                     unsafe { RegCloseKey(hkey) };
@@ -1469,7 +1489,7 @@ fn run_tailscale_cli() -> Option<String> {
     run_cli(&cands, &["status", "--json"])
 }
 
-fn run_cli(cands: &[String], args: &[&str]) -> Option<String> {
+pub fn run_cli(cands: &[String], args: &[&str]) -> Option<String> {
     for prog in cands {
         let mut cmd = Command::new(prog);
         cmd.args(args).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -1478,10 +1498,20 @@ fn run_cli(cands: &[String], args: &[&str]) -> Option<String> {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x08000000);
         }
-        let mut child = match cmd.spawn() {
+         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(_) => continue,
         };
+        // Drain stdout concurrently to avoid pipe-buffer deadlock on large output.
+        let mut stdout_handle = child.stdout.take();
+        let reader = std::thread::spawn(move || {
+            let mut out = String::new();
+            if let Some(ref mut s) = stdout_handle {
+                use std::io::Read;
+                let _ = s.read_to_string(&mut out);
+            }
+            out
+        });
         let start = std::time::Instant::now();
         let timeout = std::time::Duration::from_millis(1500);
         let status = loop {
@@ -1502,14 +1532,10 @@ fn run_cli(cands: &[String], args: &[&str]) -> Option<String> {
                 }
             }
         };
+        let out = reader.join().unwrap_or_default();
         if let Some(status) = status {
             if !status.success() {
                 continue;
-            }
-            let mut out = String::new();
-            if let Some(mut stdout) = child.stdout.take() {
-                use std::io::Read;
-                let _ = stdout.read_to_string(&mut out);
             }
             if out.trim().is_empty() {
                 continue;
@@ -1527,8 +1553,7 @@ pub fn refresh_detection_snapshot(
     component_cache: &mut ComponentIdCache,
     lan_snapshots: &mut HashMap<String, LanSnapshot>,
 ) -> DetectionSnapshot {
-    let adapters = enumerate_adapters();
-    // component cache refresh happens inside enumerate conceptually; ensure guid set
+    let adapters = enumerate_adapters_with_cache(component_cache);
     let guids: Vec<String> = adapters.iter().map(|a| a.guid.clone()).collect();
     let _ = component_cache.refresh_if_changed(&guids);
     let managed = hysteresis.tick(&adapters);
@@ -1603,6 +1628,7 @@ pub fn build_table(
     table.lan_suffixes = lan_suffixes;
 
     // LAN candidates
+    let gws_all: Vec<IpAddr> = snapshot.lan_snapshots.values().flat_map(|s| s.gateways.clone()).collect();
     let mut candidates: Vec<IpAddr> = Vec::new();
     for snap in snapshot.lan_snapshots.values() {
         for ip in &snap.dns_servers {
@@ -1616,14 +1642,36 @@ pub fn build_table(
             }
         }
     }
+    // exclude loopback, unspecified, stub listeners, yeager doh
     let mut validated: Vec<IpAddr> = Vec::new();
     for ip in candidates {
-        let gws: Vec<IpAddr> = snapshot.lan_snapshots.values().flat_map(|s| s.gateways.clone()).collect();
+        if ip.is_loopback() || ip.is_unspecified() {
+            continue;
+        }
+        if stub_listeners.contains(&ip) {
+            continue;
+        }
+        if is_yeager_doh_ip(ip) {
+            continue;
+        }
         if crate::detect::validate_secondary_candidate(ip) {
             validated.push(ip);
         }
-        let _ = gws;
     }
+    // order by trust class
+    validated.sort_by_key(|ip| match crate::detect::classify_candidate(*ip, &gws_all) {
+        crate::detect::TrustClass::Gateway => 0,
+        crate::detect::TrustClass::PrivateIp => 1,
+        crate::detect::TrustClass::PublicIp => 2,
+    });
+    // dedup preserving order
+    let mut deduped: Vec<IpAddr> = Vec::new();
+    for ip in validated {
+        if !deduped.contains(&ip) {
+            deduped.push(ip);
+        }
+    }
+    let validated = deduped;
 
     if lan_enabled {
         let mut lan_resolvers = Vec::new();
@@ -1649,10 +1697,6 @@ pub fn build_table(
         table.lan_resolvers = lan_resolvers;
     }
     table
-}
-
-pub fn build_table_simple(snapshot: &DetectionSnapshot) -> crate::split::SplitDnsTable {
-    build_table(snapshot, true, true, true, None, &[])
 }
 
 // re-export parse_guid helper? expose parse_guid from system? detect has its own not needed.

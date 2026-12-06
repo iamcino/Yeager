@@ -650,7 +650,7 @@ fn with_ttl(answer: &Message, ttl: impl Fn(u32) -> u32) -> Message {
 
 /// How long `answer` may be cached: the lowest record TTL for a positive
 /// answer, the SOA minimum for a negative one. `None` means don't cache.
-fn cache_ttl(route: crate::split::Route, answer: &Message) -> Option<u32> {
+pub fn cache_ttl(route: crate::split::Route, answer: &Message) -> Option<u32> {
     if answer.metadata.truncation {
         return None;
     }

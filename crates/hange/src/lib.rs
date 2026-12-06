@@ -46,6 +46,10 @@ struct Active {
     stub: Option<Stub>,
 }
 
+static SPLIT_TICK_CONFIG: Mutex<Option<system::ApplyConfig>> = Mutex::new(None);
+static SPLIT_TICK_STOP: Mutex<Option<std::sync::mpsc::Sender<()>>> = Mutex::new(None);
+static SPLIT_TICK_THREAD: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
+
 /// The provider Windows is pointed at for `choice`: in Auto mode the stub
 /// picks, and Windows keeps Google (when ECS is enabled) or Cloudflare behind it.
 pub fn system_provider(choice: Choice) -> DohProvider {
@@ -117,6 +121,8 @@ pub fn enable_with_options(choice: Choice, local: bool, opts: Options) -> Result
         stub: stub.is_some(),
     };
     *active = Some(Active { stub });
+    // Start split DNS tick if configured.
+    start_split_tick();
     Ok(applied)
 }
 
@@ -136,10 +142,13 @@ pub fn set_ecs_ip(ip: Option<Ipv4Addr>) {
 
 /// Puts DNS back to DHCP and stops the stub. A no-op if nothing is enabled.
 pub fn disable() {
+    stop_split_tick();
     let mut active = active();
     if active.take().is_some() {
         system::reset();
     }
+    let last = system::split_last_applied().lock().unwrap().clone();
+    system::clean_up_leftovers_split(&last);
 }
 
 /// Clears DNS settings left behind by a run that did not shut down cleanly.
@@ -148,6 +157,8 @@ pub fn clean_up_leftovers() {
     if active.is_none() {
         system::reset();
     }
+    let last = system::split_last_applied().lock().unwrap().clone();
+    system::clean_up_leftovers_split(&last);
 }
 
 /// Binds the loopback addresses Windows will query. IPv6 loopback is a bonus:
@@ -290,4 +301,54 @@ pub fn stub_running() -> bool {
 /// Whether [`enable`] is in effect.
 pub fn is_enabled() -> bool {
     active().is_some()
+}
+
+pub fn set_split_config(cfg: system::ApplyConfig) {
+    *SPLIT_TICK_CONFIG.lock().unwrap() = Some(cfg);
+}
+
+pub fn start_split_tick() {
+    stop_split_tick();
+    let cfg = SPLIT_TICK_CONFIG.lock().unwrap().clone();
+    let Some(cfg) = cfg else { return; };
+    if !cfg.lan_enabled && !cfg.netbird_enabled && !cfg.tailscale_enabled {
+        // still allow if master enabled? ApplyConfig has no master; run anyway
+    }
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    *SPLIT_TICK_STOP.lock().unwrap() = Some(tx);
+    let handle = std::thread::spawn(move || {
+        let mut state = system::TickState::default();
+        loop {
+            let cfg_now = SPLIT_TICK_CONFIG.lock().unwrap().clone().unwrap_or(cfg.clone());
+            let snapshot = detect::refresh_detection_snapshot(
+                &mut state.hysteresis,
+                &mut state.component_cache,
+                &mut state.lan_snapshots,
+            );
+            let active_guard = active();
+            let stub = active_guard.as_ref().and_then(|a| a.stub.as_ref());
+            let _ = system::tick_step(&mut state, snapshot.clone(), &cfg_now, stub);
+            drop(active_guard);
+            let actions = system::apply_decision(&snapshot, &cfg_now);
+            let writer = |guid: &str, ipv6: bool, servers: &[&str], doh: &[usize], template: &str| {
+                system::win_set_dns(guid, ipv6, servers, doh, template)
+            };
+            let _ = system::execute_apply(&mut state, &actions, writer);
+            *system::split_last_applied().lock().unwrap() = state.last_applied.clone();
+            // wait 30s or stop
+            if rx.recv_timeout(std::time::Duration::from_secs(30)).is_ok() {
+                break;
+            }
+        }
+    });
+    *SPLIT_TICK_THREAD.lock().unwrap() = Some(handle);
+}
+
+pub fn stop_split_tick() {
+    if let Some(tx) = SPLIT_TICK_STOP.lock().unwrap().take() {
+        let _ = tx.send(());
+    }
+    if let Some(h) = SPLIT_TICK_THREAD.lock().unwrap().take() {
+        let _ = h.join();
+    }
 }

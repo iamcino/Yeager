@@ -176,10 +176,17 @@ impl SplitDnsTable {
         // Reverse-zone handling for non-mesh: private/CGNAT/ULA/link-local -> LAN,
         // but only if no mesh reverse zone already matched (mesh ownership first).
         let mesh_matched = mesh_zone_matched;
-        if !mesh_matched && (n.ends_with(".in-addr.arpa") || n.ends_with(".ip6.arpa")) {
+        if !mesh_matched && n.ends_with(".in-addr.arpa") {
             if let Some(ip) = decode_ipv4_ptr(&n) {
                 let addr = IpAddr::V4(ip);
                 if is_private_or_special_ip(addr) {
+                    consider(Route::Lan, n.len(), 1);
+                }
+            }
+        }
+        if !mesh_matched && n.ends_with(".ip6.arpa") {
+            if let Some(ip) = decode_ipv6_ptr(&n) {
+                if is_private_or_special_ip(IpAddr::V6(ip)) {
                     consider(Route::Lan, n.len(), 1);
                 }
             }
@@ -220,14 +227,6 @@ pub fn failure_code(route: Route, resolver_configured: bool, timed_out: bool, _p
     }
 }
 
-pub fn lan_failure_code(resolver_configured_and_timed_out: bool) -> ResponseCode {
-    if resolver_configured_and_timed_out {
-        ResponseCode::ServFail
-    } else {
-        ResponseCode::NXDomain
-    }
-}
-
 // Pure mapping for upstream SERVFAIL/REFUSED on mesh routes -> NXDOMAIN.
 pub fn map_upstream_rcode(route: Route, code: ResponseCode) -> ResponseCode {
     match route {
@@ -242,26 +241,9 @@ pub fn map_upstream_rcode(route: Route, code: ResponseCode) -> ResponseCode {
     }
 }
 
-// Alias names for hidden tests.
-pub fn mesh_servfail_to_nxdomain(route: Route, code: ResponseCode) -> ResponseCode {
-    map_upstream_rcode(route, code)
-}
-pub fn upstream_failure_code(route: Route, code: ResponseCode) -> ResponseCode {
-    map_upstream_rcode(route, code)
-}
-
 // Refresh decision: non-public never selects pool.
 pub fn refresh_via_pool(route: Route) -> bool {
     matches!(route, Route::Public)
-}
-pub fn should_refresh_via_pool(route: Route) -> bool {
-    refresh_via_pool(route)
-}
-pub fn refresh_uses_pool(route: Route) -> bool {
-    refresh_via_pool(route)
-}
-pub fn refresh_decision(route: Route) -> bool {
-    refresh_via_pool(route)
 }
 
 // ECS strip.
@@ -324,9 +306,9 @@ pub fn forward_udp(server: &str, query: &Message, budget_ms: u64) -> ForwardOutc
                 if let Ok(msg) = Message::from_vec(&buf[..n]) {
                     if msg.metadata.truncation {
                         // TCP retry within remaining deadline.
-                        let rem = deadline.saturating_duration_since(Instant::now());
-                        if rem.as_millis() > 0 {
-                            if let Some(tcp_msg) = tcp_query(ip, &bytes, rem) {
+                         let rem = deadline.saturating_duration_since(Instant::now());
+                         if rem.as_millis() > 0 {
+                             if let Some(tcp_msg) = tcp_query(ip, &bytes, deadline) {
                                 return ForwardOutcome::Response(tcp_msg);
                             }
                         }
@@ -350,19 +332,23 @@ pub fn forward_udp(server: &str, query: &Message, budget_ms: u64) -> ForwardOutc
     }
 }
 
-fn tcp_query(ip: IpAddr, query_bytes: &[u8], timeout: Duration) -> Option<Message> {
+pub fn tcp_query(ip: IpAddr, query_bytes: &[u8], deadline: Instant) -> Option<Message> {
     use std::io::{Read, Write};
-    let mut stream = std::net::TcpStream::connect_timeout(&SocketAddr::new(ip, 53), timeout).ok()?;
-    let _ = stream.set_read_timeout(Some(timeout));
-    let _ = stream.set_write_timeout(Some(timeout));
+    let remaining = || deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
+    let r = remaining();
+    if r.is_zero() { return None; }
+    let mut stream = std::net::TcpStream::connect_timeout(&SocketAddr::new(ip, 53), r).ok()?;
+    let _ = stream.set_write_timeout(Some(remaining()));
     let mut frame = Vec::with_capacity(2 + query_bytes.len());
     frame.extend_from_slice(&(query_bytes.len() as u16).to_be_bytes());
     frame.extend_from_slice(query_bytes);
     stream.write_all(&frame).ok()?;
+    let _ = stream.set_read_timeout(Some(remaining()));
     let mut len_buf = [0u8; 2];
     stream.read_exact(&mut len_buf).ok()?;
     let len = u16::from_be_bytes(len_buf) as usize;
     let mut buf = vec![0u8; len];
+    let _ = stream.set_read_timeout(Some(remaining()));
     stream.read_exact(&mut buf).ok()?;
     Message::from_vec(&buf).ok()
 }
@@ -389,6 +375,41 @@ pub fn has_tc_bit(msg: &Message) -> bool {
 }
 
 // Helpers.
+pub fn decode_ipv6_ptr(name: &str) -> Option<std::net::Ipv6Addr> {
+    let name = name.trim_end_matches('.').to_lowercase();
+    let name = name.strip_suffix(".ip6.arpa")?;
+    let labels: Vec<&str> = name.split('.').collect();
+    if labels.len() != 32 {
+        return None;
+    }
+    // labels are nibbles in reverse order
+    let mut hex = String::with_capacity(32);
+    for l in labels.iter().rev() {
+        if l.len() != 1 {
+            return None;
+        }
+        let c = l.chars().next()?;
+        if !c.is_ascii_hexdigit() {
+            return None;
+        }
+        hex.push(c);
+    }
+    // parse as 4 u32? Use from_str
+    format!(
+        "{}:{}:{}:{}:{}:{}:{}:{}",
+        &hex[0..4],
+        &hex[4..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..24],
+        &hex[24..28],
+        &hex[28..32]
+    )
+    .parse()
+    .ok()
+}
+
 fn decode_ipv4_ptr(name: &str) -> Option<Ipv4Addr> {
     let name = name.trim_end_matches('.').to_lowercase();
     let name = name.strip_suffix(".in-addr.arpa")?;
@@ -418,15 +439,6 @@ fn is_private_or_special_ip(ip: IpAddr) -> bool {
             let s = v6.segments();
             (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80
         }
-    }
-}
-
-// Legacy forward_udp signature compatibility: keep an overload via trait? Provide old name already changed.
-// Provide a helper for old callers expecting Option<Message>.
-pub fn forward_udp_option(server: &str, query: &Message, budget_ms: u64) -> Option<Message> {
-    match forward_udp(server, query, budget_ms) {
-        ForwardOutcome::Response(m) => Some(m),
-        _ => None,
     }
 }
 
@@ -575,3 +587,11 @@ mod tests {
 
 
 
+
+pub fn tcp_query_with_timeout(ip: IpAddr, query_bytes: &[u8], timeout: Duration) -> Option<Message> {
+    tcp_query(ip, query_bytes, Instant::now() + timeout)
+}
+
+pub fn tcp_query_deadline(ip: IpAddr, query_bytes: &[u8], deadline: Instant) -> Option<Message> {
+    tcp_query(ip, query_bytes, deadline)
+}

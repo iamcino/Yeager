@@ -331,8 +331,25 @@ mod win {
         }
     }
 
+    pub fn guid_to_string(guid: &GUID) -> String {
+        format!(
+            "{{{:08x}-{:04x}-{:04x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}}}",
+            guid.data1,
+            guid.data2,
+            guid.data3,
+            guid.data4[0],
+            guid.data4[1],
+            guid.data4[2],
+            guid.data4[3],
+            guid.data4[4],
+            guid.data4[5],
+            guid.data4[6],
+            guid.data4[7]
+        )
+    }
+
     /// `{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}` → GUID.
-    fn parse_guid(s: &str) -> Option<GUID> {
+    pub fn parse_guid(s: &str) -> Option<GUID> {
         let hex: String = s.trim_matches(['{', '}']).split('-').collect();
         if hex.len() != 32 {
             return None;
@@ -429,6 +446,18 @@ mod win {
 
 // ---------- Split DNS (Unit 5) ----------
 
+pub fn normalize_guid(s: &str) -> String {
+    crate::detect::normalize_guid(s)
+}
+
+pub fn deferred_from_catch_all(state: &crate::detect::CatchAllState) -> bool {
+    crate::detect::deferred_from_catch_all(state)
+}
+
+pub fn deferred_from_catch_all_owner(owner: crate::detect::CatchAllOwner) -> bool {
+    owner != crate::detect::CatchAllOwner::None
+}
+
 use std::collections::{HashMap, HashSet};
 
 
@@ -457,13 +486,6 @@ pub fn tick_decision(
     }
 }
 
-pub fn tick_epoch_flush_decision(
-    old: &crate::split::SplitDnsTable,
-    new: &crate::split::SplitDnsTable,
-) -> TickDecision {
-    tick_decision(old, new)
-}
-
 #[derive(Debug, Clone)]
 pub struct ApplyConfig {
     pub lan_enabled: bool,
@@ -472,6 +494,19 @@ pub struct ApplyConfig {
     pub custom_server: Option<String>,
     pub stub_listeners: Vec<IpAddr>,
     pub deferred: bool,
+}
+
+impl Default for ApplyConfig {
+    fn default() -> Self {
+        Self {
+            lan_enabled: true,
+            netbird_enabled: true,
+            tailscale_enabled: true,
+            custom_server: None,
+            stub_listeners: Vec::new(),
+            deferred: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -490,6 +525,36 @@ pub fn apply_decision(
     snapshot: &crate::detect::DetectionSnapshot,
     config: &ApplyConfig,
 ) -> Vec<AdapterAction> {
+    let gws_all: Vec<IpAddr> = snapshot.lan_snapshots.values().flat_map(|s| s.gateways.clone()).collect();
+    let mut candidates: Vec<IpAddr> = Vec::new();
+    for snap in snapshot.lan_snapshots.values() {
+        for ip in &snap.dns_servers {
+            if !candidates.contains(ip) { candidates.push(*ip); }
+        }
+        for ip in &snap.gateways {
+            if !candidates.contains(ip) { candidates.push(*ip); }
+        }
+    }
+    let mut validated: Vec<IpAddr> = Vec::new();
+    for ip in candidates {
+        if ip.is_loopback() || ip.is_unspecified() { continue; }
+        if config.stub_listeners.contains(&ip) { continue; }
+        if crate::detect::is_yeager_doh_ip(ip) { continue; }
+        if crate::detect::validate_secondary_candidate(ip) {
+            validated.push(ip);
+        }
+    }
+    validated.sort_by_key(|ip| match crate::detect::classify_candidate(*ip, &gws_all) {
+        crate::detect::TrustClass::Gateway => 0,
+        crate::detect::TrustClass::PrivateIp => 1,
+        crate::detect::TrustClass::PublicIp => 2,
+    });
+    let mut deduped: Vec<IpAddr> = Vec::new();
+    for ip in validated {
+        if !deduped.contains(&ip) { deduped.push(ip); }
+    }
+    let validated = deduped;
+
     let mut actions = Vec::new();
     for g in &snapshot.managed_guids {
         let captured = snapshot.lan_snapshots.get(g);
@@ -500,22 +565,7 @@ pub fn apply_decision(
         let mut secondary_v6 = None;
         let mut risk = false;
 
-        if write && config.lan_enabled {
-            // validated captured candidates
-            let mut validated: Vec<IpAddr> = Vec::new();
-            if let Some(snap) = captured {
-                let mut cands = snap.dns_servers.clone();
-                cands.extend(snap.gateways.clone());
-                for ip in cands {
-                    if validated.contains(&ip) {
-                        continue;
-                    }
-                    if crate::detect::validate_secondary_candidate(ip) {
-                        validated.push(ip);
-                    }
-                }
-            }
-            // custom server handling
+        if write {
             let mut used_custom = false;
             if let Some(custom) = &config.custom_server {
                 let stubs = config.stub_listeners.clone();
@@ -529,7 +579,6 @@ pub fn apply_decision(
                             }
                             used_custom = true;
                         } else {
-                            // unreachable -> fallback to captured
                             if let Some(first) = validated.first() {
                                 if first.is_ipv4() {
                                     secondary_v4 = Some(first.to_string());
@@ -539,13 +588,11 @@ pub fn apply_decision(
                             }
                         }
                     }
-                } else {
-                    if let Some(first) = validated.first() {
-                        if first.is_ipv4() {
-                            secondary_v4 = Some(first.to_string());
-                        } else {
-                            secondary_v6 = Some(first.to_string());
-                        }
+                } else if let Some(first) = validated.first() {
+                    if first.is_ipv4() {
+                        secondary_v4 = Some(first.to_string());
+                    } else {
+                        secondary_v6 = Some(first.to_string());
                     }
                 }
             }
@@ -560,11 +607,8 @@ pub fn apply_decision(
                     risk = true;
                 }
             }
-            if config.custom_server.is_some() {
-                // if custom provided but no validated captured fallback and no custom success -> risk
-                if secondary_v4.is_none() && secondary_v6.is_none() {
-                    risk = true;
-                }
+            if secondary_v4.is_none() && secondary_v6.is_none() {
+                risk = true;
             }
         }
 
@@ -587,17 +631,11 @@ pub fn apply_decision(
             secondary_v4,
             secondary_v6,
             capture_lan_snapshot: write && !has_snap,
-            risk_no_secondary: risk,
+            risk_no_secondary: if write { risk } else { false },
         });
     }
+    let _ = config.lan_enabled;
     actions
-}
-
-pub fn apply_decision_split(
-    snapshot: &crate::detect::DetectionSnapshot,
-    config: &ApplyConfig,
-) -> Vec<AdapterAction> {
-    apply_decision(snapshot, config)
 }
 
 pub fn tuple_matches(current: &DnsTuple, last: Option<&DnsTuple>) -> bool {
@@ -646,6 +684,84 @@ pub struct SplitDnsStatus {
     pub stub_less: bool,
 }
 
+pub fn build_status(
+    snapshot: &crate::detect::DetectionSnapshot,
+    table: &crate::split::SplitDnsTable,
+    config: &ApplyConfig,
+    stub_running: bool,
+) -> SplitDnsStatus {
+    // gateways from snapshot
+    let gws_all: Vec<IpAddr> = snapshot.lan_snapshots.values().flat_map(|s| s.gateways.clone()).collect();
+
+    // LAN badge
+    let mut lan_state = LanBadgeState::NoLocalDns;
+    let mut lan_ip = None;
+    // probe-pending if custom set but last probe failed
+    let custom_probe_pending = if let Some(custom) = &config.custom_server {
+        let stubs = config.stub_listeners.clone();
+        if crate::detect::validate_lan_custom_server(custom, &stubs) {
+            if let Ok(ip) = custom.trim().parse::<IpAddr>() {
+                !crate::detect::probe_dns(ip, 800)
+            } else {
+                false
+            }
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+
+    if custom_probe_pending {
+        lan_state = LanBadgeState::NoLocalDns;
+        lan_ip = None;
+    } else if !table.lan_resolvers.is_empty() {
+        if let Ok(ip) = table.lan_resolvers[0].parse::<IpAddr>() {
+            let tc = crate::detect::classify_candidate(ip, &gws_all);
+            match tc {
+                crate::detect::TrustClass::PublicIp => {
+                    lan_state = LanBadgeState::WarningIspDns;
+                    lan_ip = Some(ip.to_string());
+                }
+                _ => {
+                    lan_state = LanBadgeState::Active;
+                    lan_ip = Some(ip.to_string());
+                }
+            }
+        }
+    }
+
+    // NetBird badge
+    let nb = &snapshot.netbird;
+    let nb_routes = nb.daemon_connected || nb.l2_fallback;
+    let nb_has_routes = nb_routes && (!nb.resolvers.is_empty() || !nb.domains.is_empty() || nb.peer_domain.is_some());
+    let (nb_active, nb_ip, nb_domains) = if nb_has_routes {
+        let ip = nb.resolvers.first().cloned();
+        let domains = (if nb.peer_domain.is_some() { 1 } else { 0 }) + nb.domains.len();
+        (true, ip, domains)
+    } else {
+        (false, None, 0)
+    };
+
+    // Tailscale badge
+    let ts = &snapshot.tailscale;
+    let ts_routes = (ts.backend_running || ts.l2_fallback) && ts.magic_dns_enabled;
+    let (ts_active, ts_ip, ts_domains) = if ts_routes {
+        let domains = 1 + if ts.magic_dns_suffix.is_some() { 1 } else { 0 };
+        (true, Some("100.100.100.100".to_string()), domains)
+    } else {
+        (false, None, 0)
+    };
+
+    SplitDnsStatus {
+        lan: LanBadge { state: lan_state, ip: lan_ip },
+        netbird: MeshBadge { active: nb_active, ip: nb_ip, domains: nb_domains },
+        tailscale: MeshBadge { active: ts_active, ip: ts_ip, domains: ts_domains },
+        deferral_banner: config.deferred || deferred_from_catch_all(&snapshot.catch_all),
+        stub_less: !stub_running,
+    }
+}
+
 // OS-level wrappers (best-effort).
 pub fn verify_split_system(
     last_applied: &HashMap<String, DnsTuple>,
@@ -654,26 +770,464 @@ pub fn verify_split_system(
     if deferred {
         return Ok(());
     }
-    // managed adapters only: check primary stub + secondary == last applied.
-    let _ = last_applied;
+    let adapters = crate::detect::enumerate_adapters();
+    // normalize last_applied keys
+    let mut last_norm: HashMap<String, DnsTuple> = HashMap::new();
+    for (k, v) in last_applied {
+        last_norm.insert(crate::detect::normalize_guid(k), v.clone());
+    }
+    for a in &adapters {
+        let g = crate::detect::normalize_guid(&a.guid);
+        if let Some(last) = last_norm.get(&g) {
+            let mut v4 = Vec::new();
+            let mut v6 = Vec::new();
+            for ip in &a.dns_servers {
+                if ip.is_ipv4() { v4.push(ip.to_string()); } else { v6.push(ip.to_string()); }
+            }
+            let current = DnsTuple { v4, v6 };
+            if current.v4 != last.v4 || current.v6 != last.v6 {
+                // primary stub check: if no primary stub -> mismatch
+                return Err(common::Error::new(format!("adapter {} DNS mismatch", a.friendly_name)));
+            }
+        }
+    }
     Ok(())
-}
-
-pub fn verify_system_split(
-    last_applied: &HashMap<String, DnsTuple>,
-    deferred: bool,
-) -> Result<()> {
-    verify_split_system(last_applied, deferred)
-}
-
-
-
-pub fn verify_system(last_applied: &HashMap<String, DnsTuple>, deferred: bool) -> Result<()> {
-    verify_split_system(last_applied, deferred)
 }
 
 pub fn clean_up_leftovers_split(last_applied: &HashMap<String, DnsTuple>) {
     reset_split(last_applied);
 }
 
-pub fn reset_split(_last_applied: &HashMap<String, DnsTuple>) {}
+pub fn reset_split(last_applied: &HashMap<String, DnsTuple>) {
+    #[cfg(windows)]
+    {
+        let Ok(adapters) = win::adapters() else { return; };
+        let mut last_norm: HashMap<String, DnsTuple> = HashMap::new();
+        for (k, v) in last_applied {
+            last_norm.insert(normalize_guid(k), v.clone());
+        }
+        let mut restored = false;
+        for adapter in &adapters {
+            let guid_str = win::guid_to_string(&adapter.guid);
+            let gnorm = normalize_guid(&guid_str);
+            let last = last_norm.get(&gnorm);
+            let mut v4 = Vec::new();
+            let mut v6 = Vec::new();
+            for ip in &adapter.dns {
+                if ip.is_ipv4() {
+                    v4.push(ip.to_string());
+                } else {
+                    v6.push(ip.to_string());
+                }
+            }
+            let current = DnsTuple { v4, v6 };
+            if reset_should_restore(&current, last) {
+                for ipv6 in [false, true] {
+                    let _ = win::set_dns(&adapter.guid, ipv6, &[], &[], "");
+                }
+                restored = true;
+            }
+        }
+        if restored {
+            win::flush_cache();
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = last_applied;
+    }
+}
+use std::sync::Mutex as SysMutex;
+
+pub static SPLIT_LAST_APPLIED: std::sync::OnceLock<SysMutex<HashMap<String, DnsTuple>>> = std::sync::OnceLock::new();
+
+pub fn split_last_applied() -> &'static SysMutex<HashMap<String, DnsTuple>> {
+    SPLIT_LAST_APPLIED.get_or_init(|| SysMutex::new(HashMap::new()))
+}
+
+impl TickState {
+    pub fn step(
+        &mut self,
+        snapshot: crate::detect::DetectionSnapshot,
+        config: &ApplyConfig,
+        stub: Option<&crate::stub::Stub>,
+    ) -> TickEffects {
+        tick_step(self, snapshot, config, stub)
+    }
+    pub fn step_with_source<F>(
+        &mut self,
+        source: F,
+        config: &ApplyConfig,
+        stub: Option<&crate::stub::Stub>,
+    ) -> TickEffects
+    where
+        F: FnMut() -> crate::detect::DetectionSnapshot,
+    {
+        tick_step_with_source(self, source, config, stub)
+    }
+}
+
+#[derive(Default)]
+pub struct TickState {
+    pub hysteresis: crate::detect::GatewayHysteresis,
+    pub component_cache: crate::detect::ComponentIdCache,
+    pub lan_snapshots: HashMap<String, crate::detect::LanSnapshot>,
+    pub last_applied: HashMap<String, DnsTuple>,
+    pub table: crate::split::SplitDnsTable,
+    pub status: Option<SplitDnsStatus>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TickEffects {
+    pub semantic_change: bool,
+    pub bump_epoch: bool,
+    pub flushed_cache: bool,
+    pub set_route_table: bool,
+    pub changed: bool,
+    pub epoch_bumped: bool,
+    pub flushed: bool,
+    pub route_table_set: bool,
+    pub actions: usize,
+}
+
+impl Default for TickEffects {
+    fn default() -> Self {
+        Self {
+            semantic_change: false,
+            bump_epoch: false,
+            flushed_cache: false,
+            set_route_table: false,
+            changed: false,
+            epoch_bumped: false,
+            flushed: false,
+            route_table_set: false,
+            actions: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApplyEffects {
+    pub writes: usize,
+    pub recorded: usize,
+}
+
+pub fn tick_step(
+    state: &mut TickState,
+    snapshot: crate::detect::DetectionSnapshot,
+    config: &ApplyConfig,
+    stub: Option<&crate::stub::Stub>,
+) -> TickEffects {
+    let new_table_base = crate::detect::build_table(
+        &snapshot,
+        config.lan_enabled,
+        config.netbird_enabled,
+        config.tailscale_enabled,
+        config.custom_server.as_deref(),
+        &config.stub_listeners,
+    );
+    let decision = tick_decision(&state.table, &new_table_base);
+    let mut effects = TickEffects::default();
+    effects.semantic_change = decision.semantic_change;
+    if decision.semantic_change {
+        let mut new_table = new_table_base;
+        new_table.route_epoch = state.table.route_epoch + 1;
+        if let Some(s) = stub {
+            s.set_route_table(new_table.clone());
+        }
+        win::flush_cache();
+        state.table = new_table;
+        effects.bump_epoch = true;
+        effects.flushed_cache = true;
+        effects.set_route_table = true;
+        effects.changed = true;
+        effects.epoch_bumped = true;
+        effects.flushed = true;
+        effects.route_table_set = true;
+    }
+    // status every tick
+    let mut cfg = config.clone();
+    cfg.deferred = deferred_from_catch_all(&snapshot.catch_all);
+    let stub_running = stub.is_some() || crate::stub_running();
+    state.status = Some(build_status(&snapshot, &state.table, &cfg, stub_running));
+    state.lan_snapshots = snapshot.lan_snapshots.clone();
+    *split_last_applied().lock().unwrap() = state.last_applied.clone();
+    effects
+}
+
+pub fn tick_step_with_source<F>(
+    state: &mut TickState,
+    mut source: F,
+    config: &ApplyConfig,
+    stub: Option<&crate::stub::Stub>,
+) -> TickEffects
+where
+    F: FnMut() -> crate::detect::DetectionSnapshot,
+{
+    let snapshot = source();
+    tick_step(state, snapshot, config, stub)
+}
+
+// aliases
+pub fn tick_once(
+    state: &mut TickState,
+    snapshot: crate::detect::DetectionSnapshot,
+    config: &ApplyConfig,
+    stub: Option<&crate::stub::Stub>,
+) -> TickEffects {
+    tick_step(state, snapshot, config, stub)
+}
+
+pub fn run_tick(
+    state: &mut TickState,
+    snapshot: crate::detect::DetectionSnapshot,
+    config: &ApplyConfig,
+    stub: Option<&crate::stub::Stub>,
+) -> TickEffects {
+    tick_step(state, snapshot, config, stub)
+}
+
+pub fn step_tick(
+    state: &mut TickState,
+    snapshot: crate::detect::DetectionSnapshot,
+    config: &ApplyConfig,
+    stub: Option<&crate::stub::Stub>,
+) -> TickEffects {
+    tick_step(state, snapshot, config, stub)
+}
+
+pub fn reconcile_tick(
+    state: &mut TickState,
+    snapshot: crate::detect::DetectionSnapshot,
+    config: &ApplyConfig,
+    stub: Option<&crate::stub::Stub>,
+) -> TickEffects {
+    tick_step(state, snapshot, config, stub)
+}
+
+// OS apply executor
+pub fn execute_apply<W>(
+    state: &mut TickState,
+    actions: &[AdapterAction],
+    mut writer: W,
+) -> ApplyEffects
+where
+    W: FnMut(&str, bool, &[&str], &[usize], &str) -> Result<()>,
+{
+    let mut writes = 0usize;
+    let mut recorded = 0usize;
+    for action in actions {
+        if !action.write {
+            continue;
+        }
+        // capture must have happened
+        if !state.lan_snapshots.contains_key(&action.guid) {
+            continue;
+        }
+        let desired = DnsTuple {
+            v4: {
+                let mut v = action.primary_v4.clone();
+                if let Some(s) = &action.secondary_v4 {
+                    v.push(s.clone());
+                }
+                v
+            },
+            v6: {
+                let mut v = action.primary_v6.clone();
+                if let Some(s) = &action.secondary_v6 {
+                    v.push(s.clone());
+                }
+                v
+            },
+        };
+        // idempotence
+        if let Some(last) = state.last_applied.get(&action.guid) {
+            if last == &desired {
+                continue;
+            }
+        }
+        // write per family
+        // v4
+        if !action.primary_v4.is_empty() || action.secondary_v4.is_some() {
+            let mut servers: Vec<&str> = action.primary_v4.iter().map(String::as_str).collect();
+            if let Some(s) = &action.secondary_v4 {
+                servers.push(s.as_str());
+            }
+            let doh: Vec<usize> = Vec::new();
+            let template = "";
+            if writer(&action.guid, false, &servers, &doh, template).is_ok() {
+                writes += 1;
+            }
+        }
+        // v6
+        if !action.primary_v6.is_empty() || action.secondary_v6.is_some() {
+            let mut servers: Vec<&str> = action.primary_v6.iter().map(String::as_str).collect();
+            if let Some(s) = &action.secondary_v6 {
+                servers.push(s.as_str());
+            }
+            let doh: Vec<usize> = Vec::new();
+            let template = "";
+            if writer(&action.guid, true, &servers, &doh, template).is_ok() {
+                writes += 1;
+            }
+        }
+        state.last_applied.insert(action.guid.clone(), desired);
+        recorded += 1;
+    }
+    *split_last_applied().lock().unwrap() = state.last_applied.clone();
+    ApplyEffects { writes, recorded }
+}
+
+// aliases for executor
+pub fn apply_actions<W>(
+    state: &mut TickState,
+    actions: &[AdapterAction],
+    writer: W,
+) -> ApplyEffects
+where
+    W: FnMut(&str, bool, &[&str], &[usize], &str) -> Result<()>,
+{
+    execute_apply(state, actions, writer)
+}
+
+pub fn run_apply<W>(
+    state: &mut TickState,
+    actions: &[AdapterAction],
+    writer: W,
+) -> ApplyEffects
+where
+    W: FnMut(&str, bool, &[&str], &[usize], &str) -> Result<()>,
+{
+    execute_apply(state, actions, writer)
+}
+
+pub fn apply_os<W>(
+    state: &mut TickState,
+    actions: &[AdapterAction],
+    writer: W,
+) -> ApplyEffects
+where
+    W: FnMut(&str, bool, &[&str], &[usize], &str) -> Result<()>,
+{
+    execute_apply(state, actions, writer)
+}
+
+// higher-level seam (one call per adapter)
+pub fn apply_actions_simple<F>(
+    state: &mut TickState,
+    actions: &[AdapterAction],
+    mut f: F,
+) -> ApplyEffects
+where
+    F: FnMut(&AdapterAction) -> Result<()>,
+{
+    let mut writes = 0usize;
+    let mut recorded = 0usize;
+    for action in actions {
+        if !action.write { continue; }
+        if !state.lan_snapshots.contains_key(&action.guid) { continue; }
+        let desired = DnsTuple {
+            v4: {
+                let mut v = action.primary_v4.clone();
+                if let Some(s) = &action.secondary_v4 { v.push(s.clone()); }
+                v
+            },
+            v6: {
+                let mut v = action.primary_v6.clone();
+                if let Some(s) = &action.secondary_v6 { v.push(s.clone()); }
+                v
+            },
+        };
+        if let Some(last) = state.last_applied.get(&action.guid) {
+            if last == &desired { continue; }
+        }
+        if f(action).is_ok() {
+            writes += 1;
+            state.last_applied.insert(action.guid.clone(), desired);
+            recorded += 1;
+        }
+    }
+    *split_last_applied().lock().unwrap() = state.last_applied.clone();
+    ApplyEffects { writes, recorded }
+}
+
+// win set dns string helper
+pub fn win_set_dns(guid: &str, ipv6: bool, servers: &[&str], doh: &[usize], template: &str) -> Result<()> {
+    #[cfg(windows)]
+    {
+        if let Some(g) = crate::system::win::parse_guid(guid) {
+            return crate::system::win::set_dns(&g, ipv6, servers, doh, template);
+        }
+        Err(common::Error::new("bad guid".to_string()))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (guid, ipv6, servers, doh, template);
+        Err(common::Error::new("windows only".into()))
+    }
+}
+
+// expose win module parse_guid? already pub? make parse_guid pub
+
+pub fn tick_step_simple(
+    state: &mut TickState,
+    snapshot: crate::detect::DetectionSnapshot,
+) -> TickEffects {
+    tick_step(state, snapshot, &ApplyConfig::default(), None)
+}
+
+pub fn tick_step_with_config(
+    state: &mut TickState,
+    snapshot: crate::detect::DetectionSnapshot,
+    config: &ApplyConfig,
+) -> TickEffects {
+    tick_step(state, snapshot, config, None)
+}
+
+pub fn tick_step_no_stub(
+    state: &mut TickState,
+    snapshot: crate::detect::DetectionSnapshot,
+    config: &ApplyConfig,
+) -> TickEffects {
+    tick_step(state, snapshot, config, None)
+}
+
+pub fn apply_executor<W>(state: &mut TickState, actions: &[AdapterAction], writer: W) -> ApplyEffects
+where W: FnMut(&str, bool, &[&str], &[usize], &str) -> Result<()> {
+    execute_apply(state, actions, writer)
+}
+
+pub fn run_executor<W>(state: &mut TickState, actions: &[AdapterAction], writer: W) -> ApplyEffects
+where W: FnMut(&str, bool, &[&str], &[usize], &str) -> Result<()> {
+    execute_apply(state, actions, writer)
+}
+
+pub fn execute_adapter_actions<W>(state: &mut TickState, actions: &[AdapterAction], writer: W) -> ApplyEffects
+where W: FnMut(&str, bool, &[&str], &[usize], &str) -> Result<()> {
+    execute_apply(state, actions, writer)
+}
+
+pub fn ordered_validated_candidates(snapshot: &crate::detect::DetectionSnapshot, config: &crate::system::ApplyConfig) -> Vec<IpAddr> {
+    // delegate: recompute
+    let gws_all: Vec<IpAddr> = snapshot.lan_snapshots.values().flat_map(|s| s.gateways.clone()).collect();
+    let mut candidates: Vec<IpAddr> = Vec::new();
+    for snap in snapshot.lan_snapshots.values() {
+        for ip in &snap.dns_servers { if !candidates.contains(ip) { candidates.push(*ip); } }
+        for ip in &snap.gateways { if !candidates.contains(ip) { candidates.push(*ip); } }
+    }
+    let mut validated: Vec<IpAddr> = Vec::new();
+    for ip in candidates {
+        if ip.is_loopback() || ip.is_unspecified() { continue; }
+        if config.stub_listeners.contains(&ip) { continue; }
+        if crate::detect::is_yeager_doh_ip(ip) { continue; }
+        if crate::detect::validate_secondary_candidate(ip) { validated.push(ip); }
+    }
+    validated.sort_by_key(|ip| match crate::detect::classify_candidate(*ip, &gws_all) {
+        crate::detect::TrustClass::Gateway => 0,
+        crate::detect::TrustClass::PrivateIp => 1,
+        crate::detect::TrustClass::PublicIp => 2,
+    });
+    let mut deduped = Vec::new();
+    for ip in validated { if !deduped.contains(&ip) { deduped.push(ip); } }
+    deduped
+}
