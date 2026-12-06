@@ -14,6 +14,7 @@
 //! Windows DoH is used.
 
 pub mod detect;
+pub mod split;
 mod pool;
 mod stub;
 mod system;
