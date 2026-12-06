@@ -202,7 +202,7 @@ export component MainWindow inherits Window {
     icon: @image-url("../../../assets/icons/yeager.png");
     no-frame: true;
     default-font-family: Theme.font;
-    background: transparent;
+    background: Theme.window-bg;
     preferred-width: 860px;
     preferred-height: 600px;
     min-width: root.min-width-px * 1px;
@@ -317,11 +317,13 @@ export component MainWindow inherits Window {
 
     in-out property <int> page: 0;
 
-    // Rounded, bordered shell
+    // Square shell: DWM (DWMWCP_ROUND) owns the corner curve and
+    // clips this surface to it; a Slint radius here would draw a
+    // second, mismatched arc (the crescent defect).
     Rectangle {
-        border-radius: Theme.r-window;
+        border-radius: 0px;
         background: Theme.window-bg;
-        border-width: 1px;
+        border-width: 0px;
         border-color: Theme.separator;
         clip: true;
 

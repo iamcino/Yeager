@@ -422,14 +422,15 @@ fn hwnd(ui: &MainWindow) -> Option<HWND> {
 /// Mica backdrop. Needs the window to be shown, so call it after `show()`.
 pub fn apply_window_chrome(ui: &MainWindow) {
     use windows_sys::Win32::Graphics::Dwm::{
-        DwmSetWindowAttribute, DWMWCP_ROUND, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_WINDOW_CORNER_PREFERENCE,
+        DwmSetWindowAttribute, DWMWCP_ROUND, DWMWA_BORDER_COLOR, DWMWA_SYSTEMBACKDROP_TYPE,
+        DWMWA_WINDOW_CORNER_PREFERENCE,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR, WM_SETICON,
     };
 
-    const DWMSBT_MAINWINDOW: i32 = 2; // Mica
+    const DWMSBT_NONE: i32 = 1; // no system backdrop (the shell is opaque)
 
     let Some(hwnd) = hwnd(ui) else { return };
     unsafe {
@@ -450,12 +451,24 @@ pub fn apply_window_chrome(ui: &MainWindow) {
             &round as *const _ as *const _,
             std::mem::size_of_val(&round) as u32,
         );
-        let backdrop = DWMSBT_MAINWINDOW;
+        let backdrop = DWMSBT_NONE;
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_SYSTEMBACKDROP_TYPE as u32,
             &backdrop as *const _ as *const _,
             std::mem::size_of_val(&backdrop) as u32,
+        );
+        // PROBE (yeager-corners trial, step 1): pure red border to
+        // prove whether DWM draws a border on this frameless HWND
+        // at all. Temporary - step 2 replaces it with the design
+        // color (Option A) or DWMWA_COLOR_NONE (Option C) per the
+        // probe verdict. Best-effort like every call here.
+        let probe_border: u32 = 0x0000_00FF; // COLORREF pure red
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
+            &probe_border as *const _ as *const _,
+            std::mem::size_of_val(&probe_border) as u32,
         );
     }
 }
