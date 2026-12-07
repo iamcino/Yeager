@@ -7,12 +7,13 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 [Semantic Versioning](https://semver.org/lang/vi/).
 
 ## [1.3.0] - 2026-12-07
-### ÄÃ£ thÃªm
-- **Split DNS:** tÃªn miá»n nay Ä‘Æ°á»£c Ä‘á»‹nh tuyáº¿n theo miá»n, khÃ´ng cÃ²n Ä‘i chung má»™t Ä‘Æ°á»ng cÃ´ng cá»™ng. TÃªn LAN Ä‘i tá»›i resolver ná»™i bá»™ báº¡n chá»n, tÃªn NetBird vÃ  Tailscale Ä‘i tá»›i resolver mesh cá»§a chÃºng, cÃ²n láº¡i váº«n giá»¯ Ä‘Æ°á»ng mÃ£ hoÃ¡ cÃ´ng cá»™ng. NetBird vÃ  Tailscale Ä‘Æ°á»£c tá»± Ä‘á»™ng phÃ¡t hiá»‡n khi báº­t tÃ­nh nÄƒng, vÃ  tÃªn mesh khÃ´ng tráº£ lá»i Ä‘Æ°á»£c váº«n giá»¯ riÃªng tÆ° - khÃ´ng bao giá» rÆ¡i xuá»‘ng resolver cÃ´ng cá»™ng.
-- **DNS LAN tuá»³ chá»‰nh:** Ä‘áº·t resolver cá»§a riÃªng báº¡n cho cÃ¡c tÃªn ná»™i bá»™, kÃ¨m cáº£nh bÃ¡o rÃµ rÃ ng khi Ä‘á»‹a chá»‰ báº¡n nháº­p lÃ  Ä‘á»‹a chá»‰ cÃ´ng cá»™ng.
-### ÄÃ£ sá»­a
-- **GÃ³c cá»­a sá»• bo trÃ²n tháº­t:** cá»­a sá»• frameless khÃ´ng cÃ²n vá»‡t vuÃ´ng hay quáº§ng sÃ¡ng á»Ÿ mÃ©p gÃ³c; Ä‘Æ°á»ng bo sáº¡ch á»Ÿ cáº£ giao diá»‡n tá»‘i vÃ  sÃ¡ng.
-- **CÃ i Ä‘áº·t DNS Ä‘Æ°á»£c giá»¯ nguyÃªn khi táº¯t Split DNS:** táº¯t tÃ­nh nÄƒng sáº½ khÃ´i phá»¥c Ä‘Ãºng cÃ i Ä‘áº·t DNS cá»§a adapter trÆ°á»›c khi nÃ³ tiáº¿p quáº£n, thay vÃ¬ Ä‘á»ƒ sÃ³t má»™t resolver dá»± phÃ²ng.
+### Đã thêm
+- **Split DNS:** tên miền nay được định tuyến theo miền, không còn đi chung một đường công cộng. Tên LAN đi tới resolver nội bộ bạn chọn, tên NetBird và Tailscale đi tới resolver mesh của chúng, còn lại vẫn giữ đường mã hoá công cộng. NetBird và Tailscale được tự động phát hiện khi bật tính năng, và tên mesh không trả lời được vẫn giữ riêng tư - không bao giờ rơi xuống resolver công cộng.
+- **DNS LAN tuỳ chỉnh:** đặt resolver của riêng bạn cho các tên nội bộ, kèm cảnh báo rõ ràng khi địa chỉ bạn nhập là địa chỉ công cộng.
+### Đã sửa
+- **Góc cửa sổ bo tròn thật:** cửa sổ frameless không còn vệt vuông hay quầng sáng ở mép góc; đường bo sạch ở cả giao diện tối và sáng.
+- **Cài đặt DNS được giữ nguyên khi tắt Split DNS:** tắt tính năng sẽ khôi phục đúng cài đặt DNS của adapter trước khi nó tiếp quản, thay vì để sót một resolver dự phòng.
+
 ## [1.2.0] - 2026-12-01
 ### Đã thêm
 - **Định tuyến CDN gần nhất (ECS):** DNS mã hoá nay có thể gửi subnet /24 của bạn tới nhà cung cấp hỗ trợ EDNS Client Subnet và ưu tiên Google ở chế độ Tự động, để các CDN như CloudFront, Akamai, BunnyCDN trả về máy chủ gần bạn nhất. Bật mặc định; tắt/mở ở trang DNS.
