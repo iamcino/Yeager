@@ -44,18 +44,26 @@ variables:
   $env:RUSTUP_HOME = Join-Path $rust 'rustup'
   $env:CARGO_HOME = Join-Path $rust 'cargo'
   $env:Path = "$env:CARGO_HOME\bin;$env:Path"
+  # E4 (build_reliability v3): CI toolchains are immutable - installed once
+  # per runner, verified here, never mutated in-job. No rustup update or
+  # install runs in this anchor; a missing or drifted toolchain fails fast.
+  $pin = '1.99.1'
+  # Select the pinned toolchain explicitly: the lane default may drift
+  # (this runner's default is rustc 1.100.1); RUSTUP_TOOLCHAIN makes every
+  # rustup-shimmed call in the job resolve the pin, and the verify below
+  # fails fast naming the toolchain if the pin is not installed.
+  $env:RUSTUP_TOOLCHAIN = $pin
   if (-not (Test-Path "$env:CARGO_HOME\bin\cargo.exe")) {
-    New-Item -ItemType Directory -Force $rust | Out-Null
-    $init = Join-Path $rust 'rustup-init.exe'
-    Invoke-WebRequest -UseBasicParsing https://win.rustup.rs/x86_64 -OutFile $init
-    & $init -y --no-modify-path --profile minimal --default-toolchain stable --default-host x86_64-pc-windows-msvc
-    if ($LASTEXITCODE -ne 0) { throw 'rustup-init failed' }
-  } else {
-    rustup update stable --no-self-update
-    if ($LASTEXITCODE -ne 0) { Write-Host 'rustup update failed, using the installed toolchain' }
+    throw "pinned Rust $pin not installed on this runner (no cargo at $env:CARGO_HOME\bin) - install once per-runner; CI does not mutate RUSTUP_HOME (E4)"
+  }
+  $rustcVer = rustc --version
+  if ($LASTEXITCODE -ne 0) { throw "Rust is not available (selected toolchain $pin via RUSTUP_TOOLCHAIN)" }
+  if ($rustcVer -notmatch [regex]::Escape($pin)) {
+    throw "toolchain pin mismatch: expected rustc $pin, found '$rustcVer' - reinstall the pinned toolchain per-runner (E4)"
   }
   rustc --version
-  if ($LASTEXITCODE -ne 0) { throw 'Rust is not available' }
+  cargo --version
+  if ($LASTEXITCODE -ne 0) { throw 'Cargo is not available' }
 
 check:
   stage: test
