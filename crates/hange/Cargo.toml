@@ -7,6 +7,8 @@ license.workspace = true
 
 [dependencies]
 common.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 hickory-proto = "0.26"
 hickory-net = { version = "0.26", features = ["h3-ring", "https-ring", "rustls-platform-verifier"] }
 futures-util = { version = "0.3", default-features = false }
@@ -20,4 +22,6 @@ windows-sys = { version = "0.59", features = [
     "Win32_NetworkManagement_Ndis",
     "Win32_Networking_WinSock",
     "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Services",
 ] }

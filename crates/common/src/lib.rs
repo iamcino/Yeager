@@ -214,6 +214,28 @@ pub struct Config {
     pub dns_ecs_enabled: bool,
     /// Suppress AAAA (IPv6) answers on the local DNS stub to prevent stalls on broken IPv6 routes.
     pub dns_prefer_ipv4: bool,
+    /// Master toggle for split DNS (LAN + mesh domains). Field-level default
+    /// false so an old config missing the key deserializes to false; a fresh
+    /// install (no file) gets true via [`Config::default`].
+    #[serde(default)]
+    pub dns_split_enabled: bool,
+    /// Per-feature toggles, defaulting to true when the key is absent.
+    #[serde(default = "default_true")]
+    pub dns_split_lan_enabled: bool,
+    #[serde(default = "default_true")]
+    pub dns_split_netbird_enabled: bool,
+    #[serde(default = "default_true")]
+    pub dns_split_tailscale_enabled: bool,
+    /// Optional override for the LAN DNS server.
+    pub dns_lan_custom_server: Option<String>,
+    /// Whether the one-time upgrade prompt has been dismissed.
+    #[serde(default)]
+    pub dns_split_upgrade_prompt_dismissed: bool,
+}
+
+/// Default for boolean fields that should be on when the key is absent.
+pub fn default_true() -> bool {
+    true
 }
 
 impl Default for Config {
@@ -248,6 +270,12 @@ impl Default for Config {
             custom_excluded_domains: Vec::new(),
             dns_ecs_enabled: true,
             dns_prefer_ipv4: false,
+            dns_split_enabled: true,
+            dns_split_lan_enabled: true,
+            dns_split_netbird_enabled: true,
+            dns_split_tailscale_enabled: true,
+            dns_lan_custom_server: None,
+            dns_split_upgrade_prompt_dismissed: false,
         }
     }
 }
@@ -300,5 +328,26 @@ mod tests {
         let cfg3: Config = serde_json::from_str(json_empty).expect("Should deserialize empty config");
         assert!(cfg3.compatibility_mode_enabled);
         assert!(!cfg3.selected_hosts.is_empty());
+
+        // Split DNS: old JSON missing key -> false
+        let cfg_old: Config = serde_json::from_str("{}").unwrap();
+        assert!(!cfg_old.dns_split_enabled);
+
+        // Split DNS: explicit true preserved
+        let cfg_on: Config = serde_json::from_str(r#"{"dns_split_enabled": true}"#).unwrap();
+        assert!(cfg_on.dns_split_enabled);
+
+        // Sub-features default true when absent
+        let cfg_sub: Config = serde_json::from_str("{}").unwrap();
+        assert!(cfg_sub.dns_split_lan_enabled);
+        assert!(cfg_sub.dns_split_netbird_enabled);
+        assert!(cfg_sub.dns_split_tailscale_enabled);
+        assert!(cfg_sub.dns_lan_custom_server.is_none());
+        assert!(!cfg_sub.dns_split_upgrade_prompt_dismissed);
+    }
+
+    #[test]
+    fn split_dns_default_true() {
+        assert!(Config::default().dns_split_enabled);
     }
 }

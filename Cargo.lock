@@ -2028,6 +2028,8 @@ dependencies = [
  "hickory-net",
  "hickory-proto",
  "lru",
+ "serde",
+ "serde_json",
  "tokio",
  "windows-sys 0.59.0",
 ]
@@ -6839,6 +6841,7 @@ dependencies = [
  "muda 0.17.2",
  "raw-window-handle",
  "ring",
+ "serde_json",
  "slint",
  "slint-build",
  "tray-icon",

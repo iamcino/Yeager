@@ -13,9 +13,11 @@
 //! than plaintext. If port 53 is taken, or the stub is switched off, only
 //! Windows DoH is used.
 
+pub mod detect;
+pub mod split;
+pub mod system;
 mod pool;
 mod stub;
-mod system;
 mod upstream;
 
 pub use pool::{Choice, PoolStatus, AUTO_PROVIDERS};
@@ -42,7 +44,13 @@ pub struct Applied {
 
 struct Active {
     stub: Option<Stub>,
+    provider: DohProvider,
+    local: Vec<String>,
 }
+
+static SPLIT_TICK_CONFIG: Mutex<Option<system::ApplyConfig>> = Mutex::new(None);
+static SPLIT_TICK_STOP: Mutex<Option<std::sync::mpsc::Sender<()>>> = Mutex::new(None);
+static SPLIT_TICK_THREAD: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
 
 /// The provider Windows is pointed at for `choice`: in Auto mode the stub
 /// picks, and Windows keeps Google (when ECS is enabled) or Cloudflare behind it.
@@ -72,12 +80,17 @@ fn active() -> std::sync::MutexGuard<'static, Option<Active>> {
 }
 
 /// Runtime optimization options for the local DNS stub.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
     /// Attach EDNS Client Subnet (/24) and prefer Google in Auto mode for nearest CDN PoPs.
     pub ecs_enabled: bool,
     /// Suppress AAAA (IPv6) responses for public hosts to prevent broken-IPv6 stalls.
     pub prefer_ipv4: bool,
+    pub dns_split_enabled: bool,
+    pub dns_split_lan_enabled: bool,
+    pub dns_split_netbird_enabled: bool,
+    pub dns_split_tailscale_enabled: bool,
+    pub dns_lan_custom_server: Option<String>,
 }
 
 impl Default for Options {
@@ -85,6 +98,11 @@ impl Default for Options {
         Self {
             ecs_enabled: true,
             prefer_ipv4: false,
+            dns_split_enabled: true,
+            dns_split_lan_enabled: true,
+            dns_split_netbird_enabled: true,
+            dns_split_tailscale_enabled: true,
+            dns_lan_custom_server: None,
         }
     }
 }
@@ -97,24 +115,46 @@ pub fn enable(choice: Choice, local: bool) -> Result<Applied> {
 
 /// Starts the stub with explicit optimization [`Options`].
 pub fn enable_with_options(choice: Choice, local: bool, opts: Options) -> Result<Applied> {
-    let mut active = active();
-    *active = None; // stop an earlier stub first: it holds port 53
+    // Stop the split tick before taking the active() guard: the old tick
+    // thread takes short active() locks each iteration (stub presence check,
+    // route-table publish), so joining it while holding the guard deadlocks
+    // on re-enable. Stopping first also keeps the old tick from applying
+    // split writes during the stub swap below. The guard is never held
+    // across start/stop_split_tick.
+    stop_split_tick();
+    let (applied, listeners) = {
+        let mut active = active();
+        *active = None; // stop an earlier stub first: it holds port 53
 
-    let provider = system_provider_with_options(choice, opts);
-    let stub = if local { start_stub(choice, opts) } else { None };
-    let local: Vec<String> = stub
-        .iter()
-        .flat_map(|s| &s.addrs)
-        .map(|a| a.ip().to_string())
-        .collect();
-    let local: Vec<&str> = local.iter().map(String::as_str).collect();
-    let interfaces = system::apply(provider, &local).inspect_err(|_| system::reset())?;
+        let provider = system_provider_with_options(choice, opts.clone());
+        let stub = if local { start_stub(choice, opts.clone()) } else { None };
+        let local_owned: Vec<String> = stub
+            .iter()
+            .flat_map(|s| &s.addrs)
+            .map(|a| a.ip().to_string())
+            .collect();
+        let local: Vec<&str> = local_owned.iter().map(String::as_str).collect();
+        let listeners: Vec<std::net::IpAddr> = local.iter().filter_map(|s| s.parse().ok()).collect();
+        let interfaces = system::apply(provider, &local).inspect_err(|_| system::reset())?;
 
-    let applied = Applied {
-        interfaces,
-        stub: stub.is_some(),
+        let applied = Applied {
+            interfaces,
+            stub: stub.is_some(),
+        };
+        *active = Some(Active {
+            stub,
+            provider,
+            local: local_owned,
+        });
+        (applied, listeners)
     };
-    *active = Some(Active { stub });
+    // Start split DNS tick if configured (no active() guard held here).
+    if opts.dns_split_enabled {
+        set_split_config(system::apply_config_from_options(&opts, listeners));
+        start_split_tick();
+    } else {
+        *SPLIT_TICK_CONFIG.lock().unwrap() = None;
+    }
     Ok(applied)
 }
 
@@ -134,10 +174,13 @@ pub fn set_ecs_ip(ip: Option<Ipv4Addr>) {
 
 /// Puts DNS back to DHCP and stops the stub. A no-op if nothing is enabled.
 pub fn disable() {
+    stop_split_tick();
     let mut active = active();
     if active.take().is_some() {
         system::reset();
     }
+    let last = system::split_last_applied().lock().unwrap().clone();
+    system::clean_up_leftovers_split(&last);
 }
 
 /// Clears DNS settings left behind by a run that did not shut down cleanly.
@@ -146,6 +189,8 @@ pub fn clean_up_leftovers() {
     if active.is_none() {
         system::reset();
     }
+    let last = system::split_last_applied().lock().unwrap().clone();
+    system::clean_up_leftovers_split(&last);
 }
 
 /// Binds the loopback addresses Windows will query. IPv6 loopback is a bonus:
@@ -270,6 +315,17 @@ fn rand_id() -> u16 {
 /// every online adapter lists only the stub and the provider's encrypted
 /// resolvers. Returns the adapters verified.
 pub fn verify_system(provider: DohProvider) -> Result<Vec<String>> {
+    if SPLIT_TICK_CONFIG.lock().unwrap().is_some() {
+        let last_applied = system::split_last_applied().lock().unwrap().clone();
+        let deferred = split_status().is_some_and(|s| s.deferral_banner);
+        system::verify_split_system(&last_applied, deferred)?;
+        let names = detect::enumerate_adapters()
+            .into_iter()
+            .filter(|a| a.up && a.has_gateway && !detect::tier1_skip(a))
+            .map(|a| a.friendly_name)
+            .collect();
+        return Ok(names);
+    }
     let local: Vec<String> = active()
         .as_ref()
         .and_then(|a| a.stub.as_ref())
@@ -288,4 +344,132 @@ pub fn stub_running() -> bool {
 /// Whether [`enable`] is in effect.
 pub fn is_enabled() -> bool {
     active().is_some()
+}
+
+/// Returns the IP addresses the local stub is currently listening on.
+pub fn stub_listeners() -> Vec<std::net::IpAddr> {
+    active()
+        .as_ref()
+        .and_then(|a| a.stub.as_ref())
+        .map(|s| s.addrs.iter().map(|a| a.ip()).collect())
+        .unwrap_or_default()
+}
+
+/// Last published Split DNS status (updated every tick).
+pub fn split_status() -> Option<system::SplitDnsStatus> {
+    system::split_status()
+}
+
+pub fn set_split_config(cfg: system::ApplyConfig) {
+    *SPLIT_TICK_CONFIG.lock().unwrap() = Some(cfg);
+}
+
+pub fn set_split_config_from_common(cfg: &common::Config, stub_listeners: Vec<std::net::IpAddr>) {
+    set_split_config(system::apply_config_from_common(cfg, stub_listeners));
+}
+
+/// Snapshot of the current live split-DNS tick configuration, if set.
+pub fn split_tick_config_snapshot() -> Option<system::ApplyConfig> {
+    SPLIT_TICK_CONFIG.lock().unwrap().clone()
+}
+
+/// Stops the split-DNS reconciliation tick, clears any active route table
+/// on the running stub, and restores split-managed adapters to their
+/// pre-takeover configuration (DoH-only when DoH remains enabled, or DHCP
+/// otherwise).
+pub fn disable_split() {
+    stop_split_tick();
+    *SPLIT_TICK_CONFIG.lock().unwrap() = None;
+    let pre_takeover = {
+        let guard = active();
+        if let Some(a) = guard.as_ref() {
+            if let Some(stub) = a.stub.as_ref() {
+                stub.set_route_table(crate::split::SplitDnsTable::default());
+            }
+            Some((a.provider, a.local.clone()))
+        } else {
+            None
+        }
+    };
+    system::set_split_status(None);
+    let last = std::mem::take(&mut *system::split_last_applied().lock().unwrap());
+    match pre_takeover {
+        Some((provider, local)) => {
+            let local_refs: Vec<&str> = local.iter().map(String::as_str).collect();
+            system::restore_split(&last, Some((provider, &local_refs)));
+        }
+        None => {
+            system::reset_split(&last);
+        }
+    }
+}
+
+pub fn start_split_tick() {
+    stop_split_tick();
+    let cfg = SPLIT_TICK_CONFIG.lock().unwrap().clone();
+    let Some(cfg) = cfg else { return; };
+    if !cfg.lan_enabled && !cfg.netbird_enabled && !cfg.tailscale_enabled {
+        // still allow if master enabled? ApplyConfig has no master; run anyway
+    }
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    *SPLIT_TICK_STOP.lock().unwrap() = Some(tx);
+    let handle = std::thread::spawn(move || {
+        let mut state = system::TickState::default();
+        loop {
+            let cfg_base = SPLIT_TICK_CONFIG.lock().unwrap().clone().unwrap_or(cfg.clone());
+            // probe custom server once
+            let mut cfg_now = cfg_base.clone();
+            if let Some(custom) = &cfg_now.custom_server {
+                let stubs = cfg_now.stub_listeners.clone();
+                if crate::detect::validate_lan_custom_server(custom, &stubs) {
+                    if let Ok(ip) = custom.trim().parse::<std::net::IpAddr>() {
+                        cfg_now.custom_server_probe_ok = Some(crate::detect::probe_dns(ip, 800));
+                    }
+                }
+            }
+            let snapshot = detect::refresh_detection_snapshot(
+                &mut state.hysteresis,
+                &mut state.component_cache,
+                &mut state.lan_snapshots,
+            );
+            let stub_present = active().as_ref().is_some_and(|a| a.stub.is_some());
+            let mut effects = system::tick_step(&mut state, snapshot.clone(), &cfg_now, stub_present);
+            if effects.semantic_change && stub_present {
+                if let Some(stub) = active().as_ref().and_then(|a| a.stub.as_ref()) {
+                    stub.set_route_table(state.table.clone());
+                    effects.set_route_table = true;
+                } else {
+                    effects.set_route_table = false;
+                }
+            }
+
+            // derive deferred from catch-all before apply
+            let mut cfg_apply = cfg_now.clone();
+            cfg_apply.deferred = crate::detect::deferred_from_catch_all(&snapshot.catch_all);
+            let actions = system::apply_decision(&snapshot, &cfg_apply);
+            let writer = |guid: &str, ipv6: bool, servers: &[&str], doh: &[usize], template: &str| {
+                system::win_set_dns(guid, ipv6, servers, doh, template)
+            };
+            let _ = system::execute_apply(&mut state, &actions, writer);
+            *system::split_last_applied().lock().unwrap() = state.last_applied.clone();
+            // wire verify (log failures like the reset path does)
+            if let Err(e) = system::verify_split_system(&state.last_applied, cfg_apply.deferred) {
+                eprintln!("split tick: verify_split_system failed: {}", e);
+            }
+            // wait 30s or stop
+            if rx.recv_timeout(std::time::Duration::from_secs(30)).is_ok() {
+                break;
+            }
+        }
+    });
+    *SPLIT_TICK_THREAD.lock().unwrap() = Some(handle);
+}
+
+pub fn stop_split_tick() {
+    if let Some(tx) = SPLIT_TICK_STOP.lock().unwrap().take() {
+        let _ = tx.send(());
+    }
+    if let Some(h) = SPLIT_TICK_THREAD.lock().unwrap().take() {
+        let _ = h.join();
+    }
 }

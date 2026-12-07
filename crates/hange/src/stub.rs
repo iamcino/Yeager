@@ -9,7 +9,7 @@ use crate::pool::Pool;
 use common::DohProvider;
 use hickory_proto::op::{Edns, Message, MessageType, OpCode, ResponseCode};
 use hickory_proto::rr::rdata::opt::{ClientSubnet, EdnsOption};
-use hickory_proto::rr::{DNSClass, Name, RecordType};
+use hickory_proto::rr::{rdata::A, rdata::AAAA, DNSClass, Name, RData, Record, RecordType};
 use lru::LruCache;
 use std::collections::HashMap;
 use std::io;
@@ -45,6 +45,8 @@ pub(crate) struct StubOptions {
     pub prefer_ipv4: AtomicBool,
     /// Public IPv4 masked to /24 (`a.b.c.0`) in network byte order; 0 when unknown.
     pub ecs_subnet_v4: AtomicU32,
+    pub route_epoch: std::sync::atomic::AtomicU64,
+    pub route_table: std::sync::Mutex<Option<crate::split::SplitDnsTable>>,
 }
 
 impl StubOptions {
@@ -53,6 +55,8 @@ impl StubOptions {
             ecs_enabled: AtomicBool::new(ecs_enabled),
             prefer_ipv4: AtomicBool::new(prefer_ipv4),
             ecs_subnet_v4: AtomicU32::new(0),
+            route_epoch: std::sync::atomic::AtomicU64::new(0),
+            route_table: std::sync::Mutex::new(None),
         }
     }
 }
@@ -174,6 +178,11 @@ impl Stub {
     pub fn set_ecs_ip(&self, ip: Option<Ipv4Addr>) {
         let masked = ip.map_or(0, mask_v4_24);
         self.opts.ecs_subnet_v4.store(masked, Ordering::Relaxed);
+    }
+
+    pub fn set_route_table(&self, table: crate::split::SplitDnsTable) {
+        self.opts.route_epoch.store(table.route_epoch, Ordering::Relaxed);
+        *self.opts.route_table.lock().unwrap() = Some(table);
     }
 }
 
@@ -348,7 +357,7 @@ async fn resolve_upstream(
     let upstream_query = attach_ecs(&query, &pool, &opts);
     let res = pool.query(&upstream_query).await.map(|(answer, _)| answer);
     if let (Ok(answer), Some(k)) = (&res, &key) {
-        cache.put(k.clone(), answer);
+        cache.put(k.clone(), answer, crate::split::Route::Public);
     }
     if let Some(ref k) = key {
         if let Some(tx) = inflight.lock().unwrap().get(k) {
@@ -381,8 +390,16 @@ async fn handle(
         return None;
     }
 
+    let route = opts
+        .route_table
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|t| t.classify(&query.queries.first().map(|q| q.name.to_ascii()).unwrap_or_default()))
+        .unwrap_or(crate::split::Route::Public);
     // IPv6 stall guard: suppress AAAA for public hosts when Prefer IPv4 is active.
     if opts.prefer_ipv4.load(Ordering::Relaxed)
+        && route == crate::split::Route::Public
         && query.queries.len() == 1
         && query.queries[0].query_type == RecordType::AAAA
     {
@@ -393,10 +410,11 @@ async fn handle(
         }
     }
 
-    let key = CacheKey::of(&query);
+    let epoch = opts.route_epoch.load(Ordering::Relaxed);
+    let key = CacheKey::of(&query, epoch);
     let answer = match key.as_ref().and_then(|k| cache.get(k)) {
         Some((mut cached, needs_refresh)) => {
-            if needs_refresh {
+            if needs_refresh && crate::split::refresh_via_pool(route) {
                 if let Some(k) = key.clone() {
                     let already = inflight.lock().unwrap().contains_key(&k);
                     if !already {
@@ -415,45 +433,129 @@ async fn handle(
             cached
         }
         None => {
-            let stale = key.as_ref().and_then(|k| cache.get_stale(k));
-            // Spawned so that, if the stale answer goes out first, the query
-            // still finishes and refreshes the cache.
-            let ask = tokio::spawn(resolve_upstream(
-                key,
-                query.clone(),
-                pool.clone(),
-                cache.clone(),
-                opts.clone(),
-                inflight.clone(),
-            ));
-            let result = match stale {
-                Some(_) => tokio::time::timeout(STALE_AFTER, ask).await.ok(),
-                None => Some(ask.await),
+            let stale = if route.is_non_public() {
+                None
+            } else {
+                key.as_ref().and_then(|k| cache.get_stale(k))
             };
-            match (result, stale) {
-                (Some(Ok(Ok(mut answer))), _) => {
-                    answer.metadata.id = query.metadata.id;
-                    answer
+            // Localhost synthesis.
+            if route == crate::split::Route::Localhost {
+                let mut resp = Message::response(query.metadata.id, OpCode::Query);
+                resp.metadata.recursion_desired = query.metadata.recursion_desired;
+                resp.metadata.recursion_available = true;
+                resp.metadata.response_code = ResponseCode::NoError;
+                resp.queries = query.queries.clone();
+                if query.queries.len() == 1 {
+                    let qt = query.queries[0].query_type;
+                    if qt == RecordType::A {
+                        resp.answers.push(Record::from_rdata(
+                            query.queries[0].name.clone(),
+                            60,
+                            RData::A(A::new(127, 0, 0, 1)),
+                        ));
+                    } else if qt == RecordType::AAAA {
+                        resp.answers.push(Record::from_rdata(
+                            query.queries[0].name.clone(),
+                            60,
+                            RData::AAAA(AAAA::new(0, 0, 0, 0, 0, 0, 0, 1)),
+                        ));
+                    }
                 }
-                (_, Some(mut stale)) => {
-                    stale.metadata.id = query.metadata.id;
-                    stale
-                }
-                _ => {
-                    let mut fail = Message::error_msg(
-                        query.metadata.id,
-                        query.metadata.op_code,
-                        ResponseCode::ServFail,
-                    );
+                resp
+            } else if route == crate::split::Route::LocalNx {
+                let mut fail = Message::error_msg(query.metadata.id, query.metadata.op_code, ResponseCode::NXDomain);
+                fail.queries = query.queries.clone();
+                fail
+            } else if route != crate::split::Route::Public {
+                let table = opts.route_table.lock().unwrap().clone();
+                let resolver = table.as_ref().and_then(|t| match route {
+                    crate::split::Route::Lan => t.lan_resolvers.first().cloned(),
+                    crate::split::Route::NetBird => t.netbird_resolvers.first().cloned(),
+                    crate::split::Route::Tailscale => t.tailscale_resolvers.first().cloned(),
+                    _ => None,
+                });
+                let stripped = crate::split::strip_ecs(&query);
+                let budget = crate::split::route_budget(route);
+                let mut answer = if let Some(srv) = resolver.as_deref() {
+                    let srv = srv.to_string();
+                    let stripped = stripped.clone();
+                    let fwd = tokio::task::spawn_blocking(move || {
+                        crate::split::forward_udp(&srv, &stripped, budget)
+                    });
+                    let outcome = match tokio::time::timeout(Duration::from_millis(budget), fwd).await {
+                        Ok(Ok(res)) => res,
+                        Ok(Err(_)) => crate::split::ForwardOutcome::Unreachable,
+                        Err(_) => crate::split::ForwardOutcome::Timeout,
+                    };
+                    match outcome {
+                        crate::split::ForwardOutcome::Response(m) => m,
+                        crate::split::ForwardOutcome::Timeout => {
+                            let code = crate::split::failure_code(route, true, true, false);
+                            let mut fail = Message::error_msg(query.metadata.id, query.metadata.op_code, code);
+                            fail.queries = query.queries.clone();
+                            fail
+                        }
+                        crate::split::ForwardOutcome::Unreachable => {
+                            let code = crate::split::failure_code(route, true, false, false);
+                            let mut fail = Message::error_msg(query.metadata.id, query.metadata.op_code, code);
+                            fail.queries = query.queries.clone();
+                            fail
+                        }
+                    }
+                } else {
+                    let code = crate::split::failure_code(route, false, true, false);
+                    let mut fail = Message::error_msg(query.metadata.id, query.metadata.op_code, code);
                     fail.queries = query.queries.clone();
                     fail
+                };
+                // Convert upstream SERVFAIL/REFUSED on mesh routes.
+                let rc = answer.metadata.response_code;
+                let new_rc = crate::split::map_upstream_rcode(route, rc);
+                if new_rc != rc {
+                    answer.metadata.response_code = new_rc;
+                }
+                answer.metadata.id = query.metadata.id;
+                if let Some(k) = key.clone() {
+                    cache.put(k, &answer, route);
+                }
+                answer
+            } else {
+                let ask = tokio::spawn(resolve_upstream(
+                    key.clone(),
+                    query.clone(),
+                    pool.clone(),
+                    cache.clone(),
+                    opts.clone(),
+                    inflight.clone(),
+                ));
+                let result = match stale {
+                    Some(_) => tokio::time::timeout(STALE_AFTER, ask).await.ok(),
+                    None => Some(ask.await),
+                };
+                match (result, stale) {
+                    (Some(Ok(Ok(mut answer))), _) => {
+                        answer.metadata.id = query.metadata.id;
+                        answer
+                    }
+                    (_, Some(mut stale)) => {
+                        stale.metadata.id = query.metadata.id;
+                        stale
+                    }
+                    _ => {
+                        let mut fail = Message::error_msg(
+                            query.metadata.id,
+                            query.metadata.op_code,
+                            ResponseCode::ServFail,
+                        );
+                        fail.queries = query.queries.clone();
+                        fail
+                    }
                 }
             }
         }
     };
     let mut bytes = answer.to_vec().ok()?;
     if udp && bytes.len() > query.max_payload() as usize {
-        // Tell the client to retry over TCP.
         bytes = answer.truncate().to_vec().ok()?;
     }
     Some(bytes)
@@ -465,11 +567,12 @@ struct CacheKey {
     record_type: RecordType,
     class: DNSClass,
     dnssec_ok: bool,
+    route_epoch: u64,
 }
 
 impl CacheKey {
     /// Only plain single-question queries are cached.
-    fn of(query: &Message) -> Option<CacheKey> {
+    fn of(query: &Message, route_epoch: u64) -> Option<CacheKey> {
         let [q] = query.queries.as_slice() else {
             return None;
         };
@@ -478,6 +581,7 @@ impl CacheKey {
             record_type: q.query_type,
             class: q.query_class,
             dnssec_ok: query.edns.as_ref().is_some_and(|e| e.flags().dnssec_ok),
+            route_epoch,
         })
     }
 }
@@ -525,8 +629,8 @@ impl Cache {
         Some(with_ttl(&entry.answer, |_| STALE_TTL))
     }
 
-    fn put(&self, key: CacheKey, answer: &Message) {
-        let Some(ttl) = cache_ttl(answer) else { return };
+    fn put(&self, key: CacheKey, answer: &Message, route: crate::split::Route) {
+        let Some(ttl) = cache_ttl(route, answer) else { return };
         self.0.lock().unwrap().put(
             key,
             Entry {
@@ -554,26 +658,39 @@ fn with_ttl(answer: &Message, ttl: impl Fn(u32) -> u32) -> Message {
 
 /// How long `answer` may be cached: the lowest record TTL for a positive
 /// answer, the SOA minimum for a negative one. `None` means don't cache.
-fn cache_ttl(answer: &Message) -> Option<u32> {
+pub fn cache_ttl(route: crate::split::Route, answer: &Message) -> Option<u32> {
     if answer.metadata.truncation {
         return None;
     }
-    let records = answer.answers.iter().chain(&answer.authorities);
+    let is_public = matches!(route, crate::split::Route::Public);
+    if answer.metadata.response_code == ResponseCode::ServFail {
+        return None;
+    }
     let ttl = match answer.metadata.response_code {
-        // A TTL of 0 means "do not cache" and is left alone.
-        ResponseCode::NoError if !answer.answers.is_empty() => match records.map(|r| r.ttl).min()? {
-            0 => 0,
-            ttl => ttl.max(MIN_TTL),
-        },
-        ResponseCode::NoError | ResponseCode::NXDomain => answer
-            .authorities
-            .iter()
-            .map(|r| r.ttl)
-            .min()
-            .unwrap_or(NEGATIVE_TTL),
+        ResponseCode::NoError if !answer.answers.is_empty() => {
+            let min_ttl = answer.answers.iter().map(|r| r.ttl).min().unwrap_or(0);
+            if is_public {
+                match min_ttl {
+                    0 => 0,
+                    t => t.max(MIN_TTL).min(MAX_TTL),
+                }
+            } else {
+                match min_ttl {
+                    0 => 0,
+                    t => t.clamp(5, 300),
+                }
+            }
+        }
+        ResponseCode::NoError | ResponseCode::NXDomain => {
+            if is_public {
+                answer.authorities.iter().map(|r| r.ttl).min().unwrap_or(NEGATIVE_TTL)
+            } else {
+                5
+            }
+        }
         _ => return None,
     };
-    (ttl > 0).then_some(ttl.min(MAX_TTL))
+    (ttl > 0).then_some(ttl)
 }
 
 #[cfg(test)]
@@ -647,30 +764,30 @@ mod tests {
 
     #[test]
     fn cache_key_ignores_case_and_id() {
-        let a = CacheKey::of(&query("Discord.COM.")).unwrap();
+        let a = CacheKey::of(&query("Discord.COM."), 0).unwrap();
         let mut other = query("discord.com.");
         other.metadata.id = 9;
-        assert!(a == CacheKey::of(&other).unwrap());
+        assert!(a == CacheKey::of(&other, 0).unwrap());
     }
 
     #[test]
     fn cache_returns_answer_until_ttl() {
         let cache = Cache::new(8);
-        let key = CacheKey::of(&query("discord.com.")).unwrap();
-        cache.put(key.clone(), &answer("discord.com.", 300));
+        let key = CacheKey::of(&query("Discord.COM."), 0).unwrap();
+        cache.put(key.clone(), &answer("discord.com.", 300), crate::split::Route::Public);
         let (hit, needs_refresh) = cache.get(&key).unwrap();
         assert_eq!(hit.answers[0].ttl, 300);
         assert!(!needs_refresh);
 
-        let zero = CacheKey::of(&query("zero.example.")).unwrap();
-        cache.put(zero.clone(), &answer("zero.example.", 0));
+        let zero = CacheKey::of(&query("zero.example."), 0).unwrap();
+        cache.put(zero.clone(), &answer("zero.example.", 0), crate::split::Route::Public);
         assert!(cache.get(&zero).is_none());
     }
 
     #[test]
     fn expired_answer_is_served_stale() {
         let cache = Cache::new(8);
-        let key = CacheKey::of(&query("discord.com.")).unwrap();
+        let key = CacheKey::of(&query("Discord.COM."), 0).unwrap();
         cache.0.lock().unwrap().put(
             key.clone(),
             Entry {
@@ -687,17 +804,17 @@ mod tests {
     fn negative_and_failed_answers() {
         let mut nx = Message::response(1, OpCode::Query);
         nx.metadata.response_code = ResponseCode::NXDomain;
-        assert_eq!(cache_ttl(&nx), Some(NEGATIVE_TTL));
+        assert_eq!(cache_ttl(crate::split::Route::Public, &nx), Some(NEGATIVE_TTL));
 
         let mut fail = Message::response(1, OpCode::Query);
         fail.metadata.response_code = ResponseCode::ServFail;
-        assert_eq!(cache_ttl(&fail), None);
+        assert_eq!(cache_ttl(crate::split::Route::Public, &fail), None);
 
         assert_eq!(
-            cache_ttl(&answer("big.example.", 10 * MAX_TTL)),
+            cache_ttl(crate::split::Route::Public, &answer("big.example.", 10 * MAX_TTL)),
             Some(MAX_TTL)
         );
-        assert_eq!(cache_ttl(&answer("short.example.", 5)), Some(MIN_TTL));
+        assert_eq!(cache_ttl(crate::split::Route::Public, &answer("short.example.", 5)), Some(MIN_TTL));
     }
 
     #[test]
@@ -723,6 +840,36 @@ mod tests {
         let cf_pool = Pool::new_with_ecs(Choice::Fixed(DohProvider::Cloudflare), true);
         let q_cf = attach_ecs(&q, &cf_pool, &opts);
         assert!(q_cf.edns.is_none());
+    }
+
+    #[test]
+    fn cache_ttl_non_public_clamps_long_to_300() {
+        for route in [crate::split::Route::Lan, crate::split::Route::NetBird, crate::split::Route::Tailscale] {
+            assert_eq!(cache_ttl(route, &answer("big.example.", 86400)), Some(300));
+        }
+    }
+
+    #[test]
+    fn cache_ttl_non_public_raises_short_to_5() {
+        for route in [crate::split::Route::Lan, crate::split::Route::NetBird, crate::split::Route::Tailscale] {
+            assert_eq!(cache_ttl(route, &answer("short.example.", 3)), Some(5));
+        }
+    }
+
+    #[test]
+    fn cache_ttl_non_public_negative_is_5() {
+        for route in [crate::split::Route::Lan, crate::split::Route::NetBird, crate::split::Route::Tailscale] {
+            let mut nx = Message::response(1, OpCode::Query);
+            nx.metadata.response_code = ResponseCode::NXDomain;
+            assert_eq!(cache_ttl(route, &nx), Some(5));
+        }
+    }
+
+    #[test]
+    fn cache_ttl_non_public_zero_ttl_is_none() {
+        for route in [crate::split::Route::Lan, crate::split::Route::NetBird, crate::split::Route::Tailscale] {
+            assert_eq!(cache_ttl(route, &answer("zero.example.", 0)), None);
+        }
     }
 
     #[tokio::test]
@@ -755,3 +902,10 @@ mod tests {
         assert!(reply.answers.is_empty());
     }
 }
+
+
+
+
+
+
+

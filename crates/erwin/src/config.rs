@@ -27,8 +27,26 @@ pub fn load() -> Config {
 }
 
 fn load_from(path: &Path) -> Config {
+    // Absent file: fresh install -> defaults (dns_split_enabled = true).
+    if !path.exists() {
+        return Config::default();
+    }
     let read = |p: &Path| std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok());
-    read(path).or_else(|| read(&backup(path))).unwrap_or_default()
+    if let Some(cfg) = read(path) {
+        return cfg;
+    }
+    // Present but unreadable: never silently enable split DNS. Try the backup
+    // for the remaining fields, but force the split-DNS master toggle off and
+    // leave the upgrade prompt undismissed.
+    if let Some(mut cfg) = read(&backup(path)) {
+        cfg.dns_split_enabled = false;
+        cfg.dns_split_upgrade_prompt_dismissed = false;
+        return cfg;
+    }
+    let mut cfg = Config::default();
+    cfg.dns_split_enabled = false;
+    cfg.dns_split_upgrade_prompt_dismissed = false;
+    cfg
 }
 
 /// Writes the config without ever leaving a half-written file behind, keeping
@@ -83,6 +101,28 @@ mod tests {
         assert_eq!(loaded.selected_hosts, vec!["example.com".to_string()]);
         assert!(loaded.dark);
 
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn absent_file_defaults_enabled() {
+        let dir = std::env::temp_dir().join(format!("erwin-cfg-absent-{}", std::process::id()));
+        let path = dir.join("config.json");
+        let _ = std::fs::remove_dir_all(&dir);
+        let loaded = load_from(&path);
+        assert!(loaded.dns_split_enabled);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn corrupt_file_forces_disabled() {
+        let dir = std::env::temp_dir().join(format!("erwin-cfg-corrupt-{}", std::process::id()));
+        let path = dir.join("config.json");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&path, "{\"scope\":").unwrap();
+        let loaded = load_from(&path);
+        assert!(!loaded.dns_split_enabled);
+        assert!(!loaded.dns_split_upgrade_prompt_dismissed);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
