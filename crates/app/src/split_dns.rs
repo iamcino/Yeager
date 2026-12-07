@@ -180,6 +180,7 @@ pub fn validate_custom_server_input(
 
 /// Validates and probes `input` before mutating `cfg.dns_lan_custom_server`.
 /// If validation or `probe(ip)` fails, `cfg` is left untouched.
+#[cfg(test)]
 pub fn apply_custom_server_with_probe<F>(
     cfg: &mut Config,
     input: &str,

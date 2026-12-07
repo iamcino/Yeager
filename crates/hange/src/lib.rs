@@ -44,6 +44,8 @@ pub struct Applied {
 
 struct Active {
     stub: Option<Stub>,
+    provider: DohProvider,
+    local: Vec<String>,
 }
 
 static SPLIT_TICK_CONFIG: Mutex<Option<system::ApplyConfig>> = Mutex::new(None);
@@ -126,12 +128,12 @@ pub fn enable_with_options(choice: Choice, local: bool, opts: Options) -> Result
 
         let provider = system_provider_with_options(choice, opts.clone());
         let stub = if local { start_stub(choice, opts.clone()) } else { None };
-        let local: Vec<String> = stub
+        let local_owned: Vec<String> = stub
             .iter()
             .flat_map(|s| &s.addrs)
             .map(|a| a.ip().to_string())
             .collect();
-        let local: Vec<&str> = local.iter().map(String::as_str).collect();
+        let local: Vec<&str> = local_owned.iter().map(String::as_str).collect();
         let listeners: Vec<std::net::IpAddr> = local.iter().filter_map(|s| s.parse().ok()).collect();
         let interfaces = system::apply(provider, &local).inspect_err(|_| system::reset())?;
 
@@ -139,7 +141,11 @@ pub fn enable_with_options(choice: Choice, local: bool, opts: Options) -> Result
             interfaces,
             stub: stub.is_some(),
         };
-        *active = Some(Active { stub });
+        *active = Some(Active {
+            stub,
+            provider,
+            local: local_owned,
+        });
         (applied, listeners)
     };
     // Start split DNS tick if configured (no active() guard held here).
@@ -309,6 +315,17 @@ fn rand_id() -> u16 {
 /// every online adapter lists only the stub and the provider's encrypted
 /// resolvers. Returns the adapters verified.
 pub fn verify_system(provider: DohProvider) -> Result<Vec<String>> {
+    if SPLIT_TICK_CONFIG.lock().unwrap().is_some() {
+        let last_applied = system::split_last_applied().lock().unwrap().clone();
+        let deferred = split_status().is_some_and(|s| s.deferral_banner);
+        system::verify_split_system(&last_applied, deferred)?;
+        let names = detect::enumerate_adapters()
+            .into_iter()
+            .filter(|a| a.up && a.has_gateway && !detect::tier1_skip(a))
+            .map(|a| a.friendly_name)
+            .collect();
+        return Ok(names);
+    }
     let local: Vec<String> = active()
         .as_ref()
         .and_then(|a| a.stub.as_ref())
@@ -356,15 +373,35 @@ pub fn split_tick_config_snapshot() -> Option<system::ApplyConfig> {
     SPLIT_TICK_CONFIG.lock().unwrap().clone()
 }
 
-/// Stops the split-DNS reconciliation tick and clears any active route table
-/// on the running stub without disabling DoH itself.
+/// Stops the split-DNS reconciliation tick, clears any active route table
+/// on the running stub, and restores split-managed adapters to their
+/// pre-takeover configuration (DoH-only when DoH remains enabled, or DHCP
+/// otherwise).
 pub fn disable_split() {
     stop_split_tick();
     *SPLIT_TICK_CONFIG.lock().unwrap() = None;
-    if let Some(stub) = active().as_ref().and_then(|a| a.stub.as_ref()) {
-        stub.set_route_table(crate::split::SplitDnsTable::default());
-    }
+    let pre_takeover = {
+        let guard = active();
+        if let Some(a) = guard.as_ref() {
+            if let Some(stub) = a.stub.as_ref() {
+                stub.set_route_table(crate::split::SplitDnsTable::default());
+            }
+            Some((a.provider, a.local.clone()))
+        } else {
+            None
+        }
+    };
     system::set_split_status(None);
+    let last = std::mem::take(&mut *system::split_last_applied().lock().unwrap());
+    match pre_takeover {
+        Some((provider, local)) => {
+            let local_refs: Vec<&str> = local.iter().map(String::as_str).collect();
+            system::restore_split(&last, Some((provider, &local_refs)));
+        }
+        None => {
+            system::reset_split(&last);
+        }
+    }
 }
 
 pub fn start_split_tick() {

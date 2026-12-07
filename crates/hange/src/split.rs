@@ -78,7 +78,7 @@ pub fn is_single_label(name: &str) -> bool {
     !n.is_empty() && !n.contains('.')
 }
 
-pub const MESH_BUDGET_MS: u64 = 850;
+pub const MESH_BUDGET_MS: u64 = 600;
 pub const LAN_BUDGET_MS: u64 = 1600;
 
 pub fn route_budget(route: Route) -> u64 {
@@ -275,12 +275,17 @@ pub fn forward_udp(server: &str, query: &Message, budget_ms: u64) -> ForwardOutc
         Ok(i) => i,
         Err(_) => return ForwardOutcome::Unreachable,
     };
+    forward_udp_sockaddr(SocketAddr::new(ip, 53), query, budget_ms)
+}
+
+/// Port seam for tests: forwards a UDP query to `addr` within `budget_ms`.
+pub fn forward_udp_sockaddr(addr: SocketAddr, query: &Message, budget_ms: u64) -> ForwardOutcome {
+    let ip = addr.ip();
     let deadline = Instant::now() + Duration::from_millis(budget_ms);
     let socket = match UdpSocket::bind(if ip.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" }) {
         Ok(s) => s,
         Err(_) => return ForwardOutcome::Unreachable,
     };
-    let addr = SocketAddr::new(ip, 53);
     if socket.connect(addr).is_err() {
         return ForwardOutcome::Unreachable;
     }
@@ -576,9 +581,35 @@ mod tests {
 
     #[test]
     fn route_budget_values() {
-        assert_eq!(route_budget(Route::Tailscale), 850);
-        assert_eq!(route_budget(Route::NetBird), 850);
+        assert_eq!(route_budget(Route::Tailscale), 600);
+        assert_eq!(route_budget(Route::NetBird), 600);
         assert_eq!(route_budget(Route::Lan), 1600);
+    }
+
+    #[test]
+    fn blackhole_mesh_resolver_times_out_within_budget_and_maps_to_nxdomain() {
+        // Bind a UDP socket that never replies (true blackhole).
+        let blackhole = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = blackhole.local_addr().unwrap();
+        let mut q = Message::query();
+        q.add_query(hickory_proto::op::Query::query(
+            hickory_proto::rr::Name::from_ascii("goat.cino.io.vn.").unwrap(),
+            hickory_proto::rr::RecordType::A,
+        ));
+        let budget = route_budget(Route::NetBird);
+        let t0 = Instant::now();
+        let outcome = forward_udp_sockaddr(addr, &q, budget);
+        let elapsed = t0.elapsed();
+        assert_eq!(outcome, ForwardOutcome::Timeout);
+        assert!(
+            elapsed < Duration::from_millis(900),
+            "blackhole mesh query took {:?}, expected < 900ms",
+            elapsed
+        );
+        assert_eq!(
+            failure_code(Route::NetBird, true, true, false),
+            ResponseCode::NXDomain
+        );
     }
 
     #[test]

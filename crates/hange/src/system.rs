@@ -769,21 +769,20 @@ pub fn build_status(
     }
 }
 
-// OS-level wrappers (best-effort).
-pub fn verify_split_system(
+pub fn verify_split_adapters(
+    adapters: &[crate::detect::Adapter],
     last_applied: &HashMap<String, DnsTuple>,
     deferred: bool,
 ) -> Result<()> {
     if deferred {
         return Ok(());
     }
-    let adapters = crate::detect::enumerate_adapters();
     // normalize last_applied keys
     let mut last_norm: HashMap<String, DnsTuple> = HashMap::new();
     for (k, v) in last_applied {
         last_norm.insert(crate::detect::normalize_guid(k), v.clone());
     }
-    for a in &adapters {
+    for a in adapters {
         let g = crate::detect::normalize_guid(&a.guid);
         if let Some(last) = last_norm.get(&g) {
             let mut v4 = Vec::new();
@@ -799,6 +798,117 @@ pub fn verify_split_system(
         }
     }
     Ok(())
+}
+
+// OS-level wrappers (best-effort).
+pub fn verify_split_system(
+    last_applied: &HashMap<String, DnsTuple>,
+    deferred: bool,
+) -> Result<()> {
+    if deferred {
+        return Ok(());
+    }
+    let adapters = crate::detect::enumerate_adapters();
+    verify_split_adapters(&adapters, last_applied, deferred)
+}
+
+/// Restores split-managed adapters to `pre_takeover`:
+/// - `Some((provider, local))` restores DoH-only `{local, provider_servers}`
+/// - `None` restores DHCP (`&[]`)
+/// Only adapters matching `last_applied` (or carrying the Yeager primary stub
+/// signature) are touched; user-modified adapters are left alone.
+pub fn execute_restore_split<W>(
+    adapters: &[crate::detect::Adapter],
+    last_applied: &HashMap<String, DnsTuple>,
+    pre_takeover: Option<(DohProvider, &[&str])>,
+    mut writer: W,
+) -> usize
+where
+    W: FnMut(&str, bool, &[&str], &[usize], &str) -> Result<()>,
+{
+    let mut last_norm: HashMap<String, DnsTuple> = HashMap::new();
+    for (k, v) in last_applied {
+        last_norm.insert(crate::detect::normalize_guid(k), v.clone());
+    }
+
+    let mut writes = 0usize;
+    for a in adapters {
+        if crate::detect::tier1_skip(a) {
+            continue;
+        }
+        let gnorm = crate::detect::normalize_guid(&a.guid);
+        let last = last_norm.get(&gnorm);
+        let current = DnsTuple {
+            v4: a.dns_servers.iter().filter(|ip| ip.is_ipv4()).map(IpAddr::to_string).collect(),
+            v6: a.dns_servers.iter().filter(|ip| ip.is_ipv6()).map(IpAddr::to_string).collect(),
+        };
+        if !reset_should_restore(&current, last) {
+            if last.is_some() || is_yeager_signature(&current) {
+                eprintln!("restore_split: adapter {} user-changed, left alone", a.guid);
+            }
+            continue;
+        }
+        match pre_takeover {
+            Some((provider, local)) => {
+                let encrypted = encrypted_servers(provider, local);
+                let template = provider.template();
+                for ipv6 in [false, true] {
+                    let family = |s: &&str| s.contains(':') == ipv6;
+                    let servers: Vec<&str> = local
+                        .iter()
+                        .chain(&encrypted)
+                        .copied()
+                        .filter(family)
+                        .collect();
+                    let cur_family: Vec<&str> = if ipv6 {
+                        current.v6.iter().map(String::as_str).collect()
+                    } else {
+                        current.v4.iter().map(String::as_str).collect()
+                    };
+                    if cur_family == servers {
+                        continue;
+                    }
+                    let doh: Vec<usize> = servers
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, s)| !local.contains(s))
+                        .map(|(i, _)| i)
+                        .collect();
+                    if writer(&a.guid, ipv6, &servers, &doh, template).is_ok() {
+                        writes += 1;
+                    }
+                }
+            }
+            None => {
+                for ipv6 in [false, true] {
+                    if writer(&a.guid, ipv6, &[], &[], "").is_ok() {
+                        writes += 1;
+                    }
+                }
+            }
+        }
+    }
+    writes
+}
+
+pub fn restore_split(
+    last_applied: &HashMap<String, DnsTuple>,
+    pre_takeover: Option<(DohProvider, &[&str])>,
+) {
+    #[cfg(windows)]
+    {
+        let adapters = crate::detect::enumerate_adapters();
+        let writes = execute_restore_split(&adapters, last_applied, pre_takeover, |guid, ipv6, servers, doh, template| {
+            win_set_dns(guid, ipv6, servers, doh, template)
+        });
+        if writes > 0 {
+            win::flush_cache();
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (last_applied, pre_takeover);
+    }
 }
 
 pub fn clean_up_leftovers_split(last_applied: &HashMap<String, DnsTuple>) {
@@ -1757,6 +1867,118 @@ mod split_dns_tests {
         let none = CatchAllState::default();
         assert!(!crate::detect::deferred_from_catch_all(&none));
         assert!(!deferred_from_catch_all(&none));
+    }
+
+    #[test]
+    fn disable_split_restores_pre_takeover_doh_tuple() {
+        let guid = "exec-restore-1";
+        let pre_takeover_dns = vec![
+            ip("127.0.0.1"),
+            ip("8.8.8.8"),
+            ip("::1"),
+            ip("2001:4860:4860::8888"),
+        ];
+        let mut fake_adapter = crate::detect::Adapter {
+            guid: guid.to_string(),
+            friendly_name: "Ethernet".to_string(),
+            description: "Fake".to_string(),
+            up: true,
+            has_gateway: true,
+            dns_servers: pre_takeover_dns.clone(),
+            gateways: vec![ip("172.16.1.1")],
+            component_id: None,
+            dns_suffix: String::new(),
+        };
+
+        let mut state = counting_state(guid, &["127.0.0.1", "8.8.8.8"], &["172.16.1.1"]);
+        if let Some(s) = state.lan_snapshots.get_mut(guid) {
+            s.dns_servers = pre_takeover_dns.clone();
+        }
+        let snap = snapshot_for(guid, &["172.16.1.1"], &["172.16.1.1"], &["172.16.1.1"], true);
+        let cfg = ApplyConfig::default();
+        let actions = apply_decision(&snap, &cfg);
+
+        // Step 1: apply split DNS via execute_apply, mutating fake_adapter.
+        let mut apply_to_fake = |g: &str, ipv6: bool, servers: &[&str], _doh: &[usize], _tpl: &str| -> Result<()> {
+            assert_eq!(g, guid);
+            fake_adapter.dns_servers.retain(|a| a.is_ipv6() != ipv6);
+            for s in servers {
+                fake_adapter.dns_servers.push(s.parse().unwrap());
+            }
+            Ok(())
+        };
+        let eff = execute_apply(&mut state, &actions, &mut apply_to_fake);
+        assert!(eff.writes > 0);
+        assert!(fake_adapter.dns_servers.contains(&ip("172.16.1.1")));
+        assert!(!fake_adapter.dns_servers.contains(&ip("8.8.8.8")));
+
+        // Verify split system accepts the split-applied LAN secondary.
+        assert!(verify_split_adapters(&[fake_adapter.clone()], &state.last_applied, false).is_ok());
+
+        // Step 2: disable split DNS -> execute_restore_split restores pre-takeover DoH tuple.
+        let mut seen_doh: Vec<(bool, Vec<usize>, String)> = Vec::new();
+        let writes = execute_restore_split(
+            &[fake_adapter.clone()],
+            &state.last_applied,
+            Some((DohProvider::Google, &["127.0.0.1", "::1"])),
+            |g, ipv6, servers, doh, tpl| {
+                assert_eq!(g, guid);
+                seen_doh.push((ipv6, doh.to_vec(), tpl.to_string()));
+                fake_adapter.dns_servers.retain(|a| a.is_ipv6() != ipv6);
+                for s in servers {
+                    fake_adapter.dns_servers.push(s.parse().unwrap());
+                }
+                Ok(())
+            },
+        );
+        assert_eq!(writes, 2);
+        assert_eq!(fake_adapter.dns_servers, pre_takeover_dns);
+        assert_eq!(seen_doh[0], (false, vec![1], DohProvider::Google.template().to_string()));
+        assert_eq!(seen_doh[1], (true, vec![1], DohProvider::Google.template().to_string()));
+
+        // User-changed adapter is not touched by restore.
+        fake_adapter.dns_servers = vec![ip("9.9.9.9")];
+        let writes_user = execute_restore_split(
+            &[fake_adapter.clone()],
+            &state.last_applied,
+            Some((DohProvider::Google, &["127.0.0.1", "::1"])),
+            |_, _, _, _, _| Ok(()),
+        );
+        assert_eq!(writes_user, 0);
+        assert_eq!(fake_adapter.dns_servers, vec![ip("9.9.9.9")]);
+    }
+
+    #[test]
+    fn verify_split_adapters_delegation_accepts_lan_and_catches_drift() {
+        let guid = "verify-split-1";
+        let adapter = crate::detect::Adapter {
+            guid: guid.to_string(),
+            friendly_name: "Ethernet".to_string(),
+            description: "Fake".to_string(),
+            up: true,
+            has_gateway: true,
+            dns_servers: vec![ip("127.0.0.1"), ip("172.16.1.1"), ip("::1")],
+            gateways: vec![ip("172.16.1.1")],
+            component_id: None,
+            dns_suffix: String::new(),
+        };
+        let mut last = HashMap::new();
+        last.insert(
+            guid.to_string(),
+            DnsTuple {
+                v4: vec!["127.0.0.1".to_string(), "172.16.1.1".to_string()],
+                v6: vec!["::1".to_string()],
+            },
+        );
+        assert!(verify_split_adapters(&[adapter.clone()], &last, false).is_ok());
+
+        let mut drifted = adapter;
+        drifted.dns_servers = vec![ip("1.1.1.1")];
+        let err = verify_split_adapters(&[drifted.clone()], &last, false).unwrap_err();
+        assert!(err.to_string().contains("Ethernet"));
+
+        // Deferred mode skips mismatch.
+        assert!(verify_split_adapters(&[drifted], &last, true).is_ok());
     }
 }
 

@@ -479,7 +479,15 @@ async fn handle(
                 let mut answer = if let Some(srv) = resolver.as_deref() {
                     let srv = srv.to_string();
                     let stripped = stripped.clone();
-                    match tokio::task::spawn_blocking(move || crate::split::forward_udp(&srv, &stripped, budget)).await.unwrap_or(crate::split::ForwardOutcome::Unreachable) {
+                    let fwd = tokio::task::spawn_blocking(move || {
+                        crate::split::forward_udp(&srv, &stripped, budget)
+                    });
+                    let outcome = match tokio::time::timeout(Duration::from_millis(budget), fwd).await {
+                        Ok(Ok(res)) => res,
+                        Ok(Err(_)) => crate::split::ForwardOutcome::Unreachable,
+                        Err(_) => crate::split::ForwardOutcome::Timeout,
+                    };
+                    match outcome {
                         crate::split::ForwardOutcome::Response(m) => m,
                         crate::split::ForwardOutcome::Timeout => {
                             let code = crate::split::failure_code(route, true, true, false);
