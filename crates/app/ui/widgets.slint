@@ -49,12 +49,14 @@ export component GroupBox {
     in property <string> title;
     VerticalLayout {
         spacing: 8px;
-        if root.title != "": Text {
-            text: root.title;
-            font-size: Theme.fs-sub;
-            font-weight: 600;
-            color: Theme.label2;
-            x: 6px;
+        if root.title != "": HorizontalLayout {
+            padding-left: 6px;
+            Text {
+                text: root.title;
+                font-size: Theme.fs-sub;
+                font-weight: 600;
+                color: Theme.label2;
+            }
         }
         Rectangle {
             background: Theme.group;
