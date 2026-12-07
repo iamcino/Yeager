@@ -6,6 +6,13 @@ All notable changes to Yeager are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-07
+### Added
+- **Split DNS:** names now route by domain, not by one public path. LAN names go to a local resolver you choose, NetBird and Tailscale names go to their own mesh resolvers, and everything else keeps the encrypted public path. NetBird and Tailscale are detected automatically when the feature turns on, and a mesh name that cannot be answered stays private - it never falls through to a public resolver.
+- **Custom LAN DNS:** set your own resolver for local names, with a clear warning when the address you enter is a public one.
+### Fixed
+- **Window corners, truly rounded:** the frameless window no longer shows square corner remnants or a pale crescent at the edges; the rounding is clean in both dark and light themes.
+- **DNS settings survive turning Split DNS off:** disabling the feature restores the exact adapter DNS settings from before it took over, instead of leaving a fallback resolver behind.
 ## [1.2.0] - 2026-12-01
 ### Added
 - **Nearest CDN routing (ECS):** encrypted DNS can now send your /24 subnet to providers that support EDNS Client Subnet and prefers Google in Auto mode, so CDNs such as CloudFront, Akamai and BunnyCDN answer with the server nearest you. On by default; toggle it on the DNS page.
