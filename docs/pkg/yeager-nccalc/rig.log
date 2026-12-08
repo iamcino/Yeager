@@ -1,0 +1,24 @@
+
+15:19:57 START session=2 exe=C:\projects\Yeager-nccalc-wt\target\debug\yeager.exe hash=8971C7BE22DC
+15:20:04 RENDERER Slint: Build config: debug; Backend: software
+15:20:04 CRITERION strip: ref=(+260,+38) dark app bg; sample dy=(4,10,16) dx=(260,420,580); pass iff presented==True AND captionPixels==0 (no #B9D1EA-class B-R>=15,B>=150,G>=150 or dist<65) AND brightStrip==0 (luma<=80) AND maxStripDist<45
+15:20:05 CAPTURE start shot=start.png vis=True presented=True win=860x600 client=860x600 uia=160,160,860x600 ref=(28,28,30) maxStripDist=0 brightStrip=0 captionPixels=0 corners=4/4 [tl:(255,255,255) tr:(255,255,255) bl:(28,28,28) br:(28,28,28)]
+15:20:05 LEG start PASS shot=start.png win=860x600 cli=860x600 strip=True corners=4/4
+15:20:14 CAPTURE tray-show-1 shot=tray-show-1.png vis=True presented=True win=860x600 client=860x600 uia=160,160,860x600 ref=(28,28,30) maxStripDist=0 brightStrip=0 captionPixels=0
+15:20:14 LEG tray-hide-show-1 PASS hidden=True clicked=954,655,994,695 shot=tray-show-1.png win=860x600 cli=860x600 strip=True
+15:20:23 CAPTURE tray-show-2 shot=tray-show-2.png vis=True presented=True win=860x600 client=860x600 uia=160,160,860x600 ref=(28,28,30) maxStripDist=0 brightStrip=0 captionPixels=0
+15:20:23 LEG tray-hide-show-2 PASS hidden=True clicked=954,655,994,695 shot=tray-show-2.png win=860x600 cli=860x600 strip=True
+15:20:32 CAPTURE tray-show-3 shot=tray-show-3.png vis=True presented=True win=860x600 client=860x600 uia=160,160,860x600 ref=(28,28,30) maxStripDist=0 brightStrip=0 captionPixels=0
+15:20:32 LEG tray-hide-show-3 PASS hidden=True clicked=954,655,994,695 shot=tray-show-3.png win=860x600 cli=860x600 strip=True
+15:20:33 CAPTURE swp-framechanged shot=swp-framechanged.png vis=True presented=True win=860x600 client=860x600 uia=160,160,860x600 ref=(28,28,30) maxStripDist=0 brightStrip=0 captionPixels=0
+15:20:33 LEG swp-framechanged PASS shot=swp-framechanged.png win=860x600 cli=860x600 strip=True
+15:20:35 CAPTURE maximized shot=maximized.png vis=True presented=True win=1296x768 client=1280x752 uia=0,0,1280x752 ref=(28,28,30) maxStripDist=0 brightStrip=0 captionPixels=0
+15:20:35 LEG maximize PASS shot=maximized.png zoomed=True rgnKind=2 cli=1280x752 rcWork=1280x752 strip=True
+15:20:37 CAPTURE restored shot=restored.png vis=True presented=True win=860x600 client=860x600 uia=160,160,860x600 ref=(28,28,30) maxStripDist=0 brightStrip=0 captionPixels=0 corners=4/4 [tl:(255,255,255) tr:(255,255,255) bl:(28,28,28) br:(28,28,28)]
+15:20:37 LEG restore PASS shot=restored.png rgnKind=3 win=860x600 cli=860x600 corners=4/4
+15:20:40 CAPTURE after-drag shot=after-drag.png vis=True presented=True win=860x600 client=860x600 uia=280,230,860x600 ref=(28,28,30) maxStripDist=0 brightStrip=0 captionPixels=0
+15:20:40 LEG drag PASS shot=after-drag.png dx=120 dy=70 strip=True
+15:20:45 CAPTURE after-resize shot=after-resize.png vis=True presented=True win=950x650 client=950x650 uia=160,40,950x650 ref=(28,28,30) maxStripDist=0 brightStrip=0 captionPixels=0
+15:20:45 LEG resize PASS shot=after-resize.png dw=90 dh=50 rgnKind=3 rgnBox=950x650 strip=True
+15:20:51 LEG tray-quit PASS rightClicked=982,655,1022,695 uiaQuit=False exited=True exitCode=0
+15:20:51 SUMMARY failed=[]

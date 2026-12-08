@@ -639,6 +639,34 @@ unsafe fn update_corner_region(hwnd: HWND, force: bool) {
     }
 }
 
+/// Computes the client rectangle for a `WM_NCCALCSIZE` (`wParam == 0`) query.
+///
+/// Frameless windows keep the full window rect as client area. When maximized
+/// (`zoomed`), Windows extends the window rect past the monitor edges for the
+/// invisible resize border, so we clamp it to the monitor's `rcWork`.
+fn nccalc_client_rect(
+    rect: windows_sys::Win32::Foundation::RECT,
+    zoomed: bool,
+    work_area: Option<windows_sys::Win32::Foundation::RECT>,
+) -> windows_sys::Win32::Foundation::RECT {
+    if rect.right <= rect.left || rect.bottom <= rect.top {
+        return rect;
+    }
+    if zoomed
+        && let Some(work) = work_area
+        && work.right > work.left
+        && work.bottom > work.top
+    {
+        return windows_sys::Win32::Foundation::RECT {
+            left: rect.left.max(work.left),
+            top: rect.top.max(work.top),
+            right: rect.right.min(work.right),
+            bottom: rect.bottom.min(work.bottom),
+        };
+    }
+    rect
+}
+
 unsafe extern "system" fn corners_subclass_proc(
     hwnd: HWND,
     umsg: u32,
@@ -647,7 +675,54 @@ unsafe extern "system" fn corners_subclass_proc(
     _uidsubclass: usize,
     _dwrefdata: usize,
 ) -> windows_sys::Win32::Foundation::LRESULT {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{WM_DPICHANGED, WM_WINDOWPOSCHANGED};
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromRect,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        WM_DPICHANGED, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCPAINT, WM_WINDOWPOSCHANGED,
+    };
+
+    // SetWindowRgn disables DWM modern NC composition while WS_CAPTION stays set,
+    // so DefWindowProc would paint a classic GDI caption/frame over the client area.
+    // Client rect already equals window rect, so suppress NC paint, NC activation
+    // repaint, and the undocumented NCUAH caption/frame draw messages.
+    const WM_NCUAHDRAWCAPTION: u32 = 0x00AE;
+    const WM_NCUAHDRAWFRAME: u32 = 0x00AF;
+    if umsg == WM_NCPAINT || umsg == WM_NCUAHDRAWCAPTION || umsg == WM_NCUAHDRAWFRAME {
+        return 0;
+    }
+    if umsg == WM_NCACTIVATE {
+        return 1;
+    }
+
+    // winit 0.30.13 only returns 0 for WM_NCCALCSIZE when wparam != 0; wparam == 0
+    // falls through to DefWindowProc, which carves a native caption strip.
+    if umsg == WM_NCCALCSIZE && wparam == 0 {
+        if lparam != 0 {
+            let rect = unsafe { &mut *(lparam as *mut RECT) };
+            let zoomed = unsafe { IsZoomed(hwnd) } != 0;
+            let work_area = if zoomed {
+                let monitor = unsafe { MonitorFromRect(rect, MONITOR_DEFAULTTONULL) };
+                if !monitor.is_null() {
+                    let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
+                    info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+                    if unsafe { GetMonitorInfoW(monitor, &mut info) } != 0 {
+                        Some(info.rcWork)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            *rect = nccalc_client_rect(*rect, zoomed, work_area);
+        }
+        return 0;
+    }
+
     // Let winit handle the message first (it resizes on DPI change), then
     // bring the region in line with the result.
     let result = unsafe { windows_sys::Win32::UI::Shell::DefSubclassProc(hwnd, umsg, wparam, lparam) };
@@ -741,6 +816,47 @@ mod tests {
         assert_eq!(DWM_BB_ENABLE, 1);
         assert_eq!(blur_behind_off().0, DWM_BB_ENABLE);
         assert_eq!(blur_behind_off().1, 0);
+    }
+
+    fn rect(left: i32, top: i32, right: i32, bottom: i32) -> windows_sys::Win32::Foundation::RECT {
+        windows_sys::Win32::Foundation::RECT { left, top, right, bottom }
+    }
+
+    fn assert_rect_eq(
+        a: windows_sys::Win32::Foundation::RECT,
+        b: windows_sys::Win32::Foundation::RECT,
+    ) {
+        assert_eq!((a.left, a.top, a.right, a.bottom), (b.left, b.top, b.right, b.bottom));
+    }
+
+    #[test]
+    fn nccalc_normal_rect_unchanged() {
+        let r = rect(100, 120, 960, 720);
+        let work = rect(0, 0, 1920, 1040);
+        assert_rect_eq(nccalc_client_rect(r, false, Some(work)), r);
+        assert_rect_eq(nccalc_client_rect(r, false, None), r);
+    }
+
+    #[test]
+    fn nccalc_zoomed_clamps_to_work_area() {
+        let r = rect(-8, -8, 1928, 1048);
+        let work = rect(0, 0, 1920, 1040);
+        assert_rect_eq(nccalc_client_rect(r, true, Some(work)), work);
+    }
+
+    #[test]
+    fn nccalc_zoomed_without_monitor_info_unchanged() {
+        let r = rect(-8, -8, 1928, 1048);
+        assert_rect_eq(nccalc_client_rect(r, true, None), r);
+    }
+
+    #[test]
+    fn nccalc_degenerate_rect_unchanged() {
+        let work = rect(0, 0, 1920, 1040);
+        let zero_w = rect(100, 100, 100, 500);
+        let inverted_h = rect(100, 500, 500, 400);
+        assert_rect_eq(nccalc_client_rect(zero_w, true, Some(work)), zero_w);
+        assert_rect_eq(nccalc_client_rect(inverted_h, true, Some(work)), inverted_h);
     }
 }
 
