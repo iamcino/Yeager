@@ -6,6 +6,10 @@ All notable changes to Yeager are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+### Changed
+- Refreshed sidebar icons to the cino-ui kit glyphs (sliders, shield, bolt, globe, appearance) via the kit Icon component.
+
 ## [1.3.2] - 2026-12-08
 ### Fixed
 - The native Windows title bar no longer reappears inside the frameless window after tray show, frame changes, or maximize/restore.

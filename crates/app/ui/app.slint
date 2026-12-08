@@ -3,6 +3,7 @@ import "../../../assets/fonts/BeVietnamPro-SemiBold.ttf";
 
 import { Theme } from "theme.slint";
 import { Lang } from "lang.slint";
+import { Icons, Icon, IconData } from "@cino-ui";
 import { DomainListSheet } from "domain_list_sheet.slint";
 import { GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, Swatch, TextField, ValueRow, LinkRow, PowerButton, ScrollBar, BrandMark } from "widgets.slint";
 export { Theme } from "theme.slint";
@@ -78,43 +79,12 @@ component TitleBar {
 // Sidebar icon drawn as vector paths (24-unit grid). Paths instead of
 // colorized SVG images: the GPU renderer now and then drew those with pieces
 // missing.
-component NavIcon {
-    in property <int> kind; // 0 general, 1 engine, 2 TCP, 3 DNS, 4 appearance
-    in property <color> color;
-    width: 18px;
-    height: 18px;
-    Path {
-        viewbox-width: 24;
-        viewbox-height: 24;
-        stroke: root.color;
-        stroke-width: 1.4px;
-        stroke-line-cap: round;
-        stroke-line-join: round;
-        commands: [
-            "M 4 7 h 16 M 4 12 h 16 M 4 17 h 16",
-            "M 12 3 l 7 2.8 v 5.4 c 0 4.4 -2.9 8.2 -7 9.8 c -4.1 -1.6 -7 -5.4 -7 -9.8 V 5.8 z M 9 12 l 2.2 2.2 L 15.5 10",
-            "M 13.5 2.5 L 5 13.5 h 6.5 l -1 8 l 8.5 -11 h -6.5 z",
-            "M 3 12 a 9 9 0 1 0 18 0 a 9 9 0 1 0 -18 0 M 8.2 12 a 3.8 9 0 1 0 7.6 0 a 3.8 9 0 1 0 -7.6 0 M 3.5 9 h 17 M 3.5 15 h 17",
-            "M 3 12 a 9 9 0 1 0 18 0 a 9 9 0 1 0 -18 0",
-        ][root.kind];
-    }
-    // Filled parts: the general icon's knobs, the appearance icon's half.
-    if root.kind == 0 || root.kind == 4: Path {
-        viewbox-width: 24;
-        viewbox-height: 24;
-        fill: root.color;
-        stroke: root.color;
-        stroke-width: 1.4px;
-        stroke-line-join: round;
-        commands: root.kind == 0 ? "M 12.8 7 a 2.2 2.2 0 1 0 4.4 0 a 2.2 2.2 0 1 0 -4.4 0 M 6.8 12 a 2.2 2.2 0 1 0 4.4 0 a 2.2 2.2 0 1 0 -4.4 0 M 10.8 17 a 2.2 2.2 0 1 0 4.4 0 a 2.2 2.2 0 1 0 -4.4 0" : "M 12 3 a 9 9 0 0 1 0 18 z";
-    }
-}
 
 // Sidebar entry. The icon sits in a fixed 18px box so every label starts at
 // the same x, whatever the glyph.
 component SidebarItem {
     in property <string> text;
-    in property <int> icon;
+    in property <IconData> icon;
     in property <bool> selected;
     callback clicked();
     height: 36px;
@@ -128,8 +98,8 @@ component SidebarItem {
             spacing: 10px;
             VerticalLayout {
                 alignment: center;
-                NavIcon {
-                    kind: root.icon;
+                Icon {
+                    icon: root.icon;
                     color: root.selected ? Theme.accent : Theme.label2;
                 }
             }
@@ -398,11 +368,11 @@ export component MainWindow inherits Window {
                         }
                         Rectangle { height: 10px; }
 
-                        SidebarItem { text: Lang.t("Hệ thống", "General"); icon: 0; selected: root.page == 1; clicked => { root.page = 1; } }
-                        SidebarItem { text: "Engine"; icon: 1; selected: root.page == 2; clicked => { root.page = 2; } }
-                        SidebarItem { text: "TCP"; icon: 2; selected: root.page == 3; clicked => { root.page = 3; } }
-                        SidebarItem { text: "DNS"; icon: 3; selected: root.page == 4; clicked => { root.page = 4; } }
-                        SidebarItem { text: Lang.t("Giao diện", "Appearance"); icon: 4; selected: root.page == 5; clicked => { root.page = 5; } }
+                        SidebarItem { text: Lang.t("Hệ thống", "General"); icon: Icons.sliders; selected: root.page == 1; clicked => { root.page = 1; } }
+                        SidebarItem { text: "Engine"; icon: Icons.shield; selected: root.page == 2; clicked => { root.page = 2; } }
+                        SidebarItem { text: "TCP"; icon: Icons.bolt; selected: root.page == 3; clicked => { root.page = 3; } }
+                        SidebarItem { text: "DNS"; icon: Icons.globe; selected: root.page == 4; clicked => { root.page = 4; } }
+                        SidebarItem { text: Lang.t("Giao diện", "Appearance"); icon: Icons.appearance; selected: root.page == 5; clicked => { root.page = 5; } }
 
                         Rectangle { } // push status to bottom
 

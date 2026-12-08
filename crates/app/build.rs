@@ -6,7 +6,14 @@
 use std::path::Path;
 
 fn main() {
-    slint_build::compile("ui/app.slint").expect("Slint UI failed to compile");
+    slint_build::compile_with_config(
+        "ui/app.slint",
+        slint_build::CompilerConfiguration::new()
+            .with_library_paths(cino_ui::library_paths())
+            .embed_resources(slint_build::EmbedResourcesKind::EmbedFiles)
+            .with_style("fluent".into()),
+    )
+    .expect("Slint UI failed to compile");
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;

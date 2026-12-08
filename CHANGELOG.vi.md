@@ -6,6 +6,10 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [Unreleased]
+### Thay đổi
+- Làm mới biểu tượng thanh bên bằng bộ biểu tượng cino-ui (sliders, shield, bolt, globe, appearance) qua thành phần Icon của kit.
+
 ## [1.3.2] - 2026-12-08
 ### Đã sửa
 - Thanh tiêu đề gốc của Windows không còn xuất hiện lại trong cửa sổ frameless sau khi mở lại từ khay hệ thống, khi khung thay đổi, hay khi phóng to và khôi phục.
