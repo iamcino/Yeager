@@ -91,6 +91,9 @@ if (-not $token -and $env:CI_JOB_TOKEN) {
     $token = Unprotect (Read-Host 'GitLab access token (scope: api)' -AsSecureString)
     $headers = @{ 'PRIVATE-TOKEN' = $token }
 }
+# The Python notes lane reads the token from the process environment;
+# export the resolved token so publish needs no external wrapper.
+if ($token) { $env:GITLAB_TOKEN = $token }
 
 # ---------------------------------------------------------------- worktree
 Step "Preparing a clean copy of $Ref"
