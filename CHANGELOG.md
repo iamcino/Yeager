@@ -6,6 +6,10 @@ All notable changes to Yeager are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - 2026-12-08
+### Fixed
+- **Window corners, rounded on every machine:** on some machines Windows does not round the frameless window itself, so the corners could still show square remnants or a pale crescent at the edges. Yeager now clips the window with a rounded region that tracks resizing and display scaling, keeping the corners clean in both dark and light themes on every machine.
+
 ## [1.3.0] - 2026-12-07
 ### Added
 - **Split DNS:** names now route by domain, not by one public path. LAN names go to a local resolver you choose, NetBird and Tailscale names go to their own mesh resolvers, and everything else keeps the encrypted public path. NetBird and Tailscale are detected automatically when the feature turns on, and a mesh name that cannot be answered stays private - it never falls through to a public resolver.

@@ -6,6 +6,10 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [1.3.1] - 2026-12-08
+### Đã sửa
+- **Góc cửa sổ bo tròn trên mọi máy:** trên một số máy, Windows không tự bo tròn cửa sổ frameless nên các góc vẫn có thể còn vết vuông hoặc quầng sáng nhạt ở mép. Nay Yeager cắt cửa sổ bằng vùng bo tròn bám theo thay đổi kích thước và tỉ lệ hiển thị, giữ các góc sạch ở cả giao diện tối và sáng trên mọi máy.
+
 ## [1.3.0] - 2026-12-07
 ### Đã thêm
 - **Split DNS:** tên miền nay được định tuyến theo miền, không còn đi chung một đường công cộng. Tên LAN đi tới resolver nội bộ bạn chọn, tên NetBird và Tailscale đi tới resolver mesh của chúng, còn lại vẫn giữ đường mã hoá công cộng. NetBird và Tailscale được tự động phát hiện khi bật tính năng, và tên mesh không trả lời được vẫn giữ riêng tư - không bao giờ rơi xuống resolver công cộng.
