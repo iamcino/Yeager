@@ -6,6 +6,11 @@ All notable changes to Yeager are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.2] - 2026-12-08
+### Fixed
+- The native Windows title bar no longer reappears inside the frameless window after tray show, frame changes, or maximize/restore.
+- Bitdefender updates now complete normally while Yeager is active - antivirus update traffic passes through Levi untouched.
+
 ## [1.3.1] - 2026-12-08
 ### Fixed
 - **Window corners, rounded on every machine:** on some machines Windows does not round the frameless window itself, so the corners could still show square remnants or a pale crescent at the edges. Yeager now clips the window with a rounded region that tracks resizing and display scaling, keeping the corners clean in both dark and light themes on every machine.

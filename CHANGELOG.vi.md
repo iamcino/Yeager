@@ -6,6 +6,11 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [1.3.2] - 2026-12-08
+### Đã sửa
+- Thanh tiêu đề gốc của Windows không còn xuất hiện lại trong cửa sổ frameless sau khi mở lại từ khay hệ thống, khi khung thay đổi, hay khi phóng to và khôi phục.
+- Bitdefender nay cập nhật bình thường khi Yeager đang hoạt động - lưu lượng cập nhật của phần mềm diệt virus đi qua Levi nguyên vẹn.
+
 ## [1.3.1] - 2026-12-08
 ### Đã sửa
 - **Góc cửa sổ bo tròn trên mọi máy:** trên một số máy, Windows không tự bo tròn cửa sổ frameless nên các góc vẫn có thể còn vết vuông hoặc quầng sáng nhạt ở mép. Nay Yeager cắt cửa sổ bằng vùng bo tròn bám theo thay đổi kích thước và tỉ lệ hiển thị, giữ các góc sạch ở cả giao diện tối và sáng trên mọi máy.
