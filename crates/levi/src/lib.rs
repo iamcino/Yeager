@@ -95,6 +95,14 @@ pub const BUILTIN_DOH_DOMAINS: &[&str] = &[
     "dns.adguard.com",
 ];
 
+/// Antivirus & endpoint security update domains that must ALWAYS pass through raw
+/// without ClientHello splitting or RST silencing, regardless of Compatibility Mode,
+/// so AV signature/product updates and integrity checks complete reliably.
+pub const BUILTIN_AV_UPDATE_DOMAINS: &[&str] = &[
+    "bitdefender.com",
+    "bitdefender.net",
+];
+
 /// Remote Desktop and remote support domains in the compatibility list.
 pub const REMOTE_TOOL_DOMAINS: &[&str] = &[
     "ultraviewer.net",
@@ -325,6 +333,8 @@ pub enum PassThroughReason {
     Doh,
     /// Built-in Cloud Storage & Game CDN endpoints (always-on raw pass-through).
     Storage,
+    /// Built-in Antivirus & endpoint security update endpoints (always-on raw pass-through).
+    AvUpdate,
     /// Built-in Compatibility Mode (remote tools, game launchers).
     Compat,
     /// User-defined custom excluded domain.
@@ -476,6 +486,10 @@ pub fn evaluate_pass_through(
         return Some(PassThroughReason::Storage);
     }
 
+    if is_builtin_av_update(s) {
+        return Some(PassThroughReason::AvUpdate);
+    }
+
     if compat_mode && is_builtin_compat(s) {
         return Some(PassThroughReason::Compat);
     }
@@ -499,6 +513,12 @@ pub fn is_builtin_doh(domain: &str) -> bool {
     BUILTIN_DOH_DOMAINS.iter().any(|target| matches_host(domain, target))
 }
 
+/// Checks whether a domain is a built-in antivirus update endpoint (always pass-through).
+#[inline]
+pub fn is_builtin_av_update(domain: &str) -> bool {
+    BUILTIN_AV_UPDATE_DOMAINS.iter().any(|target| matches_host(domain, target))
+}
+
 /// Checks whether a domain belongs to the unified compatibility pass-through list
 /// (including single-label certificate CNs like `"ultraviewer"`).
 #[inline]
@@ -516,7 +536,10 @@ pub fn is_builtin_game(domain: &str) -> bool {
 /// Backwards-compatibility alias for v1.1.0 callers.
 #[inline]
 pub fn is_builtin_bypass(domain: &str) -> bool {
-    is_builtin_doh(domain) || is_cloud_storage_endpoint(domain) || is_builtin_compat(domain)
+    is_builtin_doh(domain)
+        || is_cloud_storage_endpoint(domain)
+        || is_builtin_av_update(domain)
+        || is_builtin_compat(domain)
 }
 
 /// Backwards-compatibility helper for v1.1.0 callers.
@@ -899,7 +922,7 @@ pub fn start_with_profile(cfg: &Config, profile: ResilienceProfile) -> Result<()
                             PassThroughReason::Doh => {
                                 STATS_DOH_UNTOUCHED.fetch_add(1, Ordering::Relaxed);
                             }
-                            PassThroughReason::Storage => {
+                            PassThroughReason::Storage | PassThroughReason::AvUpdate => {
                                 STATS_COMPAT_UNTOUCHED.fetch_add(1, Ordering::Relaxed);
                             }
                             PassThroughReason::Compat => {
@@ -1415,6 +1438,118 @@ mod tests {
         writer.join().expect("Writer thread should not panic");
         for r in readers {
             r.join().expect("Reader thread should not panic");
+        }
+    }
+
+    #[test]
+    fn test_bitdefender_av_update_matcher_cases() {
+        let custom: Vec<String> = Vec::new();
+
+        // Exact apex matches (always-on, even with compat_mode = false)
+        assert_eq!(evaluate_pass_through(Some("bitdefender.com"), false, &custom), Some(PassThroughReason::AvUpdate));
+        assert_eq!(evaluate_pass_through(Some("bitdefender.net"), false, &custom), Some(PassThroughReason::AvUpdate));
+
+        // Subdomains / update endpoints (with compat_mode = false and true)
+        assert_eq!(evaluate_pass_through(Some("upgrade.bitdefender.com"), false, &custom), Some(PassThroughReason::AvUpdate));
+        assert_eq!(evaluate_pass_through(Some("download.bitdefender.com"), true, &custom), Some(PassThroughReason::AvUpdate));
+        assert_eq!(evaluate_pass_through(Some("lv2.bitdefender.com"), false, &custom), Some(PassThroughReason::AvUpdate));
+        assert_eq!(evaluate_pass_through(Some("update.cloud.2d585.cdn.bitdefender.net"), false, &custom), Some(PassThroughReason::AvUpdate));
+        assert_eq!(evaluate_pass_through(Some("connect.nimbus.bitdefender.net"), true, &custom), Some(PassThroughReason::AvUpdate));
+
+        // Case insensitivity
+        assert_eq!(evaluate_pass_through(Some("UPGRADE.BITDEFENDER.COM"), false, &custom), Some(PassThroughReason::AvUpdate));
+        assert_eq!(evaluate_pass_through(Some("Update.Cloud.2D585.CDN.Bitdefender.NET"), false, &custom), Some(PassThroughReason::AvUpdate));
+
+        // Non-matches (must NOT false-positive on suffix collisions or lookalikes)
+        assert_eq!(evaluate_pass_through(Some("evil-bitdefender.com"), true, &custom), None);
+        assert_eq!(evaluate_pass_through(Some("mybitdefender.com"), true, &custom), None);
+        assert_eq!(evaluate_pass_through(Some("bitdefender.com.evil.com"), true, &custom), None);
+        assert_eq!(evaluate_pass_through(Some("bitdefender.org"), true, &custom), None);
+
+        // Helper classification invariants
+        assert!(is_builtin_av_update("upgrade.bitdefender.com"));
+        assert!(is_builtin_bypass("upgrade.bitdefender.com"));
+        assert!(!is_builtin_compat("upgrade.bitdefender.com"));
+        assert!(!is_builtin_doh("upgrade.bitdefender.com"));
+    }
+
+    #[test]
+    fn test_bitdefender_flow_decision_bypasses_split_and_rst_drop() {
+        use crate::adaptive::{AdaptiveMaps, ClientHello, ClientHelloAction, FlowKey, ProfileConfig};
+
+        let custom: Vec<String> = Vec::new();
+        let mut machine = AdaptiveMaps::new();
+        let mut tracker = HandshakeTracker::new();
+        let cfg = ProfileConfig::default();
+        let now = std::time::Instant::now();
+
+        let exempt_flow = FlowKey {
+            src_ip: [192, 168, 1, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            dst_ip: [104, 18, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            src_port: 51001,
+            dst_port: 443,
+            family: 4,
+        };
+        let exempt_sni = Some("upgrade.bitdefender.com");
+
+        // Exempt flow passes through raw (no split) even with compat_mode = false
+        assert_eq!(evaluate_pass_through(exempt_sni, false, &custom), Some(PassThroughReason::AvUpdate));
+        let action = machine.on_client_hello(
+            &ClientHello {
+                flow: exempt_flow,
+                sni: exempt_sni,
+                compat_mode: false,
+                custom_excluded: &custom,
+                seq: 100,
+                payload: vec![0u8; 64],
+                cuts: vec![16, 32],
+            },
+            &cfg,
+            now,
+        );
+        assert_eq!(action, ClientHelloAction::SendRaw);
+
+        // Exempt flow is NOT registered in HandshakeTracker, so inbound RSTs are not dropped
+        assert!(!tracker.is_in_handshake_window(exempt_flow.dst_ip, exempt_flow.src_port));
+
+        // Non-exempt flow is unchanged: splits and registers in HandshakeTracker
+        let normal_flow = FlowKey {
+            src_ip: [192, 168, 1, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            dst_ip: [93, 184, 216, 34, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            src_port: 51002,
+            dst_port: 443,
+            family: 4,
+        };
+        let normal_sni = Some("example.com");
+        assert_eq!(evaluate_pass_through(normal_sni, false, &custom), None);
+        let normal_action = machine.on_client_hello(
+            &ClientHello {
+                flow: normal_flow,
+                sni: normal_sni,
+                compat_mode: false,
+                custom_excluded: &custom,
+                seq: 100,
+                payload: vec![0u8; 64],
+                cuts: vec![16, 32],
+            },
+            &cfg,
+            now,
+        );
+        assert_eq!(normal_action, ClientHelloAction::Enqueued);
+        tracker.record_client_hello(normal_flow.dst_ip, normal_flow.src_port);
+        assert!(tracker.is_in_handshake_window(normal_flow.dst_ip, normal_flow.src_port));
+    }
+
+    #[test]
+    fn test_builtin_av_update_list_integrity() {
+        let mut seen = std::collections::HashSet::new();
+        assert!(!BUILTIN_AV_UPDATE_DOMAINS.is_empty());
+        for &entry in BUILTIN_AV_UPDATE_DOMAINS {
+            assert!(!entry.trim().is_empty(), "empty entry in BUILTIN_AV_UPDATE_DOMAINS");
+            assert_eq!(entry, entry.trim(), "untrimmed entry: {entry:?}");
+            assert_eq!(entry, entry.to_ascii_lowercase(), "non-lowercase entry: {entry:?}");
+            assert!(is_valid_fqdn_sni(entry), "invalid FQDN entry: {entry:?}");
+            assert!(seen.insert(entry), "duplicate entry in BUILTIN_AV_UPDATE_DOMAINS: {entry:?}");
         }
     }
 }
