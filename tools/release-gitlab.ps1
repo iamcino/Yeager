@@ -1,9 +1,9 @@
-﻿<#
+<#
 .SYNOPSIS
   Builds, signs and publishes a Yeager release on GitLab with the same files the GitHub
   release workflow ships: the signed installer, the portable zip, the signed yeager.exe the
   in-app updater downloads, SHA256SUMS.txt, the signature JSON files, the public certificate,
-  LICENSE, THIRD-PARTY-NOTICES.md and release notes from both changelogs (English first).
+  LICENSE, THIRD-PARTY-NOTICES.md and release notes (English first, then Vietnamese).
   levi.exe is never shipped.
 
 .DESCRIPTION
@@ -55,6 +55,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
+
+# Preflight first: the release lane is ASCII-only ps1 plus the Python notes
+# lane in tools/release_notes.py. Stop when the scan names a file.
+python (Join-Path $PSScriptRoot 'release_preflight.py')
+if ($LASTEXITCODE -ne 0) { throw 'release preflight failed' }
 
 function Step($text) { Write-Host "`n== $text" -ForegroundColor Cyan }
 function Quiet { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; try { & $args[0] @($args | Select-Object -Skip 1) 2>&1 | Out-Null } finally { $ErrorActionPreference = $old } }
@@ -260,30 +265,14 @@ try {
         $lines | ForEach-Object { Write-Host "  $_" }
     }
 
-    # ------------------------------------------------------------ notes
-    function Get-Section($file) {
-        # a tag cut before its changelog entry was written (v1.1.3) has no section for itself:
-        # fall back to the changelog of the checkout running this script
-        foreach ($path in @((Join-Path $work $file), (Join-Path $Repo $file))) {
-            $section = @(); $found = $false
-            foreach ($line in Get-Content $path -Encoding utf8) {
-                if ($line.StartsWith('## ')) {
-                    if ($found) { break }
-                    $found = $line -match "^## \[?$([regex]::Escape($version))\]?(\s|$)"
-                } elseif ($found) { $section += $line }
-            }
-            if ($found) { return ($section -join "`n").Trim() }
-        }
-        throw "$file has no section for $version"
-    }
+    # ------------------------------------------------------------ notes (Python lane)
+    # Text is shaped only by tools/release_notes.py (explicit UTF-8, byte
+    # gates). This script passes paths and identifiers, never text.
+    Step 'Extracting the release notes'
     $blob = "$GitLab/$Project/-/blob/master"
     $thumb = (New-Object Security.Cryptography.X509Certificates.X509Certificate2 (Join-Path $work 'docs\signing\Yeager-codesign.cer')).Thumbprint
-    $notes = (Get-Section CHANGELOG.md) + "`n`n## Tiếng Việt`n`n" + (Get-Section CHANGELOG.vi.md) +
-        "`n`n---`n`nRun ``$setup`` to install, or unzip the portable build and run ``yeager.exe`` as administrator. " +
-        "Requires Windows 11 or Windows Server 2022, x64.`n`n" +
-        "Signed with the Yeager code signing certificate, thumbprint ``$thumb`` (``Yeager-codesign.cer`` in this release). " +
-        "``levi.exe`` is not part of this release.`n`n[Changelog]($blob/CHANGELOG.md) · [Nhật ký thay đổi]($blob/CHANGELOG.vi.md)`n"
-    [IO.File]::WriteAllText("$out\release-notes.md", $notes, (New-Object Text.UTF8Encoding $false))
+    python (Join-Path $PSScriptRoot 'release_notes.py') extract --repo $work --fallback-repo $Repo --version $version --setup $setup --thumb $thumb --blob-base $blob --out "$out\release-notes.md"
+    if ($LASTEXITCODE -ne 0) { throw 'release notes extract failed' }
 
     $files = @(Get-ChildItem $out -File | Where-Object { $_.Name -ne 'release-notes.md' -and $_.Name -notlike 'levi*' } | ForEach-Object Name)
     if ($DryRun) {
@@ -311,15 +300,12 @@ try {
     }
 
     Step "Creating release $tag"
-    $body = @{
-        name = "Yeager $version"
-        tag_name = $tag
-        ref = $commit
-        description = $notes
-        assets = @{ links = $links }
-    } | ConvertTo-Json -Depth 5
-    Invoke-RestMethod -Method Post -Headers $headers -Uri "$api/releases" `
-        -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body)) | Out-Null
+    # Asset links are plain identifiers; the description is posted from the
+    # verified notes file by the Python lane (token from the environment).
+    $linksFile = Join-Path $out 'release-links.json'
+    [IO.File]::WriteAllText($linksFile, ($links | ConvertTo-Json -Depth 5 -Compress), (New-Object Text.UTF8Encoding $false))
+    python (Join-Path $PSScriptRoot 'release_notes.py') publish-gitlab --api $api --tag $tag --name "Yeager $version" --ref $commit --notes-file "$out\release-notes.md" --links-file $linksFile
+    if ($LASTEXITCODE -ne 0) { throw "GitLab release $tag was not created" }
     Write-Host "Done: $GitLab/$Project/-/releases/$tag"
     Write-Host "Latest installer: $GitLab/$Project/-/releases/permalink/latest/downloads/Yeager-Setup.exe"
 }

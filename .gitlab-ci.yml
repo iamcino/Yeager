@@ -7,6 +7,10 @@
 # user's profile.
 #
 # check    every push and merge request: tests and a release build.
+# guard    author-guard backstop: runs tools/assert_main_authors.py on master
+#          pushes ONLY (BEFORE_SHA..SHA, zero-SHA fallback HEAD~50..HEAD).
+#          Never runs on Agent branches: scoping it wider would keep every
+#          pre-land pipeline permanently red. No allow_failure on this leg.
 # release  build, sign, installer, package and publish through tools/release-gitlab.ps1.
 #          Only run by hand, on master or a version tag; it never fails the pipeline.
 #          Releases are normally made from a developer machine with the same script
@@ -64,6 +68,21 @@ variables:
   rustc --version
   cargo --version
   if ($LASTEXITCODE -ne 0) { throw 'Cargo is not available' }
+
+guard-main-authors:
+  stage: test
+  # master pushes only: Agent-branch pipelines must never run this job.
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master" && $CI_PIPELINE_SOURCE != "merge_request_event"
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - $before = $env:CI_COMMIT_BEFORE_SHA
+    - |
+      if (-not $before -or ($before -match '^0+$')) { $range = 'HEAD~50..HEAD' } else { $range = "$before..$env:CI_COMMIT_SHA" }
+      Write-Host "Author guard over $range"
+      python tools/assert_main_authors.py $range
+      if ($LASTEXITCODE -ne 0) { exit 1 }
 
 check:
   stage: test

@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Fixture suite for tools/assert_main_authors.py.
+
+Builds throwaway git repositories under $env:TEMP and runs the guard
+against them. Does not touch the working tree. Cases: clean range 0;
+foreign author 1 naming SHA; right email with wrong name 1; merge
+introducing foreign commits 1 naming them; bogus range 2.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                      "assert_main_authors.py")
+CINO = ("Cino", "duongtheson@proton.me")
+
+
+def git(cwd, *args, **env):
+    full_env = dict(os.environ)
+    full_env.update(env)
+    proc = subprocess.run(["git", *args], cwd=cwd,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          env=full_env)
+    return proc
+
+
+def commit_as(cwd, name, email, message, author=None):
+    author = author or ("%s <%s>" % (name, email))
+    proc = git(cwd, "-c", "user.name=%s" % name, "-c", "user.email=%s" % email,
+               "-c", "commit.gpgsign=false", "commit", "--allow-empty",
+               "--author=%s" % author, "-m", message)
+    assert proc.returncode == 0, proc.stderr.decode("utf-8", errors="replace")
+    return proc
+
+
+def make_repo():
+    tmp = tempfile.mkdtemp(prefix="guard-fixture-")
+    proc = git(tmp, "init", "-b", "master", "-q")
+    assert proc.returncode == 0, proc.stderr
+    commit_as(tmp, *CINO, "base")
+    return tmp
+
+
+def guard(cwd, range_expr):
+    return subprocess.run([sys.executable, SCRIPT, range_expr], cwd=cwd,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def sha_of(cwd, rev):
+    proc = git(cwd, "rev-parse", rev)
+    assert proc.returncode == 0, proc.stderr
+    return proc.stdout.decode("utf-8").strip()
+
+
+class TestAssertMainAuthors(unittest.TestCase):
+    def test_clean_range_exits_0(self):
+        repo = make_repo()
+        commit_as(repo, *CINO, "second")
+        proc = guard(repo, "%s..HEAD" % sha_of(repo, "HEAD~1"))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(b"clean", proc.stdout)
+
+    def test_foreign_author_exits_1_naming_sha(self):
+        repo = make_repo()
+        commit_as(repo, "Agent", "agent@example.com", "agent work")
+        bad = sha_of(repo, "HEAD")
+        proc = guard(repo, "%s..HEAD" % sha_of(repo, "HEAD~1"))
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn(bad.encode("utf-8"), proc.stdout)
+
+    def test_right_email_wrong_name_exits_1(self):
+        repo = make_repo()
+        commit_as(repo, "NotCino", CINO[1], "wrong name")
+        proc = guard(repo, "%s..HEAD" % sha_of(repo, "HEAD~1"))
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn(b"foreign author", proc.stdout)
+
+    def test_merge_introducing_foreign_commits_exits_1(self):
+        repo = make_repo()
+        base = sha_of(repo, "HEAD")
+        proc = git(repo, "checkout", "-b", "agent-branch", "-q")
+        assert proc.returncode == 0, proc.stderr
+        commit_as(repo, "Agent", "agent@example.com", "agent work")
+        foreign = sha_of(repo, "HEAD")
+        proc = git(repo, "checkout", "master", "-q")
+        assert proc.returncode == 0, proc.stderr
+        proc = git(repo, "-c", "user.name=%s" % CINO[0],
+                   "-c", "user.email=%s" % CINO[1],
+                   "-c", "commit.gpgsign=false",
+                   "merge", "--no-ff", "agent-branch", "-m", "merge it")
+        assert proc.returncode == 0, proc.stderr.decode("utf-8",
+                                                       errors="replace")
+        proc = guard(repo, "%s..HEAD" % base)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn(foreign.encode("utf-8"), proc.stdout)
+
+    def test_bogus_range_exits_2(self):
+        repo = make_repo()
+        proc = guard(repo, "bogus-old..bogus-new")
+        self.assertEqual(proc.returncode, 2)
+        proc = guard(repo, "not-a-range")
+        self.assertEqual(proc.returncode, 2)
+
+    def test_empty_range_exits_0(self):
+        repo = make_repo()
+        head = sha_of(repo, "HEAD")
+        proc = guard(repo, "%s..%s" % (head, head))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(b"clean", proc.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

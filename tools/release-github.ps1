@@ -34,6 +34,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 
+# Preflight first: the release lane is ASCII-only ps1 plus the Python notes
+# lane in tools/release_notes.py. Stop when the scan names a file.
+python (Join-Path $PSScriptRoot 'release_preflight.py')
+if ($LASTEXITCODE -ne 0) { throw 'release preflight failed' }
+
 function Step($text) { Write-Host "`n== $text" -ForegroundColor Cyan }
 function Run($exe) {
     $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
@@ -49,13 +54,16 @@ $thumb = (New-Object Security.Cryptography.X509Certificates.X509Certificate2 (Jo
 
 # ---------------------------------------------------------------- GitLab release
 Step "Reading GitLab release $Tag"
+$out = Join-Path $repo "target\release-github\$Tag"
+Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force $out | Out-Null
+# Bytes only: text shaping lives in tools/release_notes.py, which reads this
+# file itself. This script never decodes the release text.
+$releaseJson = Join-Path $out 'gitlab-release.json'
 $deadline = (Get-Date).AddMinutes($WaitMinutes)
 while ($true) {
     try {
-        # decode the bytes as UTF-8 ourselves: Windows PowerShell reads a JSON response without a
-        # charset as Latin-1, which garbles the Vietnamese release notes
-        $response = Invoke-WebRequest -UseBasicParsing "$api/releases/$([Uri]::EscapeDataString($Tag))"
-        $release = [Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray()) | ConvertFrom-Json
+        [IO.File]::WriteAllBytes($releaseJson, (New-Object Net.WebClient).DownloadData("$api/releases/$([Uri]::EscapeDataString($Tag))"))
         break
     }
     catch {
@@ -64,7 +72,6 @@ while ($true) {
         Start-Sleep -Seconds 60
     }
 }
-Write-Host "$($release.name), $(@($release.assets.links).Count) files"
 
 $ErrorActionPreference = 'Continue'
 & gh release view $Tag --repo $GitHubRepo *> $null
@@ -72,21 +79,31 @@ $ErrorActionPreference = 'Stop'
 if ($LASTEXITCODE -eq 0) { throw "GitHub release $Tag already exists in $GitHubRepo." }
 $global:LASTEXITCODE = 0
 
-$out = Join-Path $repo "target\release-github\$Tag"
-Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force $out | Out-Null
-foreach ($link in $release.assets.links) {
-    if ($link.name -like 'levi*') { continue }
-    $file = Join-Path $out $link.name
+# Shape the notes in the Python lane: it checks the text, appends the
+# mirror line, and lists the assets. Identifiers only from here on.
+Step 'Shaping the GitHub notes'
+$notes = Join-Path $out "$Tag-notes.md"
+$titleFile = Join-Path $out "$Tag-title.txt"
+$assetsFile = Join-Path $out "$Tag-assets.txt"
+python (Join-Path $PSScriptRoot 'release_notes.py') github-notes --release-json $releaseJson --tag $Tag --gitlab $GitLab --project $GitLabProject --repo $repo --notes-out $notes --title-out $titleFile --assets-out $assetsFile
+if ($LASTEXITCODE -ne 0) { throw 'GitHub notes shaping failed' }
+$title = [IO.File]::ReadAllText($titleFile, [Text.Encoding]::UTF8).Trim()
+Write-Host "$title"
+$files = @()
+foreach ($line in [IO.File]::ReadAllLines($assetsFile, [Text.Encoding]::UTF8)) {
+    if (-not $line.Trim()) { continue }
+    $name, $url = $line -split "`t", 2
+    $file = Join-Path $out $name
     for ($try = 1; ; $try++) {
-        try { Invoke-WebRequest -UseBasicParsing $link.url -OutFile $file; break }
+        try { Invoke-WebRequest -UseBasicParsing $url -OutFile $file; break }
         catch {
             # gitlab.com rate-limits anonymous downloads; back off and retry
             if ($try -ge 5) { throw }
             Start-Sleep -Seconds (30 * $try)
         }
     }
-    Write-Host "  $($link.name)"
+    Write-Host "  $name"
+    $files += $file
 }
 
 # ---------------------------------------------------------------- checks
@@ -116,9 +133,5 @@ Remove-Item -Recurse -Force $check
 
 # ---------------------------------------------------------------- GitHub release
 Step "Creating GitHub release $Tag"
-$notes = Join-Path $repo "target\release-github\$Tag-notes.md"
-$text = "$($release.description)`n`nThe same files are published on GitLab: $GitLab/$GitLabProject/-/releases/$Tag`n"
-[IO.File]::WriteAllText($notes, $text, (New-Object Text.UTF8Encoding $false))
-$files = @(Get-ChildItem $out -File | ForEach-Object FullName)
-Run gh release create $Tag @files --repo $GitHubRepo --verify-tag --title $release.name --notes-file $notes
+Run gh release create $Tag @files --repo $GitHubRepo --verify-tag --title $title --notes-file $notes
 Write-Host "Done: https://github.com/$GitHubRepo/releases/tag/$Tag"
