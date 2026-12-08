@@ -1,0 +1,7 @@
+probe4 start
+SM_CXSCREEN=1707 SM_CYSCREEN=960
+srcDC=1828785637 destDC=1191252095
+BitBlt SRCCOPY ok=False err=6
+BitBlt CAPTUREBLT ok=False err=5
+px00=Color [A=0, R=0, G=0, B=0] px25=Color [A=0, R=0, G=0, B=0]
+probe4 end

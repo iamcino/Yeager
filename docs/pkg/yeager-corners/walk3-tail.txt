@@ -1,0 +1,28 @@
+theme switch: stopping dark instance for config relaunch
+dark instance gone=True
+config dark set to False at C:\Users\Viktor\AppData\Local\Yeager\config.json (UTF-8 no BOM; BOM breaks serde_json parse)
+launch yeager.exe
+launched pid=6504
+window ready pid=6504 title='Yeager'
+capture walk3-full-light.png rect=182,182 860x600 method=PrintWindow dwmCornerPref=0 (hr=0) dwmBackdrop=0 (hr=0)
+crop walk3-corner-tl-light.png
+crop walk3-corner-tr-light.png
+wallpaper sample theme=light at screen 174,174 via shell PrintWindow
+corner theme=light corner=tl cornerRGB=(236,236,240) innerRGB=(243,243,246) wallpaperRGB=(201,212,235) distToWallpaper=42.7 distToInner=11.6 nearer=inner window-bg-expected #ececf0 (236,236,240)
+corner-verdict theme=light corner=tl FAIL corner pixel nearer inner (or equal); inset hypothesis failed for this corner
+corner theme=light corner=tr cornerRGB=(236,236,240) innerRGB=(236,236,240) wallpaperRGB=(201,212,235) distToWallpaper=42.7 distToInner=0 nearer=inner window-bg-expected #ececf0 (236,236,240)
+corner-verdict theme=light corner=tr FAIL corner pixel nearer inner (or equal); inset hypothesis failed for this corner
+leg full-light done
+leg quit: attempting tray menu Quit via UI Automation
+quit: chevron (Show Hidden Icons) not found
+leg quit attempt: tray icon element (Name=Yeager) not found in UIA tree
+leg quit process-gone=False
+leg quit FAIL process still running after tray attempt; leaving process state recorded, terminating for cleanup
+post-cleanup process-gone=True (cleanup kill, not the tray quit)
+config restored from backup
+walk3 done code=0
+
+---
+donefile: 0 2026-12-08T01:09:35.2025654+07:00
+
+yeager not running

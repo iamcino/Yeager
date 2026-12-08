@@ -186,6 +186,8 @@ fn main() -> Result<(), slint::PlatformError> {
         platform::SingleInstanceDecision::AlreadyRunning => return Ok(()),
     };
 
+    #[cfg(windows)]
+    platform::select_backend();
     let ui = MainWindow::new()?;
     let cfg = Rc::new(RefCell::new(config::load()));
     UI_CFG.with(|c| *c.borrow_mut() = Some(cfg.clone()));
@@ -1231,7 +1233,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.show()?;
     ensure_valid_window_size(&ui);
     #[cfg(windows)]
-    platform::apply_window_chrome(&ui);
+    platform::apply_window_chrome_when_ready(&ui);
 
     // `ui.run()` would end as soon as the window hides to the tray, taking the
     // tray with it. Run until the tray's Thoát (or close without a tray) quits.

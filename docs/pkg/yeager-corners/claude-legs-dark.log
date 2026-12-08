@@ -1,0 +1,62 @@
+
+01:47:58 start legs-dark session=1 exe=12106752B 32D2D768058B renderer-env='' theme=dark
+01:48:03 RENDERER Slint: Build config: release; Backend: software
+01:48:03 AUDIT legs-dark-firstshow hwnd=0x210294 class=Window Class style=0x16CF0000 [WS_CAPTION|WS_THICKFRAME|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|WS_CLIPSIBLINGS] exstyle=0x00040110 [WS_EX_APPWINDOW|WS_EX_WINDOWEDGE|WS_EX_ACCEPTFILES]
+01:48:03 AUDIT legs-dark-firstshow rect=52,52,912,652 client=860x600 efb=52,52,912,652(hr=0) rgnKind=3 rgnBox=0,0,860,600 dpi=96
+01:48:03 AUDIT legs-dark-firstshow dwm ncrendering(2)=0(hr=0) cornerPref(33)=2(hr=0) backdrop(38)=1(hr=0) borderColor(34)=0(hr=-2147024809) cloaked(14)=0(hr=0)
+01:48:05 CAPTURE legs-dark-start rect=160,160 860x600 cornerPref=2(hr=0)
+01:48:05   CORNER legs-dark-start tl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:05   CORNER legs-dark-start tr corner(1,1)=(255,255,255) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=0 dI=392 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:05   CORNER legs-dark-start bl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:05   CORNER legs-dark-start br corner(1,1)=(255,255,255) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=0 dI=392 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:05 RESULT legs-dark-start corners nearer=wallpaper 4/4
+01:48:05 LEG corners-start PASS 4/4
+01:48:07 LEG drag PASS moved dx=120 dy=70 (wanted 120,70)
+01:48:08 CAPTURE legs-dark-afterdrag rect=280,230 860x600 cornerPref=2(hr=0)
+01:48:08   CORNER legs-dark-afterdrag tl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:08   CORNER legs-dark-afterdrag tr corner(1,1)=(255,255,255) inner(12,12)=(240,240,240) wallpaper(-6,-6)=(255,255,255) dW=0 dI=26 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:08   CORNER legs-dark-afterdrag bl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:08   CORNER legs-dark-afterdrag br corner(1,1)=(255,255,255) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=0 dI=392 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:08 RESULT legs-dark-afterdrag corners nearer=wallpaper 4/4
+01:48:08 LEG corners-after-drag PASS 4/4
+01:48:12 LEG resize PASS dw=90 dh=50 (wanted 90,50) size=950x650
+01:48:12 LEG region-follows-resize PASS rgnKind=3 rgnBox=950x650
+01:48:13 CAPTURE legs-dark-afterresize rect=280,230 950x650 cornerPref=2(hr=0)
+01:48:13   CORNER legs-dark-afterresize tl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:13   CORNER legs-dark-afterresize tr corner(1,1)=(255,255,255) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=0 dI=392 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:13   CORNER legs-dark-afterresize bl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:13   CORNER legs-dark-afterresize br corner(1,1)=(255,255,255) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=0 dI=392 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:13 RESULT legs-dark-afterresize corners nearer=wallpaper 4/4
+01:48:13 LEG corners-after-resize PASS 4/4
+01:48:14 LEG maximize-no-region PASS rgnKind=0 (0=no region) rect=1936x1048
+01:48:15 LEG restore-region-back PASS rgnKind=3 rgnBox=950x650 rect=950x650
+01:48:17 LEG minimize-button PASS IsIconic=True
+01:48:19 TRAY chevron 1706,1032,1738,1080 opened overflow; icon in flyout at 1642,975,1682,1015
+01:48:21 LEG tray-click-restore PASS clicked=1642,975,1682,1015 IsIconic=False visible=True
+01:48:21 AUDIT legs-dark-after-tray-restore hwnd=0x210294 class=Window Class style=0x16CF0000 [WS_CAPTION|WS_THICKFRAME|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|WS_CLIPSIBLINGS] exstyle=0x00040110 [WS_EX_APPWINDOW|WS_EX_WINDOWEDGE|WS_EX_ACCEPTFILES]
+01:48:21 AUDIT legs-dark-after-tray-restore rect=280,230,1140,830 client=860x600 efb=280,230,1140,830(hr=0) rgnKind=3 rgnBox=0,0,860,600 dpi=96
+01:48:21 AUDIT legs-dark-after-tray-restore dwm ncrendering(2)=0(hr=0) cornerPref(33)=2(hr=0) backdrop(38)=1(hr=0) borderColor(34)=0(hr=-2147024809) cloaked(14)=0(hr=0)
+01:48:22 CAPTURE legs-dark-aftertrayrestore rect=160,160 860x600 cornerPref=2(hr=0)
+01:48:22   CORNER legs-dark-aftertrayrestore tl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:22   CORNER legs-dark-aftertrayrestore tr corner(1,1)=(255,255,255) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=0 dI=392 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:22   CORNER legs-dark-aftertrayrestore bl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:22   CORNER legs-dark-aftertrayrestore br corner(1,1)=(255,255,255) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=0 dI=392 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:22 RESULT legs-dark-aftertrayrestore corners nearer=wallpaper 4/4
+01:48:22 LEG corners-after-minimize-restore PASS 4/4
+01:48:24 LEG close-hides-to-tray PASS visible=False processAlive=True
+01:48:27 TRAY chevron 1706,1032,1738,1080 opened overflow; icon in flyout at 1642,975,1682,1015
+01:48:29 LEG tray-show PASS clicked=1642,975,1682,1015 hwnd=0x210294 same=True
+01:48:29 AUDIT legs-dark-after-tray-show hwnd=0x210294 class=Window Class style=0x16CF0000 [WS_CAPTION|WS_THICKFRAME|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|WS_CLIPSIBLINGS] exstyle=0x00040110 [WS_EX_APPWINDOW|WS_EX_WINDOWEDGE|WS_EX_ACCEPTFILES]
+01:48:29 AUDIT legs-dark-after-tray-show rect=160,160,1020,760 client=860x600 efb=160,160,1020,760(hr=0) rgnKind=3 rgnBox=0,0,860,600 dpi=96
+01:48:29 AUDIT legs-dark-after-tray-show dwm ncrendering(2)=0(hr=0) cornerPref(33)=2(hr=0) backdrop(38)=1(hr=0) borderColor(34)=0(hr=-2147024809) cloaked(14)=0(hr=0)
+01:48:30 CAPTURE legs-dark-aftertrayshow rect=160,160 860x600 cornerPref=2(hr=0)
+01:48:30   CORNER legs-dark-aftertrayshow tl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:30   CORNER legs-dark-aftertrayshow tr corner(1,1)=(255,255,255) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=0 dI=392 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:30   CORNER legs-dark-aftertrayshow bl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:30   CORNER legs-dark-aftertrayshow br corner(1,1)=(255,255,255) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=0 dI=392 nearer=wallpaper wallpaperPx8x8=19/64
+01:48:30 RESULT legs-dark-aftertrayshow corners nearer=wallpaper 4/4
+01:48:30 LEG corners-after-tray-show PASS 4/4
+01:48:32 TRAY chevron 1706,1032,1738,1080 opened overflow; icon in flyout at 1642,975,1682,1015
+01:48:35 LEG tray-quit PASS rightClicked=1642,975,1682,1015 processExited=True exitCode=0 stillListed=False
+01:48:35 SUMMARY failed=[]
+01:48:35 done

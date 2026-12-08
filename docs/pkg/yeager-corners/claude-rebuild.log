@@ -1,0 +1,26 @@
+warning: unused field `authors` in `workspace.package`
+ --> Cargo.toml:8:1
+  |
+8 | authors = ["Cino"]
+  | ^^^^^^^
+  |
+  = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.authors`
+warning: unused field `description` in `workspace.package`
+  --> Cargo.toml:10:1
+   |
+10 | description = "Yeager - Modern Windows Network Optimization & Transport Resilience Platform"
+   | ^^^^^^^^^^^
+   |
+help: consider removing the field `workspace.package.description`
+warning: unused field `repository` in `workspace.package`
+  --> Cargo.toml:11:1
+   |
+11 | repository = "https://github.com/iamcino/Yeager"
+   | ^^^^^^^^^^
+   |
+help: consider removing the field `workspace.package.repository`
+warning: workspace (manifest) generated 3 warnings
+   Compiling yeager v1.3.0 (C:\projects\Yeager-corners-wt\crates\app)
+    Finished `release` profile [optimized] target(s) in 1m 35s
+EXITCODE=0

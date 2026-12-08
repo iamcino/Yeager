@@ -1,0 +1,41 @@
+
+01:35:04 start audit0 session=1 exe=12098560B 802C3C24A006 renderer-env=''
+01:35:08 AUDIT audit0-dark-firstshow hwnd=0xB0034 class=Window Class style=0x16CF0000 [WS_CAPTION|WS_THICKFRAME|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|WS_CLIPSIBLINGS] exstyle=0x00040110 [WS_EX_APPWINDOW|WS_EX_WINDOWEDGE|WS_EX_ACCEPTFILES]
+01:35:08 AUDIT audit0-dark-firstshow rect=234,234,1094,834 client=860x600 efb=234,234,1094,834(hr=0) rgnKind=0 rgnBox=0,0,0,0 dpi=96
+01:35:08 AUDIT audit0-dark-firstshow dwm ncrendering(2)=1(hr=0) cornerPref(33)=0(hr=0) backdrop(38)=0(hr=0) borderColor(34)=0(hr=-2147024809) cloaked(14)=0(hr=0)
+01:35:10 MODULES dark opengl32.dll
+01:35:10 CAPTURE audit0-dark rect=160,160 860x600 cornerPref=0(hr=0)
+01:35:10   CORNER audit0-dark tl corner(1,1)=(28,28,30) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=392 dI=9.3 nearer=inner wallpaperPx8x8=0/64
+01:35:10   CORNER audit0-dark tr corner(1,1)=(28,28,30) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=392 dI=0 nearer=inner wallpaperPx8x8=0/64
+01:35:10   CORNER audit0-dark bl corner(1,1)=(28,28,30) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=392 dI=9.3 nearer=inner wallpaperPx8x8=0/64
+01:35:10   CORNER audit0-dark br corner(1,1)=(28,28,30) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=392 dI=0 nearer=inner wallpaperPx8x8=0/64
+01:35:10 RESULT audit0-dark corners nearer=wallpaper 0/4
+01:35:14 AUDIT audit0-dark-aftershow hwnd=0xB0034 class=Window Class style=0x16CF0000 [WS_CAPTION|WS_THICKFRAME|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|WS_CLIPSIBLINGS] exstyle=0x00040110 [WS_EX_APPWINDOW|WS_EX_WINDOWEDGE|WS_EX_ACCEPTFILES]
+01:35:14 AUDIT audit0-dark-aftershow rect=160,160,1020,760 client=860x600 efb=160,160,1020,760(hr=0) rgnKind=0 rgnBox=0,0,0,0 dpi=96
+01:35:14 AUDIT audit0-dark-aftershow dwm ncrendering(2)=1(hr=0) cornerPref(33)=2(hr=0) backdrop(38)=1(hr=0) borderColor(34)=0(hr=-2147024809) cloaked(14)=0(hr=0)
+01:35:16 CAPTURE audit0-dark-aftershow rect=160,160 860x600 cornerPref=2(hr=0)
+01:35:16   CORNER audit0-dark-aftershow tl corner(1,1)=(28,28,30) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(238,238,238) dW=362.6 dI=9.3 nearer=inner wallpaperPx8x8=8/64
+01:35:16   CORNER audit0-dark-aftershow tr corner(1,1)=(28,28,30) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(238,238,238) dW=362.6 dI=0 nearer=inner wallpaperPx8x8=8/64
+01:35:16   CORNER audit0-dark-aftershow bl corner(1,1)=(28,28,30) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(190,190,190) dW=279.4 dI=9.3 nearer=inner wallpaperPx8x8=0/64
+01:35:16   CORNER audit0-dark-aftershow br corner(1,1)=(28,28,30) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(190,190,190) dW=279.4 dI=0 nearer=inner wallpaperPx8x8=0/64
+01:35:16 RESULT audit0-dark-aftershow corners nearer=wallpaper 0/4
+01:35:21 AUDIT audit0-light-firstshow hwnd=0x1706FC class=Window Class style=0x16CF0000 [WS_CAPTION|WS_THICKFRAME|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|WS_CLIPSIBLINGS] exstyle=0x00040110 [WS_EX_APPWINDOW|WS_EX_WINDOWEDGE|WS_EX_ACCEPTFILES]
+01:35:21 AUDIT audit0-light-firstshow rect=52,52,912,652 client=860x600 efb=52,52,912,652(hr=0) rgnKind=0 rgnBox=0,0,0,0 dpi=96
+01:35:21 AUDIT audit0-light-firstshow dwm ncrendering(2)=1(hr=0) cornerPref(33)=0(hr=0) backdrop(38)=0(hr=0) borderColor(34)=0(hr=-2147024809) cloaked(14)=0(hr=0)
+01:35:23 MODULES light opengl32.dll
+01:35:24 CAPTURE audit0-light rect=160,160 860x600 cornerPref=0(hr=0)
+01:35:24   CORNER audit0-light tl corner(1,1)=(236,236,240) inner(12,12)=(243,243,246) wallpaper(-6,-6)=(0,0,0) dW=411.1 dI=11.6 nearer=inner wallpaperPx8x8=0/64
+01:35:24   CORNER audit0-light tr corner(1,1)=(236,236,240) inner(12,12)=(236,236,240) wallpaper(-6,-6)=(0,0,0) dW=411.1 dI=0 nearer=inner wallpaperPx8x8=0/64
+01:35:24   CORNER audit0-light bl corner(1,1)=(236,236,240) inner(12,12)=(243,243,246) wallpaper(-6,-6)=(0,0,0) dW=411.1 dI=11.6 nearer=inner wallpaperPx8x8=0/64
+01:35:24   CORNER audit0-light br corner(1,1)=(236,236,240) inner(12,12)=(236,236,240) wallpaper(-6,-6)=(0,0,0) dW=411.1 dI=0 nearer=inner wallpaperPx8x8=0/64
+01:35:24 RESULT audit0-light corners nearer=wallpaper 0/4
+01:35:28 AUDIT audit0-light-aftershow hwnd=0x1706FC class=Window Class style=0x16CF0000 [WS_CAPTION|WS_THICKFRAME|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|WS_CLIPSIBLINGS] exstyle=0x00040110 [WS_EX_APPWINDOW|WS_EX_WINDOWEDGE|WS_EX_ACCEPTFILES]
+01:35:28 AUDIT audit0-light-aftershow rect=160,160,1020,760 client=860x600 efb=160,160,1020,760(hr=0) rgnKind=0 rgnBox=0,0,0,0 dpi=96
+01:35:28 AUDIT audit0-light-aftershow dwm ncrendering(2)=1(hr=0) cornerPref(33)=2(hr=0) backdrop(38)=1(hr=0) borderColor(34)=0(hr=-2147024809) cloaked(14)=0(hr=0)
+01:35:29 CAPTURE audit0-light-aftershow rect=160,160 860x600 cornerPref=2(hr=0)
+01:35:29   CORNER audit0-light-aftershow tl corner(1,1)=(236,236,240) inner(12,12)=(243,243,246) wallpaper(-6,-6)=(0,0,0) dW=411.1 dI=11.6 nearer=inner wallpaperPx8x8=8/64
+01:35:29   CORNER audit0-light-aftershow tr corner(1,1)=(236,236,240) inner(12,12)=(236,236,240) wallpaper(-6,-6)=(0,0,0) dW=411.1 dI=0 nearer=inner wallpaperPx8x8=8/64
+01:35:29   CORNER audit0-light-aftershow bl corner(1,1)=(236,236,240) inner(12,12)=(243,243,246) wallpaper(-6,-6)=(0,0,0) dW=411.1 dI=11.6 nearer=inner wallpaperPx8x8=0/64
+01:35:29   CORNER audit0-light-aftershow br corner(1,1)=(236,236,240) inner(12,12)=(236,236,240) wallpaper(-6,-6)=(0,0,0) dW=411.1 dI=0 nearer=inner wallpaperPx8x8=0/64
+01:35:29 RESULT audit0-light-aftershow corners nearer=wallpaper 0/4
+01:35:31 done

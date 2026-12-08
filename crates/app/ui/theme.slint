@@ -1,5 +1,6 @@
 // Design tokens for Yeager, following the EasyKey-Next design language:
-// Apple-like translucent surfaces, a single accent, radii 14 / 10 / 7.
+// Apple-like translucent surfaces, a single accent. Window radius is 8px
+// so it matches DWM native rounding; group 10, control 7, popup 11.
 
 export global Theme {
     in-out property <bool> dark: true;
@@ -20,7 +21,7 @@ export global Theme {
     out property <color> sidebar-sel: dark ? #ffffff1a : #0000000d;
 
     // Shape
-    out property <length> r-window: 14px;
+    out property <length> r-window: 8px;
     out property <length> r-group: 10px;
     out property <length> r-control: 7px;
     out property <length> r-popup: 11px;

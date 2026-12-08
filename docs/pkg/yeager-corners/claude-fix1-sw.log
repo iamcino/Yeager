@@ -1,0 +1,41 @@
+
+01:42:04 start fix1-sw session=1 exe=12106752B 32D2D768058B renderer-env='winit-software'
+01:42:08 AUDIT fix1-sw-dark-firstshow hwnd=0x1200DE class=Window Class style=0x16CF0000 [WS_CAPTION|WS_THICKFRAME|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|WS_CLIPSIBLINGS] exstyle=0x00040110 [WS_EX_APPWINDOW|WS_EX_WINDOWEDGE|WS_EX_ACCEPTFILES]
+01:42:08 AUDIT fix1-sw-dark-firstshow rect=130,130,990,730 client=860x600 efb=130,130,990,730(hr=0) rgnKind=3 rgnBox=0,0,860,600 dpi=96
+01:42:08 AUDIT fix1-sw-dark-firstshow dwm ncrendering(2)=0(hr=0) cornerPref(33)=2(hr=0) backdrop(38)=1(hr=0) borderColor(34)=0(hr=-2147024809) cloaked(14)=0(hr=0)
+01:42:10 MODULES dark opengl32.dll
+01:42:10 CAPTURE fix1-sw-dark rect=160,160 860x600 cornerPref=2(hr=0)
+01:42:10   CORNER fix1-sw-dark tl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:10   CORNER fix1-sw-dark tr corner(1,1)=(255,255,255) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=0 dI=392 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:10   CORNER fix1-sw-dark bl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:10   CORNER fix1-sw-dark br corner(1,1)=(255,255,255) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=0 dI=392 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:10 RESULT fix1-sw-dark corners nearer=wallpaper 4/4
+01:42:14 AUDIT fix1-sw-dark-aftershow hwnd=0x1200DE class=Window Class style=0x16CF0000 [WS_CAPTION|WS_THICKFRAME|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|WS_CLIPSIBLINGS] exstyle=0x00040110 [WS_EX_APPWINDOW|WS_EX_WINDOWEDGE|WS_EX_ACCEPTFILES]
+01:42:14 AUDIT fix1-sw-dark-aftershow rect=160,160,1020,760 client=860x600 efb=160,160,1020,760(hr=0) rgnKind=3 rgnBox=0,0,860,600 dpi=96
+01:42:14 AUDIT fix1-sw-dark-aftershow dwm ncrendering(2)=0(hr=0) cornerPref(33)=2(hr=0) backdrop(38)=1(hr=0) borderColor(34)=0(hr=-2147024809) cloaked(14)=0(hr=0)
+01:42:16 CAPTURE fix1-sw-dark-aftershow rect=160,160 860x600 cornerPref=2(hr=0)
+01:42:16   CORNER fix1-sw-dark-aftershow tl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:16   CORNER fix1-sw-dark-aftershow tr corner(1,1)=(255,255,255) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=0 dI=392 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:16   CORNER fix1-sw-dark-aftershow bl corner(1,1)=(255,255,255) inner(12,12)=(33,33,36) wallpaper(-6,-6)=(255,255,255) dW=0 dI=382.8 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:16   CORNER fix1-sw-dark-aftershow br corner(1,1)=(255,255,255) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=0 dI=392 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:16 RESULT fix1-sw-dark-aftershow corners nearer=wallpaper 4/4
+01:42:21 AUDIT fix1-sw-light-firstshow hwnd=0x1300DE class=Window Class style=0x16CF0000 [WS_CAPTION|WS_THICKFRAME|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|WS_CLIPSIBLINGS] exstyle=0x00040110 [WS_EX_APPWINDOW|WS_EX_WINDOWEDGE|WS_EX_ACCEPTFILES]
+01:42:21 AUDIT fix1-sw-light-firstshow rect=234,234,1094,834 client=860x600 efb=234,234,1094,834(hr=0) rgnKind=3 rgnBox=0,0,860,600 dpi=96
+01:42:21 AUDIT fix1-sw-light-firstshow dwm ncrendering(2)=0(hr=0) cornerPref(33)=2(hr=0) backdrop(38)=1(hr=0) borderColor(34)=0(hr=-2147024809) cloaked(14)=0(hr=0)
+01:42:23 MODULES light opengl32.dll
+01:42:24 CAPTURE fix1-sw-light rect=160,160 860x600 cornerPref=2(hr=0)
+01:42:24   CORNER fix1-sw-light tl corner(1,1)=(0,0,0) inner(12,12)=(243,243,246) wallpaper(-6,-6)=(0,0,0) dW=0 dI=422.6 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:24   CORNER fix1-sw-light tr corner(1,1)=(0,0,0) inner(12,12)=(236,236,240) wallpaper(-6,-6)=(0,0,0) dW=0 dI=411.1 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:24   CORNER fix1-sw-light bl corner(1,1)=(0,0,0) inner(12,12)=(243,243,246) wallpaper(-6,-6)=(0,0,0) dW=0 dI=422.6 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:24   CORNER fix1-sw-light br corner(1,1)=(0,0,0) inner(12,12)=(236,236,240) wallpaper(-6,-6)=(0,0,0) dW=0 dI=411.1 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:24 RESULT fix1-sw-light corners nearer=wallpaper 4/4
+01:42:28 AUDIT fix1-sw-light-aftershow hwnd=0x1300DE class=Window Class style=0x16CF0000 [WS_CAPTION|WS_THICKFRAME|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|WS_CLIPSIBLINGS] exstyle=0x00040110 [WS_EX_APPWINDOW|WS_EX_WINDOWEDGE|WS_EX_ACCEPTFILES]
+01:42:28 AUDIT fix1-sw-light-aftershow rect=160,160,1020,760 client=860x600 efb=160,160,1020,760(hr=0) rgnKind=3 rgnBox=0,0,860,600 dpi=96
+01:42:28 AUDIT fix1-sw-light-aftershow dwm ncrendering(2)=0(hr=0) cornerPref(33)=2(hr=0) backdrop(38)=1(hr=0) borderColor(34)=0(hr=-2147024809) cloaked(14)=0(hr=0)
+01:42:29 CAPTURE fix1-sw-light-aftershow rect=160,160 860x600 cornerPref=2(hr=0)
+01:42:29   CORNER fix1-sw-light-aftershow tl corner(1,1)=(0,0,0) inner(12,12)=(243,243,246) wallpaper(-6,-6)=(0,0,0) dW=0 dI=422.6 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:29   CORNER fix1-sw-light-aftershow tr corner(1,1)=(0,0,0) inner(12,12)=(236,236,240) wallpaper(-6,-6)=(0,0,0) dW=0 dI=411.1 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:29   CORNER fix1-sw-light-aftershow bl corner(1,1)=(0,0,0) inner(12,12)=(243,243,246) wallpaper(-6,-6)=(0,0,0) dW=0 dI=422.6 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:29   CORNER fix1-sw-light-aftershow br corner(1,1)=(0,0,0) inner(12,12)=(236,236,240) wallpaper(-6,-6)=(0,0,0) dW=0 dI=411.1 nearer=wallpaper wallpaperPx8x8=19/64
+01:42:29 RESULT fix1-sw-light-aftershow corners nearer=wallpaper 4/4
+01:42:31 done

@@ -1,0 +1,21 @@
+
+01:36:14 AUDIT control-captioned hwnd=0x190700 class=WindowsForms10.Window.8.app.0.38e1b65_r3_ad1 style=0x16CF0000 [WS_CAPTION|WS_THICKFRAME|WS_SYSMENU|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|WS_CLIPSIBLINGS] exstyle=0x00050108 [WS_EX_APPWINDOW|WS_EX_WINDOWEDGE]
+01:36:14 AUDIT control-captioned rect=160,160,760,560 client=584x361 efb=167,160,753,553(hr=0) rgnKind=0 rgnBox=0,0,0,0 dpi=96
+01:36:14 AUDIT control-captioned dwm ncrendering(2)=1(hr=0) cornerPref(33)=0(hr=0) backdrop(38)=0(hr=0) borderColor(34)=0(hr=-2147024809) cloaked(14)=0(hr=0)
+01:36:15 CAPTURE control-captioned rect=160,160 600x400 cornerPref=0(hr=0)
+01:36:15   CORNER control-captioned tl corner(1,1)=(244,244,244) inner(12,12)=(243,243,243) wallpaper(-6,-6)=(251,251,251) dW=12.1 dI=1.7 nearer=inner wallpaperPx8x8=0/64
+01:36:15   CORNER control-captioned tr corner(1,1)=(244,244,244) inner(12,12)=(243,243,243) wallpaper(-6,-6)=(251,251,251) dW=12.1 dI=1.7 nearer=inner wallpaperPx8x8=0/64
+01:36:15   CORNER control-captioned bl corner(1,1)=(223,223,223) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(237,237,237) dW=24.2 dI=336.6 nearer=wallpaper wallpaperPx8x8=64/64
+01:36:15   CORNER control-captioned br corner(1,1)=(224,224,224) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(237,237,237) dW=22.5 dI=338.3 nearer=wallpaper wallpaperPx8x8=64/64
+01:36:15 RESULT control-captioned corners nearer=wallpaper 2/4
+01:36:15 set pref hr=0
+01:36:17 AUDIT control-popup-round hwnd=0x1A0700 class=WindowsForms10.Window.8.app.0.38e1b65_r3_ad1 style=0x16010000 [WS_MAXIMIZEBOX|WS_CLIPCHILDREN|WS_CLIPSIBLINGS] exstyle=0x00050008 [WS_EX_APPWINDOW]
+01:36:17 AUDIT control-popup-round rect=160,160,760,560 client=600x400 efb=160,160,760,560(hr=0) rgnKind=0 rgnBox=0,0,0,0 dpi=96
+01:36:17 AUDIT control-popup-round dwm ncrendering(2)=0(hr=0) cornerPref(33)=2(hr=0) backdrop(38)=0(hr=0) borderColor(34)=0(hr=-2147024809) cloaked(14)=0(hr=0)
+01:36:18 CAPTURE control-popup-round rect=160,160 600x400 cornerPref=2(hr=0)
+01:36:18   CORNER control-popup-round tl corner(1,1)=(28,28,30) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=392 dI=0 nearer=inner wallpaperPx8x8=0/64
+01:36:18   CORNER control-popup-round tr corner(1,1)=(28,28,30) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=392 dI=0 nearer=inner wallpaperPx8x8=0/64
+01:36:18   CORNER control-popup-round bl corner(1,1)=(28,28,30) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=392 dI=0 nearer=inner wallpaperPx8x8=0/64
+01:36:18   CORNER control-popup-round br corner(1,1)=(28,28,30) inner(12,12)=(28,28,30) wallpaper(-6,-6)=(255,255,255) dW=392 dI=0 nearer=inner wallpaperPx8x8=0/64
+01:36:18 RESULT control-popup-round corners nearer=wallpaper 0/4
+01:36:18 done
