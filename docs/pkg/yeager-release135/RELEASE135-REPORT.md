@@ -99,3 +99,31 @@ Classification: environment/permission block - the yeager bin test exe carries a
   - Local seat env: `hange` 105 passed / 0 failed / 1 ignored (`dryrun10.txt`); the `yeager` bin test exe could not spawn non-elevated (`os error 740`, `requireAdministrator` manifest) - environment block, not a code failure.
   - Coordinator elevated retests: the 3 `hange` tests that failed under the elevated schtask session (`cli_reader` x2, `blackhole`) PASS in seat env (3 passed, `0.61s`) - session-type artifacts. `yeager` bin tests elevated: 13 passed / 0 failed (`bintest11.txt`, `EXITCODE=0`).
   - R2 verdict: PASS on combined evidence. Moving to R3-R4 (publish both hosts, release-notes byte verification, real 1.3.4->1.3.5 upgrade journey, UI screenshot refresh, master fast-forward).
+- heartbeat 02:24:29 R2-GitLab-pub state=Running rc=False out=291B err=557B
+- heartbeat 02:25:04 R2-GitLab-pub state=Running rc=False out=291B err=9725B
+- heartbeat 02:25:36 R2-GitLab-pub state=Running rc=False out=9519B err=11186B
+- heartbeat 02:26:09 R2-GitLab-pub state=Running rc=False out=9519B err=13449B
+- heartbeat 02:26:42 R2-GitLab-pub state=Running rc=False out=9519B err=15450B
+- heartbeat 02:27:14 R2-GitLab-pub state=Running rc=False out=9519B err=16829B
+- heartbeat 02:27:47 R2-GitLab-pub state=Running rc=False out=9519B err=18151B
+- heartbeat 02:28:21 R2-GitLab-pub state=Running rc=False out=9519B err=19993B
+- heartbeat 02:28:55 R2-GitLab-pub state=Running rc=False out=9519B err=20688B
+- heartbeat 02:29:28 R2-GitLab-pub state=Running rc=False out=9519B err=30019B
+- heartbeat 02:30:00 R2-GitLab-pub state=Running rc=False out=9519B err=30019B
+- heartbeat 02:30:33 R2-GitLab-pub state=Running rc=False out=9519B err=30019B
+- heartbeat 02:31:05 R2-GitLab-pub state=Running rc=False out=9519B err=30019B
+- heartbeat 02:31:38 R2-GitLab-pub state=Running rc=False out=9519B err=30019B
+- heartbeat 02:32:10 R2-GitLab-pub state=Running rc=False out=9519B err=30019B
+- heartbeat 02:32:42 R2-GitLab-pub state=Running rc=False out=9519B err=30019B
+- heartbeat 02:33:14 R2-GitLab-pub state=Running rc=False out=12618B err=30082B
+- heartbeat 02:33:47 R2-GitLab-pub state=Ready rc=True out=13046B err=30082B
+
+### GitLab Release Published (`v1.3.5`, 2026-12-10 02:33 +07)
+- `DariusR135PubElev` (`publish11.cmd` -> `python -u tools\release-gitlab.py -Repo . -Ref dba99b2`): `RC=0` (duration 9m52s).
+- Tests in elevated publish: `common` 6/6, `erwin` 17/17, `hange` 105 passed / 0 failed / 1 ignored, `yeager` 13/13.
+- Signed with `CN=Yeager, O=Garen, C=VN` (thumbprint `9131F99C0B198E81FBA0F5818D0637B4A14D4CF1`), timestamped via DigiCert.
+- **Asset SHA-256 (`SHA256SUMS.txt`):**
+  - `Yeager-Setup-1.3.5.exe`: `99b5b80cadbae3cc14dcb939262651067ba3698cd9e79e7e69ad5fbcdbe5f32f`
+  - `Yeager-1.3.5-portable-x64.zip`: `5c7655bbb5f940f3c919d2bba828094abe842ed016ae1f82b86ef8c0730a4e43`
+  - `yeager.exe`: `560ba5646382e446babb165d74643bf5c5ca2088adbe7f698b41436e3d54b9c3`
+- **GitLab release:** `https://gitlab.com/cino-group/yeager/-/releases/v1.3.5` (9 assets uploaded; `gate1`: zero U+FFFD, no mojibake shapes, previous sections intact).
