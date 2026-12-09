@@ -127,3 +127,11 @@ Classification: environment/permission block - the yeager bin test exe carries a
   - `Yeager-1.3.5-portable-x64.zip`: `5c7655bbb5f940f3c919d2bba828094abe842ed016ae1f82b86ef8c0730a4e43`
   - `yeager.exe`: `560ba5646382e446babb165d74643bf5c5ca2088adbe7f698b41436e3d54b9c3`
 - **GitLab release:** `https://gitlab.com/cino-group/yeager/-/releases/v1.3.5` (9 assets uploaded; `gate1`: zero U+FFFD, no mojibake shapes, previous sections intact).
+
+### GitHub Release & Gate 2 Verified (`v1.3.5`, 2026-12-10 02:35 +07)
+- `python tools\sync-github.py -Push`: pushed tag `v1.3.5` to `origin`.
+- `python -u tools\release-github.py -Tag v1.3.5`: verified `SHA256SUMS.txt` and Authenticode thumbprint `9131F99C0B198E81FBA0F5818D0637B4A14D4CF1` on `yeager.exe`, `Yeager-Setup-1.3.5.exe`, and portable zip `yeager.exe`; published `https://github.com/iamcino/Yeager/releases/tag/v1.3.5` (9 assets).
+- **Gate 2 (`python -u tools\release_notes.py verify-hosts --version 1.3.5`):**
+  - `PASS GitLab: both first bullets byte-exact, zero U+FFFD (1266 chars)`
+  - `PASS GitHub: both first bullets byte-exact, zero U+FFFD (1363 chars)`
+- **VirusTotal (`virustotal.yml` run `48387683706`):** `in_progress` (monitoring).
