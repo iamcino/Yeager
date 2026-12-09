@@ -13,7 +13,7 @@ compiler for the embedded icon and administrator manifest: the Windows SDK
 [w64devkit](https://github.com/skeeto/w64devkit) or MSYS2 for the GNU toolchain.
 
 ```powershell
-./build.ps1                      # builds and copies the app to dist\yeager.exe
+python build.py                      # builds and copies the app to dist\yeager.exe
 
 cargo build --release            # target\release\yeager.exe
 cargo build --release -p levi    # target\release\levi.exe, the command-line engine

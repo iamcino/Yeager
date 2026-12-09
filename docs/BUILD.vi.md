@@ -14,7 +14,7 @@ cho toolchain MSVC, hoặc `windres` từ
 [w64devkit](https://github.com/skeeto/w64devkit) hay MSYS2 cho toolchain GNU.
 
 ```powershell
-./build.ps1                      # build và chép ứng dụng ra dist\yeager.exe
+python build.py                      # build và chép ứng dụng ra dist\yeager.exe
 
 cargo build --release            # target\release\yeager.exe
 cargo build --release -p levi    # target\release\levi.exe, engine bản dòng lệnh
