@@ -8,7 +8,12 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.5] - 2026-12-10
+### Added
+- AI apps (including Windsurf for Devin) now keep working while Yeager is active - their sign-in and API domains always pass through Levi untouched.
+
 ### Changed
+- Smaller download and install size: the app now uses the lightweight software renderer.
 - Build, signing, release and repository-mirroring tools now run as Python scripts instead of PowerShell.
 
 ## [1.3.4] - 2026-12-09

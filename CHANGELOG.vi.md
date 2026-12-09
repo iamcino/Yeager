@@ -8,7 +8,12 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.3.5] - 2026-12-10
+### Added
+- Các ứng dụng AI (gồm Windsurf cho Devin) nay hoạt động bình thường khi Yeager đang bật - tên miền đăng nhập và API của chúng luôn đi qua Levi nguyên vẹn.
+
 ### Changed
+- Dung lượng tải về và cài đặt nhỏ hơn: ứng dụng nay dùng bộ kết xuất phần mềm nhẹ.
 - Các công cụ build, ký, phát hành và đồng bộ repository nay chạy bằng script Python thay vì PowerShell.
 
 ## [1.3.4] - 2026-12-09
