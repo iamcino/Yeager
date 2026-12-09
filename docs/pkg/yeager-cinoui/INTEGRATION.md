@@ -1,9 +1,9 @@
 # Yeager cino-ui integration (Sona package)
 
 ## Dependency consumption
-- Kit: cino-ui 0.3.0 from crates.io (NC intercepts landed in kit main and published 2026-12-08).
+- Kit: cino-ui 0.3.1 from crates.io (adds the colored navigation pack; NC intercepts landed in kit main and published 2026-12-08). The 0.3.1 publish is the K2 release cut; Yeager consumes it once crates.io serves it.
 - Slint library path: cino_ui::library_paths() resolves the published crate's ui/index.slint.
-- Rust crate: cino-ui 0.3.0 from crates.io with features windows; build.rs uses cino_ui::library_paths().
+- Rust crate: cino-ui 0.3.1 from crates.io with features windows; build.rs uses cino_ui::library_paths(). No [patch] section: the dependency is the real crates.io crate.
 - Cargo.lock refreshed through cargo.
 
 ## Token map
@@ -31,12 +31,14 @@ Yeager token -> kit token (all 1:1; no Yeager-only extension tokens remain).
 Token count: 20.
 
 ## Icon map
-- NavIcon kind 0 (General) -> Icons.sliders
-- NavIcon kind 1 (Engine) -> Icons.shield
-- NavIcon kind 2 (TCP) -> Icons.bolt
-- NavIcon kind 3 (DNS) -> Icons.globe
-- NavIcon kind 4 (Appearance) -> Icons.appearance
-- PowerButton glyph -> Icons.power
+Navigation uses the colored pack (asset entries); power stays the stroke glyph.
+Selection reads from the item background, pack colors are never tinted by Icon.color.
+- NavIcon kind 0 (General) -> Icons.settings (pack, cyan)
+- NavIcon kind 1 (Engine) -> Icons.pack-shield (pack, green)
+- NavIcon kind 2 (TCP) -> Icons.pack-bolt (pack, amber)
+- NavIcon kind 3 (DNS) -> Icons.pack-globe (pack, blue)
+- NavIcon kind 4 (Appearance) -> Icons.theme (pack, pink)
+- PowerButton glyph -> Icons.power (stroke)
 Local NavIcon component and its path data deleted.
 
 ## Remaining Path-based glyphs

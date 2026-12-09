@@ -368,11 +368,11 @@ export component MainWindow inherits Window {
                         }
                         Rectangle { height: 10px; }
 
-                        SidebarItem { text: Lang.t("Hệ thống", "General"); icon: Icons.sliders; selected: root.page == 1; clicked => { root.page = 1; } }
-                        SidebarItem { text: "Engine"; icon: Icons.shield; selected: root.page == 2; clicked => { root.page = 2; } }
-                        SidebarItem { text: "TCP"; icon: Icons.bolt; selected: root.page == 3; clicked => { root.page = 3; } }
-                        SidebarItem { text: "DNS"; icon: Icons.globe; selected: root.page == 4; clicked => { root.page = 4; } }
-                        SidebarItem { text: Lang.t("Giao diện", "Appearance"); icon: Icons.appearance; selected: root.page == 5; clicked => { root.page = 5; } }
+                        SidebarItem { text: Lang.t("Hệ thống", "General"); icon: Icons.settings; selected: root.page == 1; clicked => { root.page = 1; } }
+                        SidebarItem { text: "Engine"; icon: Icons.pack-shield; selected: root.page == 2; clicked => { root.page = 2; } }
+                        SidebarItem { text: "TCP"; icon: Icons.pack-bolt; selected: root.page == 3; clicked => { root.page = 3; } }
+                        SidebarItem { text: "DNS"; icon: Icons.pack-globe; selected: root.page == 4; clicked => { root.page = 4; } }
+                        SidebarItem { text: Lang.t("Giao diện", "Appearance"); icon: Icons.theme; selected: root.page == 5; clicked => { root.page = 5; } }
 
                         Rectangle { } // push status to bottom
 
