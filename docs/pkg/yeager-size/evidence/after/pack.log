@@ -1,0 +1,3 @@
+PACK exe=C:\projects\Yeager-size-wt\target\release\yeager.exe version=1.3.4
+ISCC_EXIT=0
+ZIP_EXIT=0

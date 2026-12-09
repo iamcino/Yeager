@@ -1,0 +1,8 @@
+# Large built artifacts are kept in the worktree only; byte counts and full
+# SHA-256 are recorded in baseline/sizes.txt and after/sizes.txt.
+baseline/yeager.exe
+baseline/Yeager-Setup-1.3.4.exe
+baseline/Yeager-1.3.4-portable-x64.zip
+after/yeager.exe
+after/Yeager-Setup-1.3.4.exe
+after/Yeager-1.3.4-portable-x64.zip

@@ -1,0 +1,16 @@
+date=2026-12-09T23:52:19+07:00
+base=4608fd196909d03a918291f5b048fe9ed2abf4a2
+branch=perf/size-profile
+worktree=C:\projects\Yeager-size-wt
+head_at_run=1d5e22824e05f2b5d598e21382dd711adf52b544 (vendor form; final commit removes it)
+rustc=rustc 1.99.1 (58cf8f9c3 2026-10-13)
+cargo=cargo 1.99.1 (5f94df478 2026-08-27)
+os_build=26300
+iscc=C:\Program Files (x86)\Inno Setup 6\ISCC.exe
+python=Python 3.13.17
+git_user.name=Cino
+git_user.email=duongtheson@proton.me
+disk_free_gb=32.79
+root_patch_crates_io=ABSENT
+vendored_windows_chrome=ABSENT (deleted this package)
+cino-ui=0.3.2 (crates.io checksum e69c124630d1eed6d1b6122718135a7f0f193495aa3de3ae7133babcd1bed703)

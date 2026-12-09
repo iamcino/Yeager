@@ -14,16 +14,16 @@ path = "src/main.rs"
 common.workspace = true
 erwin.workspace = true
 hange.workspace = true
-slint = { workspace = true, features = ["raw-window-handle-06", "unstable-winit-030"] }
+slint = { workspace = true, default-features = false, features = ["std", "backend-default", "renderer-software", "accessibility", "compat-1-2", "system-tray", "raw-window-handle-06", "unstable-winit-030"] }
 levi = { path = "../levi" }
 ring = "0.17"
-cino-ui = "0.3.1"
+cino-ui = "0.3.2"
 
 [target.'cfg(windows)'.dependencies]
 tray-icon.workspace = true
 muda.workspace = true
 raw-window-handle = "0.6"
-cino-ui = { version = "0.3.1", features = ["windows"] }
+cino-ui = { version = "0.3.2", features = ["windows", "renderer-software"] }
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
@@ -41,7 +41,7 @@ windows-sys = { version = "0.59", features = [
 [build-dependencies]
 slint-build.workspace = true
 embed-resource = "3"
-cino-ui = { version = "0.3.1", default-features = false }
+cino-ui = { version = "0.3.2", default-features = false }
 
 [dev-dependencies]
 serde_json.workspace = true

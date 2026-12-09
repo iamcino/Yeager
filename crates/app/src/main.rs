@@ -11,7 +11,6 @@ mod engine;
 mod platform;
 mod split_dns;
 mod updater;
-
 use common::lang::{self, tr};
 use common::{t, Config, Congestion, DohProvider, Language, Scope, TransportProfile};
 use erwin::config;
