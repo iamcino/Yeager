@@ -36,3 +36,9 @@ Also: rust toolchains live in C:\Users\Garen\.rustup (I set RUSTUP_HOME for carg
 ## Attempt9 R2 start
 - Time 01:31:59 +07:00. Claim 20261209T182904-f7a648 (claimed, lease renewed by heartbeat). Verified state: tip 25c3ed0 over f44ab98 over 5b6e484, no v1.3.5 tag. Attempt8 heartbeat lines at 01:24 and 01:26:16 (~2 min cadence) were in .stale rename; DELIVERABLE_STABLE killed it.
 - Plan: CP-R2a dry run (python -u tools\release-gitlab.py -Repo . -Ref dba99b2 -DryRun) via foreground 30s poll loop, log dryrun9.txt.
+
+## Attempt10 R2 start (2026-12-10 01:43 local)
+- Claim 20261209T184057-5f45ed (claimed, heartbeat lease ok). Resume state verified: git log db4d918 / 25c3ed0 / f44ab98; no v1.3.5* tags.
+- Attempt9 facts: 30s heartbeat cadence lines 01:33:02, 01:33:34, 01:34:05, 01:34:36, 01:35:06, 01:35:37, 01:36:07, 01:36:39; dryrun9 incomplete (ended at Testing / compiling skrifa); RUNNER-FAIL PermissionError(13) at 01:36:46 (digest() caught only FileNotFoundError); runner patched by coordinator, sha256 EA4EE373D0A558422282A3BA701EEB66CBCE28598585B86E5C1CD68565066017.
+- Report restored from HEAD after runner .stale rename (stale files not committed).
+- Note: gw calls show intermittent ssh_dispatch_run_fatal timeouts to 100.99.99.9:2025 but succeed after retry.
