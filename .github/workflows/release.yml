@@ -1,9 +1,9 @@
 # Publish a Yeager release on GitHub with the same files as the GitLab release.
 #
-# Releases are built and signed once, on GitLab (tools/release-gitlab.ps1). When the release tag
-# reaches this repository (tools/sync-github.ps1 mirrors GitLab's master and v* tags), this
+# Releases are built and signed once, on GitLab (tools/release-gitlab.py). When the release tag
+# reaches this repository (tools/sync-github.py mirrors GitLab's master and v* tags), this
 # workflow downloads that GitLab release, checks the hashes and the pinned Yeager signature, and
-# creates the GitHub release with identical files (tools/release-github.ps1). No signing key is
+# creates the GitHub release with identical files (tools/release-github.py). No signing key is
 # needed here. It can also be started by hand for an existing tag.
 
 name: Release
@@ -34,4 +34,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = if ('${{ github.event.inputs.tag }}') { '${{ github.event.inputs.tag }}' } else { '${{ github.ref_name }}' }
-          .\tools\release-github.ps1 -Tag $tag -WaitMinutes 30
+          python tools\release-github.py -Tag $tag -WaitMinutes 30

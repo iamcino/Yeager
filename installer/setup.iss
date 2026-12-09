@@ -1,6 +1,6 @@
 ; Yeager — Windows installer (Inno Setup 6)
 ;
-; Build: run build.ps1 first (it puts yeager.exe in dist\), then
+; Build: run python build.py first (it puts yeager.exe in dist\), then
 ;   iscc /DAppVersion=1.1.2 installer\setup.iss
 ; The release workflow does both and passes the version from the git tag.
 

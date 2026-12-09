@@ -8,6 +8,9 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Changed
+- Các công cụ build, ký, phát hành và đồng bộ repository nay chạy bằng script Python thay vì PowerShell.
+
 ## [1.3.4] - 2026-12-09
 ### Changed
 - Các biểu tượng điều hướng ở thanh bên nay sử dụng bộ biểu tượng màu thống nhất.
@@ -78,7 +81,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 ## [1.1.6] - 2026-11-13
 
 ### Changed
-- **GitHub là bản sao của GitLab:** GitLab là repo chính; GitHub mang cùng commit và tag, và bản phát hành trên GitHub có đúng những file đã ký như trên GitLab, được `tools/release-github.ps1` chép sang và kiểm tra thay vì build và ký lại. `tools/sync-github.ps1` giữ hai nơi luôn khớp.
+- **GitHub là bản sao của GitLab:** GitLab là repo chính; GitHub mang cùng commit và tag, và bản phát hành trên GitHub có đúng những file đã ký như trên GitLab, được `tools/release-github.py` chép sang và kiểm tra thay vì build và ký lại. `tools/sync-github.py` giữ hai nơi luôn khớp.
 
 ## [1.1.5] - 2026-11-09
 
