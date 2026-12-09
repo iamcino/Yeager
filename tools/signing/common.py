@@ -41,6 +41,10 @@ DEFAULT_TIMESTAMP_URLS = ["http://timestamp.digicert.com", "http://timestamp.sec
 
 
 def get_signtool():
+    import shutil
+    on_path = shutil.which("signtool.exe")
+    if on_path:
+        return on_path
     candidates = []
     roots = [
         Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Windows Kits" / "10" / "bin",
