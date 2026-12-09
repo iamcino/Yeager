@@ -147,3 +147,19 @@ Classification: environment/permission block - the yeager bin test exe carries a
   - Clicking `General` at `(246, 250)` via `mouse_event` was silently dropped by Windows UIPI (`r3-general.png` remained on `Home`).
   - Medium-integrity shell cannot create `/RL HIGHEST` scheduled tasks (`ERROR: Access is denied`, Attempt 11) and cannot spawn `yeager.exe` or `Yeager-Setup-1.3.5.exe` (`os error 740`); no pre-created elevated R3/R4 task was provisioned in `spec-r135-v9.md`.
 - **Disposition:** Stopped at R3 per gate standard; `master` NOT fast-forwarded; `YEAGER135-DONE` NOT appended; `gw done` NOT called. Needs coordinator-provisioned elevated R3/R4 task (or elevated session) to run the `1.3.4 -> 1.3.5` upgrade journey and `1.3.5` screenshot refresh.
+
+## Attempt13 Close R4 - Journey PASS, R4 UI Screenshots BLOCKED (2026-12-10 02:57 +07)
+- **Gateway claim:** `20261209T195445-4ecd6d` (`claim-id.txt` verified, heartbeat lease ok).
+- **Journey PASS (coordinator elevated evidence, `Journey135` 02:53-02:54 +07):**
+  - Evidence: `C:\projects\darius-r135-task\journey-evidence.txt` + `journey-135-main.png` (`860x600`, `sha256=7225B99461CF59B8377B414331A10CDFB605A452728B9BB4B7FF6D535E6C16F1`; verified: `Home`, `"Yeager is on"`, `Engine: On`, `Compatibility: Active`, `ISP: VNPT (AS45899)`).
+  - `PRE`: `pid=13936`, `path=C:\Program Files\Yeager\yeager.exe`, `exe sha256=6103C1BBF25E71B332202B796E4BE51CA4D13A3C8BCBBBEA55544CD98C53D357`, registry `Yeager 1.3.4 1.3.4`.
+  - `SETUP`: `sha256=99B5B80CADBAE3CC14DCB939262651067BA3698CD9E79E7E69AD5FBCDBE5F32F` (= published `Yeager-Setup-1.3.5.exe`), `exit=0`.
+  - `POST`: registry `Yeager 1.3.5 1.3.5`, `exe sha256=560BA5646382E446BABB165D74643BF5C5CA2088ADBE7F698B41436E3D54B9C3` (= published `yeager.exe`), `FileVersion=1.3.5`, `pid=30272` (`newpid=True`), `HWND=3478322`, window title `Yeager`.
+- **VirusTotal & Mirror-Workflow Classification:**
+  - VirusTotal (`virustotal.yml` run `48387683706`): `SUCCESS`.
+  - Tag-push `Release` workflow (`48387544363`): `FAILED` in `Mirror GitLab release` (`"GitHub release v1.3.5 already exists in iamcino/Yeager."` then `exit 1` reading the GitLab release). Classification: mirror idempotence defect (follow-up defect, separate fix package; not a release defect — GitLab and GitHub `v1.3.5` releases and all 9 assets are complete via the local publish path; workflow not rerun, published release untouched).
+- **R4 UI Screenshot Refresh — BLOCKED on coordinator elevated captures (UIPI):**
+  - Shipped `1.3.5` is installed (`560BA564...`) and running elevated (`pid=30272`, `HWND=3478322`).
+  - Seat shell is Medium integrity (`S-1-16-8192`), so Windows UIPI blocks driving the elevated `Yeager` window to switch sidebar tabs/themes (`assets/screenshots/general.png` still shows `1.3.4`).
+  - Blocker checkpoint posted to `garen` requesting elevated captures for: `assets/screenshots/home.png`, `assets/screenshots/general.png`, `assets/screenshots/engine.png`, `assets/screenshots/tcp.png`, `assets/screenshots/dns.png`, `assets/screenshots/appearance.png` (plus light-theme verification shot if required by spec-v5).
+  - `master` NOT fast-forwarded yet; `YEAGER135-DONE` NOT appended; `gw done` NOT called.
