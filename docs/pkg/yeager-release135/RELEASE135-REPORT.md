@@ -24,3 +24,7 @@ and the repository exists.
 
 Cause: this seat's HOME is C:\Users\Garen\agy-seats\darius, which has no GitLab known_hosts entry. I did not work around the SSH host-key check. No pipeline exists, so R1 is not green. R2-R4 not started. Master not touched.
 Also: rust toolchains live in C:\Users\Garen\.rustup (I set RUSTUP_HOME for cargo update only).
+
+## Attempt7 R2 start
+- 01:13 +07 claim 20261209T181114-9e9e6e claimed, heartbeat sent; state verified: 5b6e484/f2289c4/dba99b2, no v1.3.5 tag.
+
