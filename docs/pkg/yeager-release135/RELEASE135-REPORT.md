@@ -1,5 +1,12 @@
 ﻿# Yeager 1.3.5 release report
 
+## Status: IN PROGRESS (R1 green, R2 next)
+
+## Continuation session (claim 20261209T180409-33249b)
+- Claimed, heartbeat lease ok, claim-id.txt read back exact.
+- CP1: GitLab branch cino/darius-release-135 tip f2289c4 (bump dba99b2). Pipeline 3176458217 SHA f2289c4 status success (job check success). R1 CLOSED green at exact SHA.
+
+## Attempt-4 history (superseded: host key now provisioned)
 ## Status: STOPPED at R1 (FAIL: GitLab push blocked)
 
 - CP0 posted: gw id 20261209T174849-4b3eea (claimed ec70fa, lease renewed).
