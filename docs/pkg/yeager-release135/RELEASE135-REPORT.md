@@ -28,3 +28,7 @@ Also: rust toolchains live in C:\Users\Garen\.rustup (I set RUSTUP_HOME for carg
 ## Attempt7 R2 start
 - 01:13 +07 claim 20261209T181114-9e9e6e claimed, heartbeat sent; state verified: 5b6e484/f2289c4/dba99b2, no v1.3.5 tag.
 
+
+## Attempt8 CP-R2a
+- 01:2x claim 20261209T181916-fe1c7f claimed, claim-id.txt read back exact. Report file had been renamed .stale by runner; restored from git HEAD f44ab98.
+- Prior dry run (attempt7) is dead: dryrun.txt ends at 'Compiling polycool' (last write 01:15:46), no release-gitlab result. Rerunning foreground: python tools\release-gitlab.py -Repo . -Ref dba99b2 -DryRun > dryrun8.txt
