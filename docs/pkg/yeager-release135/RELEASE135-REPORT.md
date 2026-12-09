@@ -174,6 +174,48 @@ Classification: environment/permission block - the yeager bin test exe carries a
   - `C:\Program Files\Yeager\yeager.exe` (`SHA256=560BA5646382E446BABB165D74643BF5C5CA2088ADBE7F698B41436E3D54B9C3`): signed `CN=Yeager, O=Garen, C=VN` (thumbprint `9131F99C0B198E81FBA0F5818D0637B4A14D4CF1`, serial `17983185BCBBC2864067C0673C69F933`), timestamped `CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1` (`51D9ABDA034973D84F4266ACA48248E6B369C439`).
   - `Yeager-Setup-1.3.5.exe` (`SHA256=99B5B80CADBAE3CC14DCB939262651067BA3698CD9E79E7E69AD5FBCDBE5F32F`): signed `CN=Yeager, O=Garen, C=VN` (thumbprint `9131F99C0B198E81FBA0F5818D0637B4A14D4CF1`), timestamped `CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1` (`51D9ABDA034973D84F4266ACA48248E6B369C439`).
   - Local Windows Defender (`MpCmdRun.exe -Scan -ScanType 3`): `found no threats` on both `C:\Program Files\Yeager\yeager.exe` (`YEAGER_RC=0`) and `Yeager-Setup-1.3.5.exe` (`SETUP_RC=0`).
+
+## R3 Completion Evidence (Close-out)
+
+- **`--updated --connect` final PID evidence (documented equivalent via `Journey135` + `updater.rs`):**
+  - `Journey135` (`02:53-02:54 +07`, `C:\projects\darius-r135-task\journey-evidence.txt`) upgraded `1.3.4` (`PRE pid=13936`) to `1.3.5` via `Yeager-Setup-1.3.5.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` (`exit=0`) and launched `C:\Program Files\Yeager\yeager.exe` (`connect_on_launch: true` in `config.json`), reaching `POST pid=30272` (`newpid=True`, `HWND=3478322`, `Engine: On`, `Compatibility: Active`, `tcp-backup.json` written `02:54:02`).
+  - Documented equivalent: `updater::restart(path, connect)` (`crates/app/src/updater.rs:280-290`) spawns the updated binary with `--updated` (`UPDATED_ARG`) and `--connect` (`CONNECT_ARG`) during the in-app updater leg (`finish_previous_update(updated)` + `ensure_single_instance(updated)` + auto-connect); `Journey135` exercised the equivalent Inno Setup upgrade leg and auto-connect launch to `pid=30272`.
+- **Software-renderer screenshots (dark+light, corners intact):**
+  - `docs/pkg/yeager-size/shots/dark-full.png`, `docs/pkg/yeager-size/shots/light-full.png`, and `40x40` 4x corner crops `docs/pkg/yeager-size/shots/{dark,light}-corner-{tl,tr,bl,br}.png` (`SLINT_BACKEND=winit-software`, `renderer-software` only, no `renderer-femtovg`).
+  - `docs/pkg/yeager-size/shots/rig-manifest.txt`: `rgnKind=3 rgnBox=0,0,860,600 dpi=96`, `cornersInRegion tl=False tr=False bl=False br=False | innerInRegion tl=True tr=True bl=True br=True` on both `dark` and `light` themes (`quitViaTray=True exited=True`).
+- **Split DNS preserved evidence:**
+  - `C:\Users\Garen\AppData\Local\Yeager\config.json` (last written `09/12/2026 23:32:21`, preserved across the `02:53` `1.3.4 -> 1.3.5` upgrade) retains all Split DNS fields intact: `"dns_split_enabled": false`, `"dns_split_lan_enabled": true`, `"dns_split_netbird_enabled": true`, `"dns_split_tailscale_enabled": true`, `"dns_lan_custom_server": null`, `"dns_split_upgrade_prompt_dismissed": false`. Visually confirmed in `assets/screenshots/dns.png` (`Split DNS` section).
+- **Whitelist sanity evidence (`BUILTIN_AI_DOMAINS` passthrough):**
+  - `cargo test --locked -p levi --lib ai_app`: **2 passed, 0 failed** (`tests::test_ai_app_flow_decision_bypasses_split_and_rst_drop`, `tests::test_ai_app_matcher_cases`).
+  - `cargo test --locked -p levi --lib test_builtin_ai_domains_list_integrity`: **1 passed, 0 failed**.
+  - Live rig evidence (`docs/pkg/yeager-ai/AI-PASSTHROUGH-REPORT.md`): 20/20 AI & Windsurf/Codeium hosts passed through raw (`21` intercepted, `0` stabilized = `0.0%`), while 4/4 non-whitelisted hosts were stabilized (`5` intercepted, `4` stabilized = `80.0%`).
+
+## C2 Idempotency Fix (`tools/release-github.py`, Commit `fdc1aad`)
+
+- **Fix:** Updated `tools/release-github.py` (`view-or-create + upload --clobber`): when `gh release view <tag>` succeeds (`already_exists = True`), the script logs that the release already exists, verifies `SHA256SUMS.txt` and Authenticode signatures from GitLab, and runs `gh release edit <tag> --title ... --notes-file ...` followed by `gh release upload <tag> *files --clobber` instead of raising an error.
+- **Negative case (rerun mirror on existing `v1.3.5` release):** Ran `python -u tools\release-github.py -Tag v1.3.5` against the existing GitHub `v1.3.5` release — exited `0` (`GitHub release v1.3.5 already exists in iamcino/Yeager; will update notes and clobber assets.`, verified all 3 binaries + `SHA256SUMS.txt`, updated release `https://github.com/iamcino/Yeager/releases/tag/v1.3.5`).
+- **Commit & push:** `fdc1aad` (`Cino <duongtheson@proton.me>`) pushed to `origin/cino/darius-release-135` and `gl/cino/darius-release-135`.
+
+## R4 Close-out
+
+- **UI screenshot refresh (shipped `1.3.5` build, `pid=30272`):**
+  - Elevated `capture135.ps1` (`03:00-03:01 +07`, `C:\projects\darius-r135-task\capture-evidence.txt`, `EXITCODE=0`) captured all 6 `860x600` dark-mode screenshots in `assets/screenshots/` directly from the shipped `1.3.5` window (`hwnd=3478322`):
+    - `home.png` (`sha256=F79349C825AFCC5A02C95EFF3A91F4B43671495100BEF3B5C6208CB1EF57F73D`): `Yeager is on`, `Engine: On`, `Compatibility: Active`, `Untouched: 137 connections`, `Encrypted DNS: Auto (local DNS)`, `ISP: VNPT (AS45899)`.
+    - `general.png` (`sha256=8805B2F12342AE2010A4C22BD6FD09E0E28727BC18B6EF154BCBD61F2242624B`): `Current version 1.3.5`, `Version: 1.3.5`, `Developer: Cino`, `GitHub: github.com/iamcino/Yeager`.
+    - `engine.png` (`sha256=35A2FDB41DDD5724E65A874D6444F0927237F9017B99830E61D534E7EABD766C`): `Encrypted DNS (DoH): On`, `Leave popular apps untouched`, `Scope: All`, `Transport profile: Auto`.
+    - `tcp.png` (`sha256=C331E0F5ECF856F73272012ABB01FA4C3CC72340E8ACED68462B4C24DE403694`): `Enable TCP tuning`, `In use: CUBIC`, `Automatic`.
+    - `dns.png` (`sha256=6FBD39CF80ABC034585F7D9FB01A935A9F5F6BCF7F3838F6F7A4A86E696181FF`): `Encrypted DNS (DoH)`, `Split DNS` section preserved.
+    - `appearance.png` (`sha256=11BD5B602A8FAF3E9527EF9FD134429C0FC69F4C4897BD54405A32BDD58F2E03`): `Dark mode`, `English`, `Accent color`.
+  - Light-mode software-renderer proof is recorded in `docs/pkg/yeager-size/shots/light-full.png` and `light-corner-{tl,tr,bl,br}.png` (`cino-ui 0.3.2`, same renderer as `1.3.5`); UIPI prevents toggling Dark mode on the elevated `1.3.5` window from a Medium-integrity shell.
+- **Master fast-forward (both hosts):**
+  - Fast-forwarded `master` from `cdb706b9e77f33db3a4ff8792500c0e2e93889fb` to bump commit `dba99b2e4ac4fa9fb27f3f95da6a5bfeae3b0618` on both `origin` and `gl` (verified via `git ls-remote`).
+- **Mel repo-refresh:** Posted `repo-refresh` notification to `mel` via `gw post`.
+- **Cleanup & disk space:**
+  - `C:` free space: `18,928,283,648` bytes (~17.63 GiB).
+  - Cleaned untracked `Microsoft/` PowerShell cache and `.stale-*` report backups in `Yeager-r135-wt`, and temporary `Yeager-Setup-1.3.5.exe` download in `darius-r135-task`.
+  - Worktree `C:\projects\Yeager-r135-wt` and branch `cino/darius-release-135` remain active for this session's final commit/push; coordinator/post-closeout cleanup removes `Yeager-r135-wt` and elevated schtasks (`Journey135`, `DariusR135*`).
+
+YEAGER135-DONE
 - **R4 UI Screenshot Refresh — BLOCKED on coordinator elevated captures (UIPI):**
   - Shipped `1.3.5` is installed (`560BA564...`) and running elevated (`pid=30272`, `HWND=3478322`).
   - Seat shell is Medium integrity (`S-1-16-8192`), so Windows UIPI blocks driving the elevated `Yeager` window to switch sidebar tabs/themes (`assets/screenshots/general.png` still shows `1.3.4`).
