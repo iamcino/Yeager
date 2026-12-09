@@ -103,6 +103,71 @@ pub const BUILTIN_AV_UPDATE_DOMAINS: &[&str] = &[
     "bitdefender.net",
 ];
 
+/// AI application authentication and API domains that must ALWAYS pass through raw
+/// without ClientHello splitting or RST silencing, regardless of Compatibility Mode,
+/// so AI desktop/CLI sign-in flows (including Devin Desktop's Windsurf/Codeium gate)
+/// and model APIs complete reliably.
+pub const BUILTIN_AI_DOMAINS: &[&str] = &[
+    // OpenAI / ChatGPT
+    "openai.com",
+    "chatgpt.com",
+    "oaistatic.com",
+    "oaiusercontent.com",
+    // Anthropic / Claude
+    "anthropic.com",
+    "claude.ai",
+    "claude.com",
+    "claudeusercontent.com",
+    // Google Gemini (auth + Gemini/Code Assist APIs only; never broad google.com)
+    "gemini.google.com",
+    "aistudio.google.com",
+    "makersuite.google.com",
+    "generativelanguage.googleapis.com",
+    "aiplatform.googleapis.com",
+    "cloudcode-pa.googleapis.com",
+    "accounts.google.com",
+    "oauth2.googleapis.com",
+    // Qwen
+    "qwen.ai",
+    "qwenlm.ai",
+    "dashscope.aliyuncs.com",
+    "dashscope-intl.aliyuncs.com",
+    // DeepSeek
+    "deepseek.com",
+    // xAI
+    "x.ai",
+    "grok.com",
+    // Mistral
+    "mistral.ai",
+    // GitHub Copilot (Copilot auth/API only; never broad github.com)
+    "githubcopilot.com",
+    "copilot.github.com",
+    "copilot-proxy.githubusercontent.com",
+    "copilot-telemetry.githubusercontent.com",
+    // Cursor
+    "cursor.sh",
+    "cursor.com",
+    "cursorapi.com",
+    // Perplexity
+    "perplexity.ai",
+    "pplx.ai",
+    // Poe
+    "poe.com",
+    // Hugging Face
+    "huggingface.co",
+    "hf.co",
+    // Devin
+    "devin.ai",
+    "cognition.ai",
+    "devinenterprise.com",
+    "itsdev.in",
+    // Windsurf / Codeium (Devin Desktop auth gate + Windsurf/Codeium APIs)
+    "windsurf.com",
+    "codeium.com",
+    "codeiumdata.com",
+    "windsurf.fedstart.com",
+];
+
 /// Remote Desktop and remote support domains in the compatibility list.
 pub const REMOTE_TOOL_DOMAINS: &[&str] = &[
     "ultraviewer.net",
@@ -335,6 +400,8 @@ pub enum PassThroughReason {
     Storage,
     /// Built-in Antivirus & endpoint security update endpoints (always-on raw pass-through).
     AvUpdate,
+    /// Built-in AI application auth & API endpoints (always-on raw pass-through).
+    AiApp,
     /// Built-in Compatibility Mode (remote tools, game launchers).
     Compat,
     /// User-defined custom excluded domain.
@@ -490,6 +557,10 @@ pub fn evaluate_pass_through(
         return Some(PassThroughReason::AvUpdate);
     }
 
+    if is_builtin_ai_app(s) {
+        return Some(PassThroughReason::AiApp);
+    }
+
     if compat_mode && is_builtin_compat(s) {
         return Some(PassThroughReason::Compat);
     }
@@ -519,6 +590,12 @@ pub fn is_builtin_av_update(domain: &str) -> bool {
     BUILTIN_AV_UPDATE_DOMAINS.iter().any(|target| matches_host(domain, target))
 }
 
+/// Checks whether a domain is a built-in AI application auth/API endpoint (always pass-through).
+#[inline]
+pub fn is_builtin_ai_app(domain: &str) -> bool {
+    BUILTIN_AI_DOMAINS.iter().any(|target| matches_host(domain, target))
+}
+
 /// Checks whether a domain belongs to the unified compatibility pass-through list
 /// (including single-label certificate CNs like `"ultraviewer"`).
 #[inline]
@@ -539,6 +616,7 @@ pub fn is_builtin_bypass(domain: &str) -> bool {
     is_builtin_doh(domain)
         || is_cloud_storage_endpoint(domain)
         || is_builtin_av_update(domain)
+        || is_builtin_ai_app(domain)
         || is_builtin_compat(domain)
 }
 
@@ -922,7 +1000,9 @@ pub fn start_with_profile(cfg: &Config, profile: ResilienceProfile) -> Result<()
                             PassThroughReason::Doh => {
                                 STATS_DOH_UNTOUCHED.fetch_add(1, Ordering::Relaxed);
                             }
-                            PassThroughReason::Storage | PassThroughReason::AvUpdate => {
+                            PassThroughReason::Storage
+                            | PassThroughReason::AvUpdate
+                            | PassThroughReason::AiApp => {
                                 STATS_COMPAT_UNTOUCHED.fetch_add(1, Ordering::Relaxed);
                             }
                             PassThroughReason::Compat => {
@@ -1550,6 +1630,237 @@ mod tests {
             assert_eq!(entry, entry.to_ascii_lowercase(), "non-lowercase entry: {entry:?}");
             assert!(is_valid_fqdn_sni(entry), "invalid FQDN entry: {entry:?}");
             assert!(seen.insert(entry), "duplicate entry in BUILTIN_AV_UPDATE_DOMAINS: {entry:?}");
+        }
+    }
+
+    #[test]
+    fn test_ai_app_matcher_cases() {
+        let custom: Vec<String> = Vec::new();
+
+        // Always-on matches across all required AI providers (with compat_mode = false and true)
+        let positive_cases = [
+            // OpenAI / ChatGPT
+            "openai.com",
+            "auth.openai.com",
+            "api.openai.com",
+            "chatgpt.com",
+            "persistent.oaistatic.com",
+            "files.oaiusercontent.com",
+            // Anthropic / Claude
+            "anthropic.com",
+            "api.anthropic.com",
+            "claude.ai",
+            "platform.claude.com",
+            "a.claudeusercontent.com",
+            // Google Gemini
+            "gemini.google.com",
+            "aistudio.google.com",
+            "makersuite.google.com",
+            "generativelanguage.googleapis.com",
+            "aiplatform.googleapis.com",
+            "cloudcode-pa.googleapis.com",
+            "accounts.google.com",
+            "oauth2.googleapis.com",
+            // Qwen
+            "chat.qwen.ai",
+            "chat.qwenlm.ai",
+            "dashscope.aliyuncs.com",
+            "dashscope-intl.aliyuncs.com",
+            // DeepSeek
+            "chat.deepseek.com",
+            "api.deepseek.com",
+            // xAI
+            "api.x.ai",
+            "grok.com",
+            // Mistral
+            "api.mistral.ai",
+            "chat.mistral.ai",
+            // GitHub Copilot
+            "api.githubcopilot.com",
+            "api.individual.githubcopilot.com",
+            "copilot.github.com",
+            "copilot-proxy.githubusercontent.com",
+            "copilot-telemetry.githubusercontent.com",
+            // Cursor
+            "api2.cursor.sh",
+            "cursor.com",
+            "api2.cursorapi.com",
+            // Perplexity
+            "www.perplexity.ai",
+            "pplx.ai",
+            // Poe
+            "poe.com",
+            "api.poe.com",
+            // Hugging Face
+            "huggingface.co",
+            "api-inference.huggingface.co",
+            "hf.co",
+            // Devin + Windsurf/Codeium auth gate
+            "app.devin.ai",
+            "app.beta.devin.ai",
+            "api.cognition.ai",
+            "beta.devinenterprise.com",
+            "staging.itsdev.in",
+            "windsurf.com",
+            "register.windsurf.com",
+            "cdn.windsurf.com",
+            "server.codeium.com",
+            "inference.codeium.com",
+            "windsurf-stable.codeiumdata.com",
+            "windsurf.fedstart.com",
+        ];
+
+        for host in positive_cases {
+            assert_eq!(
+                evaluate_pass_through(Some(host), false, &custom),
+                Some(PassThroughReason::AiApp),
+                "expected AiApp pass-through (compat=false) for {host}"
+            );
+            assert_eq!(
+                evaluate_pass_through(Some(host), true, &custom),
+                Some(PassThroughReason::AiApp),
+                "expected AiApp pass-through (compat=true) for {host}"
+            );
+        }
+
+        // Case insensitivity
+        assert_eq!(
+            evaluate_pass_through(Some("REGISTER.WINDSURF.COM"), false, &custom),
+            Some(PassThroughReason::AiApp)
+        );
+        assert_eq!(
+            evaluate_pass_through(Some("Server.Codeium.COM"), false, &custom),
+            Some(PassThroughReason::AiApp)
+        );
+        assert_eq!(
+            evaluate_pass_through(Some("Auth.OpenAI.COM"), false, &custom),
+            Some(PassThroughReason::AiApp)
+        );
+
+        // Negative cases: lookalikes, suffix collisions, wrong TLDs, and broad non-AI domains
+        let negative_cases = [
+            "evil-openai.com",
+            "mychatgpt.com",
+            "openai.com.evil.com",
+            "claude.org",
+            "evil-windsurf.com",
+            "mycodeium.com",
+            "codeium.com.attacker.net",
+            "windsurf.org",
+            "devin.com",
+            "fake-deepseek.com",
+            "not-cursor.sh",
+            "fake-huggingface.co",
+            "google.com",
+            "www.google.com",
+            "github.com",
+            "gist.github.com",
+            "example.com",
+        ];
+
+        for host in negative_cases {
+            assert_eq!(
+                evaluate_pass_through(Some(host), true, &custom),
+                None,
+                "expected NO pass-through for lookalike/non-AI host {host}"
+            );
+        }
+
+        // Fail-open on missing / invalid SNI
+        assert_eq!(evaluate_pass_through(None, false, &custom), Some(PassThroughReason::NoSni));
+        assert_eq!(evaluate_pass_through(Some(""), false, &custom), Some(PassThroughReason::NoSni));
+
+        // Helper classification invariants
+        assert!(is_builtin_ai_app("register.windsurf.com"));
+        assert!(is_builtin_ai_app("server.codeium.com"));
+        assert!(is_builtin_bypass("register.windsurf.com"));
+        assert!(!is_builtin_compat("register.windsurf.com"));
+        assert!(!is_builtin_doh("register.windsurf.com"));
+        assert!(!is_builtin_av_update("register.windsurf.com"));
+    }
+
+    #[test]
+    fn test_ai_app_flow_decision_bypasses_split_and_rst_drop() {
+        use crate::adaptive::{AdaptiveMaps, ClientHello, ClientHelloAction, FlowKey, ProfileConfig};
+
+        let custom: Vec<String> = Vec::new();
+        let mut machine = AdaptiveMaps::new();
+        let mut tracker = HandshakeTracker::new();
+        let cfg = ProfileConfig::default();
+        let now = std::time::Instant::now();
+
+        for (port, exempt_sni) in [
+            (52001, Some("register.windsurf.com")),
+            (52002, Some("server.codeium.com")),
+            (52003, Some("app.devin.ai")),
+        ] {
+            let exempt_flow = FlowKey {
+                src_ip: [192, 168, 1, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                dst_ip: [104, 18, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                src_port: port,
+                dst_port: 443,
+                family: 4,
+            };
+
+            assert_eq!(
+                evaluate_pass_through(exempt_sni, false, &custom),
+                Some(PassThroughReason::AiApp)
+            );
+            let action = machine.on_client_hello(
+                &ClientHello {
+                    flow: exempt_flow,
+                    sni: exempt_sni,
+                    compat_mode: false,
+                    custom_excluded: &custom,
+                    seq: 100,
+                    payload: vec![0u8; 64],
+                    cuts: vec![16, 32],
+                },
+                &cfg,
+                now,
+            );
+            assert_eq!(action, ClientHelloAction::SendRaw);
+            assert!(!tracker.is_in_handshake_window(exempt_flow.dst_ip, exempt_flow.src_port));
+        }
+
+        // Non-exempt flow is unchanged: splits and registers in HandshakeTracker
+        let normal_flow = FlowKey {
+            src_ip: [192, 168, 1, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            dst_ip: [93, 184, 216, 34, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            src_port: 52004,
+            dst_port: 443,
+            family: 4,
+        };
+        let normal_sni = Some("example.com");
+        assert_eq!(evaluate_pass_through(normal_sni, false, &custom), None);
+        let normal_action = machine.on_client_hello(
+            &ClientHello {
+                flow: normal_flow,
+                sni: normal_sni,
+                compat_mode: false,
+                custom_excluded: &custom,
+                seq: 100,
+                payload: vec![0u8; 64],
+                cuts: vec![16, 32],
+            },
+            &cfg,
+            now,
+        );
+        assert_eq!(normal_action, ClientHelloAction::Enqueued);
+        tracker.record_client_hello(normal_flow.dst_ip, normal_flow.src_port);
+        assert!(tracker.is_in_handshake_window(normal_flow.dst_ip, normal_flow.src_port));
+    }
+
+    #[test]
+    fn test_builtin_ai_domains_list_integrity() {
+        let mut seen = std::collections::HashSet::new();
+        assert!(!BUILTIN_AI_DOMAINS.is_empty());
+        for &entry in BUILTIN_AI_DOMAINS {
+            assert!(!entry.trim().is_empty(), "empty entry in BUILTIN_AI_DOMAINS");
+            assert_eq!(entry, entry.trim(), "untrimmed entry: {entry:?}");
+            assert_eq!(entry, entry.to_ascii_lowercase(), "non-lowercase entry: {entry:?}");
+            assert!(is_valid_fqdn_sni(entry), "invalid FQDN entry: {entry:?}");
+            assert!(seen.insert(entry), "duplicate entry in BUILTIN_AI_DOMAINS: {entry:?}");
         }
     }
 }
