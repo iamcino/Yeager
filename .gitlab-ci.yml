@@ -8,7 +8,7 @@
 #
 # check    every push and merge request: tests and a release build.
 # guard    author-guard backstop: runs tools/assert_main_authors.py on master
-#          pushes ONLY (BEFORE_SHA..SHA, zero-SHA fallback HEAD~50..HEAD).
+#          pushes ONLY (BEFORE_SHA..SHA; empty or all-zero BEFORE_SHA fails closed).
 #          Never runs on Agent branches: scoping it wider would keep every
 #          pre-land pipeline permanently red. No allow_failure on this leg.
 # release  build, sign, installer, package and publish through tools/release-gitlab.ps1.
@@ -79,7 +79,11 @@ guard-main-authors:
   script:
     - $before = $env:CI_COMMIT_BEFORE_SHA
     - |
-      if (-not $before -or ($before -match '^0+$')) { $range = 'HEAD~50..HEAD' } else { $range = "$before..$env:CI_COMMIT_SHA" }
+      if (-not $before -or ($before -match '^0+$')) {
+        Write-Host "author-guard: CI_COMMIT_BEFORE_SHA is empty or all-zero ('$before'); failing closed instead of guessing a fallback range"
+        exit 1
+      }
+      $range = "$before..$env:CI_COMMIT_SHA"
       Write-Host "Author guard over $range"
       python tools/assert_main_authors.py $range
       if ($LASTEXITCODE -ne 0) { exit 1 }

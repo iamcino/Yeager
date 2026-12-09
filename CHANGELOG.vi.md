@@ -7,28 +7,28 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 [Semantic Versioning](https://semver.org/lang/vi/).
 
 ## [1.3.3] - 2026-12-08
-### Thay đổi
+### Changed
 - Làm mới biểu tượng thanh bên bằng bộ biểu tượng cino-ui (sliders, shield, bolt, globe, appearance) qua thành phần Icon của kit.
 
 ## [1.3.2] - 2026-12-08
-### Đã sửa
+### Fixed
 - Thanh tiêu đề gốc của Windows không còn xuất hiện lại trong cửa sổ frameless sau khi mở lại từ khay hệ thống, khi khung thay đổi, hay khi phóng to và khôi phục.
 - Bitdefender nay cập nhật bình thường khi Yeager đang hoạt động - lưu lượng cập nhật của phần mềm diệt virus đi qua Levi nguyên vẹn.
 
 ## [1.3.1] - 2026-12-08
-### Đã sửa
+### Fixed
 - **Góc cửa sổ bo tròn trên mọi máy:** trên một số máy, Windows không tự bo tròn cửa sổ frameless nên các góc vẫn có thể còn vết vuông hoặc quầng sáng nhạt ở mép. Nay Yeager cắt cửa sổ bằng vùng bo tròn bám theo thay đổi kích thước và tỉ lệ hiển thị, giữ các góc sạch ở cả giao diện tối và sáng trên mọi máy.
 
 ## [1.3.0] - 2026-12-07
-### Đã thêm
+### Added
 - **Split DNS:** tên miền nay được định tuyến theo miền, không còn đi chung một đường công cộng. Tên LAN đi tới resolver nội bộ bạn chọn, tên NetBird và Tailscale đi tới resolver mesh của chúng, còn lại vẫn giữ đường mã hoá công cộng. NetBird và Tailscale được tự động phát hiện khi bật tính năng, và tên mesh không trả lời được vẫn giữ riêng tư - không bao giờ rơi xuống resolver công cộng.
 - **DNS LAN tuỳ chỉnh:** đặt resolver của riêng bạn cho các tên nội bộ, kèm cảnh báo rõ ràng khi địa chỉ bạn nhập là địa chỉ công cộng.
-### Đã sửa
+### Fixed
 - **Góc cửa sổ bo tròn thật:** cửa sổ frameless không còn vệt vuông hay quầng sáng ở mép góc; đường bo sạch ở cả giao diện tối và sáng.
 - **Cài đặt DNS được giữ nguyên khi tắt Split DNS:** tắt tính năng sẽ khôi phục đúng cài đặt DNS của adapter trước khi nó tiếp quản, thay vì để sót một resolver dự phòng.
 
 ## [1.2.0] - 2026-12-01
-### Đã thêm
+### Added
 - **Định tuyến CDN gần nhất (ECS):** DNS mã hoá nay có thể gửi subnet /24 của bạn tới nhà cung cấp hỗ trợ EDNS Client Subnet và ưu tiên Google ở chế độ Tự động, để các CDN như CloudFront, Akamai, BunnyCDN trả về máy chủ gần bạn nhất. Bật mặc định; tắt/mở ở trang DNS.
 - **Ưu tiên IPv4:** công tắc DNS mới trả về rỗng bản ghi IPv6 (AAAA) để ứng dụng không bị treo khi tuyến IPv6 quốc tế của nhà mạng bị nghẽn. Tắt mặc định.
 - **DNS nhanh hơn khi tải nặng:** các truy vấn trùng tên được gộp thành một yêu cầu, và tên phổ biến được làm mới ngầm trước khi đáp án hết hạn.
@@ -36,53 +36,53 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - **Kết nối Adobe Creative Cloud và Delta Force, đã sửa:** các đầu mối cấp phép, đăng nhập và máy chủ game của chúng nay đi thẳng không can thiệp, chấm dứt lỗi ngoại tuyến và rớt kết nối mà lớp ổn định truyền tải có thể gây ra.
 
 ## [1.1.14] - 2026-12-01
-### Đã sửa
+### Fixed
 - **Cửa sổ bị co nhỏ khi hiện lên, đã sửa:** cửa sổ frameless có thể co xuống dưới kích thước tối thiểu rồi giữ nguyên khi hiện lên. App nay ép kích thước trong tối thiểu 700x500 pixel logic, khôi phục cửa sổ về 860x600 khi nó mở ra quá nhỏ, và không còn ghi nhớ kích thước của cửa sổ đang thu nhỏ hay quá nhỏ.
 
 ## [1.1.13] - 2026-11-29
-### Đã sửa
+### Fixed
 - **Kết nối máy chủ của Dota 2 và Marvel Rivals, đã sửa:** kết nối relay của Dota 2 cùng các dịch vụ đăng nhập và cập nhật của Marvel Rivals chưa được phủ nên game có thể không kết nối được. Nay các địa chỉ relay, dịch vụ và chống gian lận của chúng đã được phủ, và các dịch vụ cập nhật cùng thăm dò của nhà phát hành đi qua nguyên vẹn.
 
 ## [1.1.12] - 2026-11-21
-### Đã sửa
+### Fixed
 - **Đăng nhập Riot Client ở Việt Nam, đã sửa:** một bản cập nhật Riot Client gần đây đã chuyển bước kiểm tra tài khoản tại Việt Nam sang địa chỉ dịch vụ phát hành mới của VNGGames chưa được phủ, và cách xử lý kết nối có thể làm hỏng bước kiểm tra đó. Nay địa chỉ mới đã được phủ, và các dịch vụ đăng nhập cùng tài khoản của nhà phát hành đi qua nguyên vẹn.
 
 ## [1.1.11] - 2026-11-20
-### Đã sửa
+### Fixed
 - **Kết nối máy chủ của Riot Client, đã sửa:** ở Việt Nam, Riot Client đăng nhập qua hệ thống nhà phát hành VNGGames/Garena, và các dịch vụ đăng nhập cùng xác thực đó chưa được phủ nên client liên tục báo lỗi kết nối máy chủ. Nay các dịch vụ của nhà phát hành đã được phủ, và đường tải bản vá của VNGGames đi qua nguyên vẹn.
 
 ## [1.1.10] - 2026-11-19
-### Đã sửa
+### Fixed
 - **Client Riot, trực tuyến trở lại:** client Riot và League of Legends có thể tự hiện offline dù kết nối vẫn khỏe, vì một phần họ dịch vụ của Riot chưa nằm trong vùng phủ của Yeager. Nay họ dịch vụ đã được phủ đầy đủ, và đường tải bản vá cùng tài nguyên của Riot đi qua nguyên vẹn như các đường tải nội dung game khác.
 
 ## [1.1.9] - 2026-11-19
-### Đã sửa
+### Fixed
 - **Steam Cloud, nguyên vẹn:** các bucket lưu trữ đám mây và CDN nội dung nay đi qua nguyên trạng, chấm dứt lỗi reset làm đứt đồng bộ giữa chừng - còn nền tảng Steam vẫn nằm dưới sự che chở của Levi.
 - **Lời chào đầu vững hơn:** các client có bắt tay không đệm nay đi đường lệch thứ tự với jitter đã hiệu chuẩn, để lời chào đầu tiên vượt qua được các middlebox.
 ## [1.1.8] - 2026-11-18
-### Thay đổi
+### Changed
 - **Steam nay đi dưới sự che chở của Levi:** Chế độ tương thích không còn vẫy tay cho hệ sinh thái Steam đi thẳng nữa - bản lưu đám mây, nội dung và kết nối cộng đồng được Levi giữ ổn định như mọi kết nối khác, chấm dứt những lần đồng bộ thất bại lặng lẽ.
 - **Một tên miền Steam, che chở cả hệ sinh thái:** ở phạm vi Danh sách chọn lọc, chỉ cần nêu một tên miền Steam là cả hệ sinh thái được bảo vệ - cửa hàng, cộng đồng, nội dung và kho lưu đám mây.
 - **Lối tắt Steam:** tờ Danh sách chọn lọc có thêm nút nhập nhanh Steam.
 
 ## [1.1.7] - 2026-11-17
-### Thay đổi
+### Changed
 - **Engine Levi được tinh chỉnh:** nghệ thuật kết nối của Levi được mài giũa thêm một lớp bóng — mỗi cái bắt tay mở đầu giờ trôi đi với một nhịp điệu mượt mà và duyên dáng hơn, dìu cả những kết nối cứng đầu nhất về một nhịp êm đềm, ổn định.
 
 ## [1.1.6] - 2026-11-13
 
-### Thay đổi
+### Changed
 - **GitHub là bản sao của GitLab:** GitLab là repo chính; GitHub mang cùng commit và tag, và bản phát hành trên GitHub có đúng những file đã ký như trên GitLab, được `tools/release-github.ps1` chép sang và kiểm tra thay vì build và ký lại. `tools/sync-github.ps1` giữ hai nơi luôn khớp.
 
 ## [1.1.5] - 2026-11-09
 
-### Thay đổi
+### Changed
 - **Cập nhật từ GitHub hoặc GitLab:** khi kiểm tra cập nhật, Yeager hỏi cả hai nơi cùng lúc và lấy phiên bản mới nhất, rồi tải từ nơi đó, hoặc từ nơi còn lại nếu tải không được. Không vào được một nơi thì vẫn cập nhật được.
 - Mục **Thông tin** có link tới dự án trên GitHub và GitLab, kèm biểu tượng của từng nơi.
 
 ## [1.1.4] - 2026-11-09
 
-### Thay đổi
+### Changed
 - **Chứng chỉ ký số mới:** các bản phát hành từ nay được ký bằng chứng chỉ Yeager mới, thumbprint `9131F99C0B198E81FBA0F5818D0637B4A14D4CF1` (`docs/signing/Yeager-codesign.cer`), thay cho `0E9C6BBE35AC13E58F951C446F2B524FA7297DCA` vì khóa riêng của chứng chỉ cũ không còn dùng được. Bản phát hành cũng được đăng trên [GitLab](https://gitlab.com/cino-group/yeager/-/releases).
 - **Bắt buộc Windows 11 / Windows Server 2022 trở lên:**
   - DNS over HTTPS (Hange) và engine kết nối Levi dựa vào API DoH gốc của Windows 11 (`DNS_INTERFACE_SETTINGS3` / `SetInterfaceDnsSettings`).
@@ -93,52 +93,52 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [1.1.3] - 2026-11-03
 
-### Thêm
+### Added
 - **Ký số Authenticode:** Toàn bộ các file thực thi phân phối (`yeager.exe`, `levi.exe`, và `Yeager-Setup-1.1.3.exe`) đã được ký số Authenticode với mã thumbprint cố định `0E9C6BBE35AC13E58F951C446F2B524FA7297DCA` kèm dấu thời gian RFC 3161 DigiCert.
 - **Cải tiến Levi CLI:** `levi.exe` được nhúng đầy đủ metadata PE Windows: thông tin phiên bản (`VERSIONINFO`), biểu tượng ứng dụng chính thức, và manifest quyền `asInvoker` giúp thực thi mượt mà trong cả console thông thường lẫn quyền Administrator.
 - **Báo cáo tham chiếu VirusTotal tự động:** Sidecar workflow độc lập tự động đối soát toàn vẹn SHA-256 sau phát hành và xuất bản tệp `virustotal-v1.1.3.json` minh bạch chi tiết từng vendor AV.
 - **Mã kiểm tra toàn vẹn SHA-256 chuẩn hóa:** Tệp `SHA256SUMS.txt` định dạng POSIX LF chuẩn GNU coreutils để người dùng dễ dàng kiểm tra tính toàn vẹn của gói cài đặt và tệp nén di động.
 
-### Thay đổi
+### Changed
 - Nâng cấp quy trình đóng gói installer với Inno Setup 7 và chuẩn hóa thông tin phiên bản nhị phân 4 phần (`1.1.3.0`).
 
 ## [1.1.2] - 2026-11-01
 
-### Sửa lỗi
+### Fixed
 - UltraViewer lại lấy được ID ngay khi kết nối qua cổng 443. Kết nối có tên máy chủ không phải tên miền đầy đủ (chỉ một từ như "ultraviewer", "localhost" hoặc địa chỉ IP) giờ luôn được giữ nguyên.
 - Bộ cài và ghi chú phát hành giờ ghi đúng yêu cầu: Windows 11 hoặc Windows Server 2022 (x64). Ghi chú cũ nói Windows 10 1809, nhưng DNS over HTTPS của Yeager dựa vào tính năng chỉ có trên Windows 11.
 
-### Thay đổi
+### Changed
 - **Logo mới:** đôi cánh vút lên, chuyển màu từ xanh sang trắng, dùng cho ứng dụng, bộ cài, thanh tác vụ và khay hệ thống. Ở thanh bên logo đổi theo màu nhấn bạn chọn trong trang Giao diện, và khi Yeager đang bật, icon khay cũng sáng lên theo màu đó.
 - Bật/tắt Chế độ tương thích và sửa danh sách tên miền giờ có hiệu lực ngay mà không cần khởi động lại engine, nên các kết nối đang mở (game, phiên điều khiển từ xa, tải xuống) không bị ngắt.
 - Nút nhập "Game" và "Điều khiển từ xa" dùng danh sách của chính engine, nên công cụ từ xa mới không bị nhập nhầm thành game.
 
 ## [1.1.1] - 2026-11-01
 
-### Thêm
+### Added
 - **Chế độ tương thích** (thay cho Game Shield, cài đặt cũ được giữ nguyên). Ngoài game và launcher, các công cụ hỗ trợ từ xa như UltraViewer, TeamViewer, AnyDesk, RustDesk, Parsec và Splashtop giờ cũng được giữ nguyên kết nối, khắc phục lỗi "Cannot get ID" của UltraViewer.
 - Kết nối không ghi tên máy chủ (ví dụ ứng dụng kết nối thẳng tới địa chỉ IP) luôn được giữ nguyên.
 - **Cửa sổ quản lý tên miền.** Tên miền loại trừ và danh sách tên miền được xử lý giờ mở trong cửa sổ riêng bằng nút Quản lý: Enter để thêm, Delete để xoá dòng đang chọn, Esc để đóng. Tên trùng được báo thay vì thêm hai lần, và `*.vi-du.com` được hiểu là `vi-du.com`.
 - Danh sách tên miền được xử lý có thể nhập sẵn tên miền game và công cụ điều khiển từ xa chỉ với một cú bấm.
 - Trang chính cho biết Chế độ tương thích đang bật hay tắt và có bao nhiêu kết nối được giữ nguyên.
 
-### Thay đổi
+### Changed
 - Trang Engine gọn hơn: không còn hiện cả danh sách tên miền, chỉ hiện số lượng; danh sách tên miền được xử lý chỉ hiện khi phạm vi là "Theo tên miền".
 - Sửa danh sách được lưu ngay khi gõ và áp dụng một lần khi đóng cửa sổ, thay vì khởi động lại engine sau mỗi thay đổi.
 
 ## [1.1.0] - 2026-10-31
 
-### Thêm
+### Added
 - **Game Shield.** Kết nối của game và launcher (Ubisoft Connect, Riot, Steam, Battle.net, EA, Epic, Xbox) giờ đi qua engine nguyên vẹn, nên đăng nhập và anti-cheat không bị ảnh hưởng bởi việc ổn định kết nối. Mặc định bật, có công tắc ở trang Engine; trang chính cho biết đang bật hay tắt.
 - **Tên miền để nguyên:** danh sách ở trang Engine cho các tên miền khác mà engine luôn để nguyên (kể cả tên miền con).
 - Trang Engine đếm số kết nối được để nguyên.
 
 ## [1.0.9] - 2026-10-31
 
-### Thêm
+### Added
 - **Mỗi lúc chỉ một Yeager.** Mở Yeager khi nó đang chạy, từ menu Start, shortcut ngoài desktop hay bấm đúp thêm lần nữa, sẽ đưa cửa sổ đang chạy lên trước, kể cả khi nó đang ẩn ở khay hệ thống, thay vì mở thêm bản thứ hai tranh nhau cùng thiết lập TCP và DNS.
 
-### Thay đổi
+### Changed
 - **Cập nhật hoàn tất gọn gàng.** Sau khi cập nhật trong ứng dụng, bản mới chờ bản cũ đóng hẳn và trả thiết lập mạng về như cũ rồi mới chạy, nên cập nhật xong Yeager luôn chạy lại.
 - **Thẻ Mạng:** trên mạng có địa chỉ IPv6 nhưng IPv6 không thông, nút Làm mới báo không lấy được IPv6 công khai sau khoảng 3 giây thay vì tới 10 giây. Mạng chỉ có IPv4 vẫn xong ngay.
 - **Độ trễ thấp:** mô tả ngắn gọn hơn, nói rõ chế độ dùng để làm gì (chơi game, remote desktop), mạng ngắt vài giây khi bật/tắt, và một phần chỉ có hiệu lực sau khi khởi động lại máy.
@@ -146,84 +146,84 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [1.0.8] - 2026-10-30
 
-### Thay đổi
+### Changed
 - DNS cục bộ giữ kết nối tới nhà cung cấp luôn sẵn sàng khi bạn đang dùng máy, nên lần tra cứu đầu tiên sau lúc nghỉ không phải chờ bắt tay lại. Khi máy không dùng thì không gửi gì.
 - DNS cục bộ giữ câu trả lời ít nhất 60 giây, nên các trang đặt TTL rất ngắn không bị tra cứu lặp lại liên tục.
 - Engine: xử lý kết nối mới nhanh hơn ở cấu hình Tự động và Tối ưu tốc độ; lưu lượng DNS của AdGuard được để nguyên như các nhà cung cấp DNS mã hoá khác.
 - Thẻ Mạng: không còn tra cứu IPv6 trên mạng không có IPv6, nên nút Làm mới xong ngay trên kết nối chỉ có IPv4.
 
-### Sửa lỗi
+### Fixed
 - Icon ở thanh bên giờ được vẽ bằng nét vector thay vì ảnh tô màu, nên không còn bị vỡ hay mất nét.
 
 ## [1.0.7] - 2026-10-30
 
-### Bổ sung
+### Added
 - Engine: thêm cấu hình truyền tải **Giám sát**, không thay đổi gói tin nào, chỉ đếm kết nối và gói ngắt kết nối bị chèn, để kiểm tra an toàn xem mạng đang hoạt động ra sao.
 - Trang chính: thẻ **Mạng** hiện địa chỉ IPv4 và IPv6 nội bộ lẫn công cộng, kèm nút Làm mới.
 - Kéo mép và góc cửa sổ để đổi kích thước; lần sau mở lại đúng kích thước đã để.
 
-### Thay đổi
+### Changed
 - Engine: gói ngắt kết nối bị chèn chỉ bị bỏ trong lúc kết nối đang được mở (khoảng 3,5 giây), nên máy chủ thật đóng một kết nối đã thiết lập không còn bị giữ lại.
 - Engine: kết nối tới địa chỉ riêng, cục bộ và thiết bị IPv6 cùng mạng /64 với máy (NAS, TV…) đi thẳng với tốc độ mạng LAN.
 - Cửa sổ mở to hơn (860 × 600).
 
-### Sửa lỗi
+### Fixed
 - Giá trị dài ở trang chính, như trạng thái DNS mã hoá, được cắt bằng "…" thay vì tràn ra ngoài thẻ.
 - Icon ở thanh bên được vẽ màu xám thay vì đen bên dưới màu hiển thị, để không hiện điểm đen.
 
 ## [1.0.6] - 2026-10-30
 
-### Bổ sung
+### Added
 - Engine: ba cấu hình truyền tải. **Tự động** (mặc định) chọn **Tối ưu tốc độ**: chia phần mở đầu mỗi kết nối HTTPS thành ba đoạn gửi đúng thứ tự, không thêm độ trễ, chạy tốt cả trên đường truyền trực tiếp lẫn trong đường hầm WireGuard / NetBird. **Tăng cường** gửi các đoạn đảo thứ tự kèm một quãng nghỉ ngắn đã hiệu chỉnh (khoảng 3,4 ms), dành cho mạng can thiệp mạnh hơn. Chọn ở trang Engine; trang chính hiện cấu hình đang dùng.
 - Trang Engine: bộ đếm trực tiếp số kết nối đã ổn định và số lần ngắt kết nối bất thường đã chặn; ô trạng thái ở thanh bên cũng hiện số lần đã chặn.
 - `levi.exe`: thêm `--profile auto|fast|hardened` và in tóm tắt các bộ đếm khi dừng.
 
-### Thay đổi
+### Changed
 - Engine: gói reset giả do mạng chèn vào giờ bị bỏ ngay ở tầng driver, trước khi tới socket của ứng dụng.
 - Engine: phần việc của từng kết nối chạy trên một nhóm cố định 4–6 luồng xử lý thay vì tạo luồng mới cho mỗi kết nối, và tắt engine giờ mất chưa tới một giây.
 
 ## [1.0.5] - 2026-10-30
 
-### Bổ sung
+### Added
 - Trang DNS: thêm nhà cung cấp **Tự động**, dùng bên trả lời nhanh hơn giữa Cloudflare và Google. AdGuard vẫn là lựa chọn riêng vì nó chặn quảng cáo.
 - Mỗi nhà cung cấp DNS hiện giao thức và độ trễ đo được trên mạng của bạn (ví dụ "HTTP/2 · 35 ms"); trang chính hiện độ trễ của DNS đang dùng.
 - Nếu nhà cung cấp DNS đã chọn không tới được quá 10 giây, một nhà cung cấp khác tạm thay cho tới khi nó trở lại, và ứng dụng có báo (với AdGuard: trong lúc đó không chặn quảng cáo).
 - Khi máy chủ DNS không tới được, các trang vừa vào vẫn mở được nhờ bộ nhớ đệm.
 
-### Thay đổi
+### Changed
 - "Tăng tốc bằng HTTP/3" đổi thành **DNS cục bộ**: thử cùng lúc mọi địa chỉ máy chủ qua HTTP/3 và HTTP/2 rồi giữ đường nhanh nhất, thay vì luôn ưu tiên IPv4 và HTTP/3.
 - Độ trễ DNS ở trang chính được đo bằng truy vấn DNS thật thay vì ping.
 
-### Sửa lỗi
+### Fixed
 - AdGuard DNS không còn bị khựng vài giây khi vừa chuyển sang hoặc khoảng mỗi phút một lần, và giờ dùng đường nhanh nhất của nó (thường là IPv6 qua HTTP/2).
 
 ## [1.0.4] - 2026-10-29
 
-### Bổ sung
+### Added
 - Thêm AdGuard DNS làm nhà cung cấp DNS thứ ba, để chặn quảng cáo và trình theo dõi. Trang DNS giờ liệt kê Cloudflare, Google và AdGuard kèm logo.
 - Icon khay hiện mũi tên nhỏ màu xanh lá khi có bản mới.
 
-### Thay đổi
+### Changed
 - Logo đổi màu: cánh trắng phía sau, cánh xanh dương phía trước.
 - Engine: kết nối ổn định hơn và nhẹ CPU hơn.
 - Nhật ký thay đổi được tách thành bản tiếng Anh (`CHANGELOG.md`) và tiếng Việt (`CHANGELOG.vi.md`).
 
-### Sửa lỗi
+### Fixed
 - Khi Yeager khởi động cùng Windows, icon khay sáng lên ngay khi thanh tác vụ sẵn sàng, không cần tắt rồi bật lại Yeager.
 
 ## [1.0.3] - 2026-10-29
 
-### Thay đổi
+### Changed
 - Chẩn đoán đo thêm CTCP, bên cạnh CUBIC và BBRv2.
 - "Khôi phục mặc định Windows" tắt luôn chế độ độ trễ thấp và trả các thiết lập đó về như cũ.
 
-### Sửa lỗi
+### Fixed
 - Nhà mạng phía trên ô trạng thái đã hiện: dò theo số AS mà Cloudflare trả về khi cần, thử lại lúc mạng chưa sẵn sàng và ghi lý do nếu không dò được.
 - Viền logo đều cả bốn cạnh.
 
 ## [1.0.2] - 2026-10-29
 
-### Bổ sung
+### Added
 - Cập nhật ngay trong ứng dụng, giống EasyKey: Yeager kiểm tra bản mới trên GitHub khi mở và vài giờ một lần, hiện **↑ Cập nhật lên …** ở thanh bên và khay hệ thống, khi bấm **Cập nhật** thì tải `yeager.exe` mới, đối chiếu SHA-256, tự thay file và khởi động lại. Tắt được ở Hệ thống → Cập nhật.
 - Bản phát hành kèm thêm file `yeager.exe` riêng, có trong `SHA256SUMS.txt`.
 - Chế độ độ trễ thấp (trang TCP): tắt delayed ACK và Nagle trên card mạng đang dùng cùng chế độ tiết kiệm điện của card; tắt công tắc là trả lại như cũ.
@@ -232,16 +232,16 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 - Thanh bên hiện nhà mạng, lấy từ Cloudflare một lần khi mở và cập nhật lại khi Chẩn đoán.
 
-### Thay đổi
+### Changed
 - Icon mới từ logo Cino hoàn thiện, nét ở mọi cỡ.
 - Huy hiệu phiên bản và link tải trong README luôn theo bản phát hành mới nhất.
 
-### Sửa lỗi
+### Fixed
 - Màu nhấn được giữ lại sau khi mở lại ứng dụng.
 
 ## [1.0.1] - 2026-10-28
 
-### Thay đổi
+### Changed
 - Cập nhật engine Levi (PR #12).
 - Workflow phát hành dùng các action chạy trên Node.js 24 và có thể phát hành từ một lần chạy thủ công.
 
@@ -249,7 +249,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 Bản phát hành công khai đầu tiên.
 
-### Bổ sung
+### Added
 
 **Levi: engine kết nối**
 - Engine Rust gốc nằm ngay trong `yeager.exe`, không có tiến trình phụ.
@@ -280,19 +280,36 @@ Bản phát hành công khai đầu tiên.
 **Tài liệu**
 - README, tài liệu thiết kế song ngữ, giấy phép, thông báo bên thứ ba, miễn trừ trách nhiệm, quyền riêng tư, bảo mật và hướng dẫn đóng góp.
 
-### Sửa lỗi
+### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[1.1.2]: https://github.com/iamcino/Yeager/releases/tag/v1.1.2
-[1.1.1]: https://github.com/iamcino/Yeager/releases/tag/v1.1.1
-[1.1.0]: https://github.com/iamcino/Yeager/releases/tag/v1.1.0
-[1.0.9]: https://github.com/iamcino/Yeager/releases/tag/v1.0.9
-[1.0.8]: https://github.com/iamcino/Yeager/releases/tag/v1.0.8
-[1.0.7]: https://github.com/iamcino/Yeager/releases/tag/v1.0.7
-[1.0.6]: https://github.com/iamcino/Yeager/releases/tag/v1.0.6
-[1.0.5]: https://github.com/iamcino/Yeager/releases/tag/v1.0.5
-[1.0.4]: https://github.com/iamcino/Yeager/releases/tag/v1.0.4
-[1.0.3]: https://github.com/iamcino/Yeager/releases/tag/v1.0.3
-[1.0.2]: https://github.com/iamcino/Yeager/releases/tag/v1.0.2
-[1.0.1]: https://github.com/iamcino/Yeager/releases/tag/v1.0.1
+[1.3.3]: https://github.com/iamcino/Yeager/compare/v1.3.2..v1.3.3
+[1.3.2]: https://github.com/iamcino/Yeager/compare/v1.3.1..v1.3.2
+[1.3.1]: https://github.com/iamcino/Yeager/compare/v1.3.0..v1.3.1
+[1.3.0]: https://github.com/iamcino/Yeager/compare/v1.2.0..v1.3.0
+[1.2.0]: https://github.com/iamcino/Yeager/compare/v1.1.14..v1.2.0
+[1.1.14]: https://github.com/iamcino/Yeager/compare/v1.1.13..v1.1.14
+[1.1.13]: https://github.com/iamcino/Yeager/compare/v1.1.12..v1.1.13
+[1.1.12]: https://github.com/iamcino/Yeager/compare/v1.1.11..v1.1.12
+[1.1.11]: https://github.com/iamcino/Yeager/compare/v1.1.10..v1.1.11
+[1.1.10]: https://github.com/iamcino/Yeager/compare/v1.1.9..v1.1.10
+[1.1.9]: https://github.com/iamcino/Yeager/compare/v1.1.8..v1.1.9
+[1.1.8]: https://github.com/iamcino/Yeager/compare/v1.1.7..v1.1.8
+[1.1.7]: https://github.com/iamcino/Yeager/compare/v1.1.6..v1.1.7
+[1.1.6]: https://github.com/iamcino/Yeager/compare/v1.1.5..v1.1.6
+[1.1.5]: https://github.com/iamcino/Yeager/compare/v1.1.4..v1.1.5
+[1.1.4]: https://github.com/iamcino/Yeager/compare/v1.1.3..v1.1.4
+[1.1.3]: https://github.com/iamcino/Yeager/compare/v1.1.2..v1.1.3
+[1.1.2]: https://github.com/iamcino/Yeager/compare/v1.1.1..v1.1.2
+[1.1.1]: https://github.com/iamcino/Yeager/compare/v1.1.0..v1.1.1
+[1.1.0]: https://github.com/iamcino/Yeager/compare/v1.0.9..v1.1.0
+[1.0.9]: https://github.com/iamcino/Yeager/compare/v1.0.8..v1.0.9
+[1.0.8]: https://github.com/iamcino/Yeager/compare/v1.0.7..v1.0.8
+[1.0.7]: https://github.com/iamcino/Yeager/compare/v1.0.6..v1.0.7
+[1.0.6]: https://github.com/iamcino/Yeager/compare/v1.0.5..v1.0.6
+[1.0.5]: https://github.com/iamcino/Yeager/compare/v1.0.4..v1.0.5
+[1.0.4]: https://github.com/iamcino/Yeager/compare/v1.0.3..v1.0.4
+[1.0.3]: https://github.com/iamcino/Yeager/compare/v1.0.2..v1.0.3
+[1.0.2]: https://github.com/iamcino/Yeager/compare/v1.0.1..v1.0.2
+[1.0.1]: https://github.com/iamcino/Yeager/compare/v1.0.0..v1.0.1
 [1.0.0]: https://github.com/iamcino/Yeager/releases/tag/v1.0.0

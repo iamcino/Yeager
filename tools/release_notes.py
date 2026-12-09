@@ -204,12 +204,12 @@ def first_bullet(section):
 def compose_notes(en_section, vi_section, version, setup, thumb, blob_base):
     return (
         en_section + "\n\n## Ti\u1ebfng Vi\u1ec7t\n\n" + vi_section +
-        "\n\n---\n\nRun ``" + setup + "`` to install, or unzip the portable"
-        " build and run ``yeager.exe`` as administrator. "
+        "\n\n---\n\nRun `" + setup + "` to install, or unzip the portable"
+        " build and run `yeager.exe` as administrator. "
         "Requires Windows 11 or Windows Server 2022, x64.\n\n"
-        "Signed with the Yeager code signing certificate, thumbprint ``" +
-        thumb + "`` (``Yeager-codesign.cer`` in this release). "
-        "``levi.exe`` is not part of this release.\n\n"
+        "Signed with the Yeager code signing certificate, thumbprint `" +
+        thumb + "` (`Yeager-codesign.cer` in this release). "
+        "`levi.exe` is not part of this release.\n\n"
         "[Changelog](" + blob_base + "/CHANGELOG.md) \u00b7 "
         "[Nh\u1eadt k\u00fd thay \u0111\u1ed5i](" + blob_base +
         "/CHANGELOG.vi.md)\n"

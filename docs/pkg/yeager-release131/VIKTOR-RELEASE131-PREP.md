@@ -102,11 +102,13 @@ absent):
   to the dry extract and to the changelog bytes; zero U+FFFD, no
   mojibake shapes. Sole delta vs the dry file: the two boilerplate
   lines use single backticks live vs double backticks in the current
-  script shape. Root cause, not a lane defect: at tag v1.3.0
-  `tools/release-gitlab.ps1` was a different, larger UTF-16LE script
-  with zero changelog references - the 1.3.0 notes predate the current
-  template. The spec's byte-for-byte target is the current script shape
-  (lines 281-286), which the extract reproduces exactly.
+  script shape. Root cause of the 1.3.0 notes encoding defect was
+  PowerShell 5.1 unescaping/encoding handling (PS 5.1 lanes mangle
+  UTF-8 text, not writer behavior; the Python explicit UTF-8 lane is
+  the fix). The backtick delta is separate: the 1.3.0 notes predate
+  the current template, while the spec's byte-for-byte target is the
+  current script shape (lines 281-286), which the extract reproduces
+  exactly.
 - GitHub live body (2656 bytes) = GitLab live description + the mirror
   line, byte-exact - validating the `github-notes` template.
 - `verify-hosts --version 1.3.0`: `PASS GitLab` and `PASS GitHub`
