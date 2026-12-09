@@ -144,8 +144,9 @@ def main(argv=None):
                 time.sleep(60)
 
         view = subprocess.run(["gh", "release", "view", args["tag"], "--repo", args["githubrepo"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if view.returncode == 0:
-            raise RuntimeError(f"GitHub release {args['tag']} already exists in {args['githubrepo']}.")
+        already_exists = view.returncode == 0
+        if already_exists:
+            print(f"GitHub release {args['tag']} already exists in {args['githubrepo']}; will update notes and clobber assets.")
 
         step("Shaping the GitHub notes")
         notes = out / f"{args['tag']}-notes.md"
@@ -212,8 +213,13 @@ def main(argv=None):
             if check.exists():
                 shutil.rmtree(check)
 
-        step(f"Creating GitHub release {args['tag']}")
-        run_checked(["gh", "release", "create", args["tag"], *files, "--repo", args["githubrepo"], "--verify-tag", "--title", title, "--notes-file", str(notes)])
+        if already_exists:
+            step(f"Updating existing GitHub release {args['tag']}")
+            run_checked(["gh", "release", "edit", args["tag"], "--repo", args["githubrepo"], "--title", title, "--notes-file", str(notes)])
+            run_checked(["gh", "release", "upload", args["tag"], *files, "--repo", args["githubrepo"], "--clobber"])
+        else:
+            step(f"Creating GitHub release {args['tag']}")
+            run_checked(["gh", "release", "create", args["tag"], *files, "--repo", args["githubrepo"], "--verify-tag", "--title", title, "--notes-file", str(notes)])
         print(f"Done: https://github.com/{args['githubrepo']}/releases/tag/{args['tag']}")
         return 0
     except Exception as exc:
