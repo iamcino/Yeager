@@ -89,3 +89,13 @@ Classification: environment/permission block - the yeager bin test exe carries a
 - Following query: "ERROR: The system cannot find the file specified." (task was not created).
 - No dry run, no publish executed. Non-elevated cargo test is a known-740 dead end per spec, so no rerun attempted. Not bypassing the privilege check.
 - Needs: coordinator/Cino to pre-create DariusR135DryElev and DariusR135PubElev (RunLevel Highest) or run seat in an elevated shell.
+
+## CP-R3a - R2 Closed Evidence & Resume State (2026-12-10 02:23 +07)
+
+- **Gateway claim:** `20261209T191944-4fadc3` (`claim-id.txt` written).
+- **Branch/tag state verified:** branch `cino/darius-release-135` at `1d0ed21` (both `origin` and `gl`), no `v1.3.5*` tag on either host, `master` at `cdb706b` (both `origin` and `gl`).
+- **R2 CLOSED - combined evidence (verdict: PASS):**
+  - GitLab pipeline `3176458217` SUCCESS at `f2289c4` (bump `dba99b2` tree): `check` job = tests + release build on the LocalSystem runner. Full suite green at exact SHA in CI.
+  - Local seat env: `hange` 105 passed / 0 failed / 1 ignored (`dryrun10.txt`); the `yeager` bin test exe could not spawn non-elevated (`os error 740`, `requireAdministrator` manifest) - environment block, not a code failure.
+  - Coordinator elevated retests: the 3 `hange` tests that failed under the elevated schtask session (`cli_reader` x2, `blackhole`) PASS in seat env (3 passed, `0.61s`) - session-type artifacts. `yeager` bin tests elevated: 13 passed / 0 failed (`bintest11.txt`, `EXITCODE=0`).
+  - R2 verdict: PASS on combined evidence. Moving to R3-R4 (publish both hosts, release-notes byte verification, real 1.3.4->1.3.5 upgrade journey, UI screenshot refresh, master fast-forward).
