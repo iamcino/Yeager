@@ -82,3 +82,10 @@ Classification: environment/permission block - the yeager bin test exe carries a
 - Attempt10 facts: CP-R2a dry run FAIL 01:55, os error 740 (yeager bin test never executed), cargo exit 101; hange 105 passed; addae83 pushed both hosts; terminal post 20261209T185630-047185.
 - Coordinator classification: E1 elevation mismatch (environment, not code). Evidence: crates/app/build.rs:44 requireAdministrator; r134 precedent RELEASE134-REPORT.md line 27 (schtasks lacked /RL HIGHEST).
 - Mechanism: elevated /RL HIGHEST scheduled task for dry run and publish.
+
+## Attempt11 CP-R2a-elev BLOCKED (02:08 +07)
+
+- schtasks /create /tn DariusR135DryElev ... /rl HIGHEST /ru Garen /it /f returned verbatim: "ERROR: Access is denied." (my shell is not elevated; creating a RunLevel Highest task requires admin rights).
+- Following query: "ERROR: The system cannot find the file specified." (task was not created).
+- No dry run, no publish executed. Non-elevated cargo test is a known-740 dead end per spec, so no rerun attempted. Not bypassing the privilege check.
+- Needs: coordinator/Cino to pre-create DariusR135DryElev and DariusR135PubElev (RunLevel Highest) or run seat in an elevated shell.
