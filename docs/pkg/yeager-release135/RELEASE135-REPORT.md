@@ -134,4 +134,16 @@ Classification: environment/permission block - the yeager bin test exe carries a
 - **Gate 2 (`python -u tools\release_notes.py verify-hosts --version 1.3.5`):**
   - `PASS GitLab: both first bullets byte-exact, zero U+FFFD (1266 chars)`
   - `PASS GitHub: both first bullets byte-exact, zero U+FFFD (1363 chars)`
-- **VirusTotal (`virustotal.yml` run `48387683706`):** `in_progress` (monitoring).
+- **VirusTotal (`virustotal.yml` run `48387683706`):** `completed` / `success` (`https://github.com/iamcino/Yeager/actions/runs/48387683706`).
+- **Tag-push `Release` workflow (run `48387544363`):** `completed` / `failure` (`https://github.com/iamcino/Yeager/actions/runs/48387544363`) in `Mirror GitLab release`: `"GitHub release v1.3.5 already exists in iamcino/Yeager."` followed by `Process completed with exit code 1` while reading the GitLab release.
+  - **Classification:** mirror idempotence defect (follow-up defect, separate fix package). Not a release defect: GitLab and GitHub `v1.3.5` releases and all 9 assets are complete via the local publish path. Workflow not rerun; published release untouched.
+
+## Attempt12 Finish R4 - BLOCKED at R3 (2026-12-10 02:55 +07)
+- **Gateway claim:** `20261209T194125-f31b02` (`claim-id.txt` verified, heartbeat lease ok).
+- **Pre-R3 state:** `C:\Program Files\Yeager\yeager.exe` is `1.3.4` (`SHA256=6103C1BBF25E71B332202B796E4BE51CA4D13A3C8BCBBBEA55544CD98C53D357`), running as PID `13936` in `SessionId=2` (`MainWindowHandle=3608788`, `Rect=(156,156,1016,756)`).
+- **R3 & R4 UI screenshot refresh BLOCKED (UIPI / elevation boundary):**
+  - Seat shell is `Mandatory Label\Medium Mandatory Level` (`S-1-16-8192`, `SessionId=2`), while `yeager.exe` embeds `requireAdministrator` (`High Mandatory Level`).
+  - `SetForegroundWindow(3608788)` succeeded (`True`), confirming `Yeager 1.3.4` (`Home`, `Yeager is on`, `Engine: On`, `Compatibility: Active`, `ISP: VNPT (AS45899)`) is visible in `r3-check2.png`.
+  - Clicking `General` at `(246, 250)` via `mouse_event` was silently dropped by Windows UIPI (`r3-general.png` remained on `Home`).
+  - Medium-integrity shell cannot create `/RL HIGHEST` scheduled tasks (`ERROR: Access is denied`, Attempt 11) and cannot spawn `yeager.exe` or `Yeager-Setup-1.3.5.exe` (`os error 740`); no pre-created elevated R3/R4 task was provisioned in `spec-r135-v9.md`.
+- **Disposition:** Stopped at R3 per gate standard; `master` NOT fast-forwarded; `YEAGER135-DONE` NOT appended; `gw done` NOT called. Needs coordinator-provisioned elevated R3/R4 task (or elevated session) to run the `1.3.4 -> 1.3.5` upgrade journey and `1.3.5` screenshot refresh.
