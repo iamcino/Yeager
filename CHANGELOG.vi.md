@@ -6,6 +6,12 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và
 [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [Unreleased]
+
+## [1.3.4] - 2026-12-09
+### Changed
+- Các biểu tượng điều hướng ở thanh bên nay sử dụng bộ biểu tượng màu thống nhất.
+
 ## [1.3.3] - 2026-12-08
 ### Changed
 - Làm mới biểu tượng thanh bên bằng bộ biểu tượng cino-ui (sliders, shield, bolt, globe, appearance) qua thành phần Icon của kit.
@@ -283,6 +289,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.4...HEAD
+[1.3.4]: https://github.com/iamcino/Yeager/compare/v1.3.3..v1.3.4
 [1.3.3]: https://github.com/iamcino/Yeager/compare/v1.3.2..v1.3.3
 [1.3.2]: https://github.com/iamcino/Yeager/compare/v1.3.1..v1.3.2
 [1.3.1]: https://github.com/iamcino/Yeager/compare/v1.3.0..v1.3.1

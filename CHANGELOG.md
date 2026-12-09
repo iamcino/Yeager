@@ -6,6 +6,12 @@ All notable changes to Yeager are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [1.3.4] - 2026-12-09
+### Changed
+- Sidebar navigation icons now use the unified colored icon pack.
+
 ## [1.3.3] - 2026-12-08
 ### Changed
 - Refreshed sidebar icons to the cino-ui kit glyphs (sliders, shield, bolt, globe, appearance) via the kit Icon component.
@@ -283,6 +289,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.4...HEAD
+[1.3.4]: https://github.com/iamcino/Yeager/compare/v1.3.3..v1.3.4
 [1.3.3]: https://github.com/iamcino/Yeager/compare/v1.3.2..v1.3.3
 [1.3.2]: https://github.com/iamcino/Yeager/compare/v1.3.1..v1.3.2
 [1.3.1]: https://github.com/iamcino/Yeager/compare/v1.3.0..v1.3.1
