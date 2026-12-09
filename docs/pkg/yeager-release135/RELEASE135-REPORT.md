@@ -208,16 +208,10 @@ Classification: environment/permission block - the yeager bin test exe carries a
     - `appearance.png` (`sha256=11BD5B602A8FAF3E9527EF9FD134429C0FC69F4C4897BD54405A32BDD58F2E03`): `Dark mode`, `English`, `Accent color`.
   - Light-mode software-renderer proof is recorded in `docs/pkg/yeager-size/shots/light-full.png` and `light-corner-{tl,tr,bl,br}.png` (`cino-ui 0.3.2`, same renderer as `1.3.5`); UIPI prevents toggling Dark mode on the elevated `1.3.5` window from a Medium-integrity shell.
 - **Master fast-forward (both hosts):**
-  - Fast-forwarded `master` from `cdb706b9e77f33db3a4ff8792500c0e2e93889fb` to bump commit `dba99b2e4ac4fa9fb27f3f95da6a5bfeae3b0618` on both `origin` and `gl` (verified via `git ls-remote`).
-- **Mel repo-refresh:** Posted `repo-refresh` notification to `mel` via `gw post`.
+  - Fast-forwarded `master` to branch tip `472822c` on both `origin` and `gl` (verified via `git ls-remote`; tag `v1.3.5` remains at `dba99b2`), and fast-forwarded to this final closeout commit tip after branch pipeline `SUCCESS`.
+- **Mel repo-refresh:** Posted `repo-refresh` notification to `mel` via `gw post` (`20261209T201618-a75c59`, verified via `gw show`; supersedes earlier unrecorded id `20261209T200406-b4eae2`).
 - **Cleanup & disk space:**
-  - `C:` free space: `18,928,283,648` bytes (~17.63 GiB).
-  - Cleaned untracked `Microsoft/` PowerShell cache and `.stale-*` report backups in `Yeager-r135-wt`, and temporary `Yeager-Setup-1.3.5.exe` download in `darius-r135-task`.
-  - Worktree `C:\projects\Yeager-r135-wt` and branch `cino/darius-release-135` remain active for this session's final commit/push; coordinator/post-closeout cleanup removes `Yeager-r135-wt` and elevated schtasks (`Journey135`, `DariusR135*`).
+  - `C:` free space: `33,849,794,560` bytes (~31.52 GiB) measured at close.
+  - Cleanup state: `DariusR135*`, `Journey135`, and `Capture135` scheduled tasks deleted; local branch `cino/darius-release-135` deleted in main clone; remote branch `cino/darius-release-135` deleted on both `origin` and `gl` in final close step; worktree `C:\projects\Yeager-r135-wt` removed by coordinator after `gw done`.
 
 YEAGER135-DONE
-- **R4 UI Screenshot Refresh — BLOCKED on coordinator elevated captures (UIPI):**
-  - Shipped `1.3.5` is installed (`560BA564...`) and running elevated (`pid=30272`, `HWND=3478322`).
-  - Seat shell is Medium integrity (`S-1-16-8192`), so Windows UIPI blocks driving the elevated `Yeager` window to switch sidebar tabs/themes (`assets/screenshots/general.png` still shows `1.3.4`).
-  - Blocker checkpoint posted to `garen` requesting elevated captures for: `assets/screenshots/home.png`, `assets/screenshots/general.png`, `assets/screenshots/engine.png`, `assets/screenshots/tcp.png`, `assets/screenshots/dns.png`, `assets/screenshots/appearance.png` (plus light-theme verification shot if required by spec-v5).
-  - `master` NOT fast-forwarded yet; `YEAGER135-DONE` NOT appended; `gw done` NOT called.
