@@ -1,0 +1,19 @@
+﻿# Yeager 1.3.5 release report
+
+## Status: STOPPED at R1 (FAIL: GitLab push blocked)
+
+- CP0 posted: gw id 20261209T174849-4b3eea (claimed ec70fa, lease renewed).
+- R1 bump commit: dba99b2 (Cino <duongtheson@proton.me>, author+committer), version 1.3.5, CHANGELOG EN+VI [1.3.5] 2026-12-10, Cargo.lock refreshed.
+- release_preflight: clean. assert_main_authors cdb706b..HEAD: clean (1 commit).
+- Pushed to GitHub origin: cino/darius-release-135 OK.
+- GitLab push (needed for the pipeline) FAILED, verbatim:
+
+```
+Host key verification failed.
+fatal: Could not read from remote repository.
+Please make sure you have the correct access rights
+and the repository exists.
+```
+
+Cause: this seat's HOME is C:\Users\Garen\agy-seats\darius, which has no GitLab known_hosts entry. I did not work around the SSH host-key check. No pipeline exists, so R1 is not green. R2-R4 not started. Master not touched.
+Also: rust toolchains live in C:\Users\Garen\.rustup (I set RUSTUP_HOME for cargo update only).
