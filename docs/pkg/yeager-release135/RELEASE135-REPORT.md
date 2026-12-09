@@ -156,8 +156,24 @@ Classification: environment/permission block - the yeager bin test exe carries a
   - `SETUP`: `sha256=99B5B80CADBAE3CC14DCB939262651067BA3698CD9E79E7E69AD5FBCDBE5F32F` (= published `Yeager-Setup-1.3.5.exe`), `exit=0`.
   - `POST`: registry `Yeager 1.3.5 1.3.5`, `exe sha256=560BA5646382E446BABB165D74643BF5C5CA2088ADBE7F698B41436E3D54B9C3` (= published `yeager.exe`), `FileVersion=1.3.5`, `pid=30272` (`newpid=True`), `HWND=3478322`, window title `Yeager`.
 - **VirusTotal & Mirror-Workflow Classification:**
-  - VirusTotal (`virustotal.yml` run `48387683706`): `SUCCESS`.
+  - VirusTotal (`virustotal.yml` run `48387683706`): workflow `completed` / `success`, **FP-classified** (`Yeager-Setup-1.3.5.exe` `malicious=1` `Microsoft Trojan:Win32/Wacatac.B!ml`; `yeager.exe` stats all zero — see VT FP Classification section below). Note: the `"VT green"` phrasing in prior commit `f3b06a1` is superseded by this FP-classified statement.
   - Tag-push `Release` workflow (`48387544363`): `FAILED` in `Mirror GitLab release` (`"GitHub release v1.3.5 already exists in iamcino/Yeager."` then `exit 1` reading the GitLab release). Classification: mirror idempotence defect (follow-up defect, separate fix package; not a release defect — GitLab and GitHub `v1.3.5` releases and all 9 assets are complete via the local publish path; workflow not rerun, published release untouched).
+
+## VirusTotal FP Classification (`Yeager-Setup-1.3.5.exe`, Checkpoint 1)
+
+- **Verdict:** **FP** (False Positive — single ML heuristic `Trojan:Win32/Wacatac.B!ml` on the Inno Setup wrapper; replaces prior `"VT green"` wording in commit `f3b06a1`).
+- **VirusTotal stats (`virustotal-v1.3.5.json`, `generated_at: 2026-12-09T19:40:09.051370Z`):**
+  - `Yeager-Setup-1.3.5.exe` (`sha256=99b5b80cadbae3cc14dcb939262651067ba3698cd9e79e7e69ad5fbcdbe5f32f`, `last_analysis_date=2026-12-09T19:36:25Z`): `malicious: 1`, `suspicious: 0`, `undetected: 67`, `harmless: 0`, `timeout: 1`, `confirmed-timeout: 0`, `failure: 1`, `type-unsupported: 4`.
+    - Flagged engine: `Microsoft` (`category: malicious`, `result: Trojan:Win32/Wacatac.B!ml`, `method: blacklist`, `engine_version: 1.26110`, `engine_update: 20261209`).
+  - `yeager.exe` (`sha256=560ba5646382e446babb165d74643bf5c5ca2088adbe7f698b41436e3d54b9c3`): `malicious: 0`, `suspicious: 0`, `undetected: 0`, `harmless: 0`, `timeout: 0`, `confirmed-timeout: 0`, `failure: 0`, `type-unsupported: 0`.
+- **Diff scope (`v1.3.4..v1.3.5`, `73 files changed`):**
+  - `4608fd1` `feat(levi): always-on passthrough for AI app auth and API domains` (`crates/levi/src/lib.rs`, `docs/pkg/yeager-ai/AI-PASSTHROUGH-REPORT.md`).
+  - `cdb706b` `perf(app): software Slint renderer via cino-ui 0.3.2, drop femtovg` (`crates/app/Cargo.toml`, `crates/app/src/main.rs`, `docs/pkg/yeager-size/*`).
+  - `7ba3924` `Convert Yeager tooling from PowerShell to Python (#28)`, `b0f7a65`/`4810e6b`/`38ca724` (1.3.4 release docs/screenshots), `dba99b2` (`1.3.5` version/changelog/`installer/setup.iss` bump).
+- **Authenticode proof (shipped binaries) & local Defender:**
+  - `C:\Program Files\Yeager\yeager.exe` (`SHA256=560BA5646382E446BABB165D74643BF5C5CA2088ADBE7F698B41436E3D54B9C3`): signed `CN=Yeager, O=Garen, C=VN` (thumbprint `9131F99C0B198E81FBA0F5818D0637B4A14D4CF1`, serial `17983185BCBBC2864067C0673C69F933`), timestamped `CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1` (`51D9ABDA034973D84F4266ACA48248E6B369C439`).
+  - `Yeager-Setup-1.3.5.exe` (`SHA256=99B5B80CADBAE3CC14DCB939262651067BA3698CD9E79E7E69AD5FBCDBE5F32F`): signed `CN=Yeager, O=Garen, C=VN` (thumbprint `9131F99C0B198E81FBA0F5818D0637B4A14D4CF1`), timestamped `CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1` (`51D9ABDA034973D84F4266ACA48248E6B369C439`).
+  - Local Windows Defender (`MpCmdRun.exe -Scan -ScanType 3`): `found no threats` on both `C:\Program Files\Yeager\yeager.exe` (`YEAGER_RC=0`) and `Yeager-Setup-1.3.5.exe` (`SETUP_RC=0`).
 - **R4 UI Screenshot Refresh — BLOCKED on coordinator elevated captures (UIPI):**
   - Shipped `1.3.5` is installed (`560BA564...`) and running elevated (`pid=30272`, `HWND=3478322`).
   - Seat shell is Medium integrity (`S-1-16-8192`), so Windows UIPI blocks driving the elevated `Yeager` window to switch sidebar tabs/themes (`assets/screenshots/general.png` still shows `1.3.4`).
