@@ -49,11 +49,11 @@ Các script nằm trong `tools/signing`:
 
 | Script | Việc nó làm |
 |---|---|
-| `new-cert.ps1` | Tạo chứng chỉ mới: khóa vào `CurrentUser\My` (không xuất ra được), một bản PFX vào `.signing\` (bị git bỏ qua) với mật khẩu ngẫu nhiên lưu ở `%LOCALAPPDATA%\Yeager-signing` (DPAPI), và file `.cer` công khai vào `docs\signing\`. |
-| `sign.ps1` | Ký và đóng dấu thời gian một file, bằng khóa trong kho chứng chỉ hoặc `-PfxPath`. |
-| `verify.ps1` | Kiểm tra chữ ký với thumbprint đã ghim, có thể ghi báo cáo JSON. |
-| `ci-secrets.ps1` | Lần lượt đưa các giá trị cho CI (`CODESIGN_PFX_BASE64`, `CODESIGN_PFX_PASSWORD`, `CODESIGN_EXPECTED_THUMBPRINT`) vào clipboard để dán, rồi xóa clipboard. |
-| `trust-dev.ps1` | Cho máy phát triển tin chứng chỉ này. Chỉ dùng trên máy phát triển. |
+| `new-cert.py` | Tạo chứng chỉ mới: khóa vào `CurrentUser\My` (không xuất ra được), một bản PFX vào `.signing\` (bị git bỏ qua) với mật khẩu ngẫu nhiên lưu ở `%LOCALAPPDATA%\Yeager-signing` (DPAPI), và file `.cer` công khai vào `docs\signing\`. |
+| `sign.py` | Ký và đóng dấu thời gian một file, bằng khóa trong kho chứng chỉ hoặc `-PfxPath`. |
+| `verify.py` | Kiểm tra chữ ký với thumbprint đã ghim, có thể ghi báo cáo JSON. |
+| `ci-secrets.py` | Lần lượt đưa các giá trị cho CI (`CODESIGN_PFX_BASE64`, `CODESIGN_PFX_PASSWORD`, `CODESIGN_EXPECTED_THUMBPRINT`) vào clipboard để dán, rồi xóa clipboard. |
+| `trust-dev.py` | Cho máy phát triển tin chứng chỉ này. Chỉ dùng trên máy phát triển. |
 
 > [!IMPORTANT]
 > Hãy sao lưu file PFX và mật khẩu của nó ở nơi an toàn, ví dụ trình quản lý
@@ -61,7 +61,7 @@ Các script nằm trong `tools/signing`:
 > và mất mật khẩu nghĩa là phải chuyển sang chứng chỉ mới, như đã xảy ra vào
 > tháng 11/2026.
 
-**Đổi chứng chỉ:** chạy `new-cert.ps1 -Force`, commit file `.cer` mới, cập nhật
+**Đổi chứng chỉ:** chạy `new-cert.py -Force`, commit file `.cer` mới, cập nhật
 thumbprint trong `SECURITY.md`, các README và changelog, rồi cập nhật secret
 của CI/CD trên GitLab (`CODESIGN_PFX_BASE64`, `CODESIGN_PFX_PASSWORD`). Giữ thumbprint cũ trong
 `SECURITY.md` để người dùng vẫn kiểm tra được các bản tải cũ.

@@ -48,11 +48,11 @@ The scripts are in `tools/signing`:
 
 | Script | What it does |
 |---|---|
-| `new-cert.ps1` | Creates a new certificate: the key goes into `CurrentUser\My` (not exportable), a PFX copy into `.signing\` (git-ignored) with a random password kept in `%LOCALAPPDATA%\Yeager-signing` (DPAPI), and the public `.cer` into `docs\signing\`. |
-| `sign.ps1` | Signs and timestamps a file, with the key from the certificate store or `-PfxPath`. |
-| `verify.ps1` | Checks the signature against the pinned thumbprint and can write a JSON report. |
-| `ci-secrets.ps1` | Puts the CI values (`CODESIGN_PFX_BASE64`, `CODESIGN_PFX_PASSWORD`, `CODESIGN_EXPECTED_THUMBPRINT`) on the clipboard one at a time for pasting, then clears it. |
-| `trust-dev.ps1` | Trusts the certificate on a development machine only. |
+| `new-cert.py` | Creates a new certificate: the key goes into `CurrentUser\My` (not exportable), a PFX copy into `.signing\` (git-ignored) with a random password kept in `%LOCALAPPDATA%\Yeager-signing` (DPAPI), and the public `.cer` into `docs\signing\`. |
+| `sign.py` | Signs and timestamps a file, with the key from the certificate store or `-PfxPath`. |
+| `verify.py` | Checks the signature against the pinned thumbprint and can write a JSON report. |
+| `ci-secrets.py` | Puts the CI values (`CODESIGN_PFX_BASE64`, `CODESIGN_PFX_PASSWORD`, `CODESIGN_EXPECTED_THUMBPRINT`) on the clipboard one at a time for pasting, then clears it. |
+| `trust-dev.py` | Trusts the certificate on a development machine only. |
 
 > [!IMPORTANT]
 > Keep a backup of the PFX and its password somewhere safe, such as a
@@ -60,7 +60,7 @@ The scripts are in `tools/signing`:
 > on the same machine, and a lost password means rotating to a new
 > certificate, as happened in November 2026.
 
-**Rotating the certificate:** run `new-cert.ps1 -Force`, commit the new
+**Rotating the certificate:** run `new-cert.py -Force`, commit the new
 `.cer`, update the thumbprint in `SECURITY.md`, the READMEs and the changelog,
 then update the GitLab CI/CD variables `CODESIGN_PFX_BASE64` and
 `CODESIGN_PFX_PASSWORD`. Keep the old thumbprint listed in `SECURITY.md`
