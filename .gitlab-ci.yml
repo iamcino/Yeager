@@ -11,7 +11,7 @@
 #          pushes ONLY (BEFORE_SHA..SHA; empty or all-zero BEFORE_SHA fails closed).
 #          Never runs on Agent branches: scoping it wider would keep every
 #          pre-land pipeline permanently red. No allow_failure on this leg.
-# release  build, sign, installer, package and publish through tools/release-gitlab.ps1.
+# release  build, sign, installer, package and publish through tools/release-gitlab.py.
 #          Only run by hand, on master or a version tag; it never fails the pipeline.
 #          Releases are normally made from a developer machine with the same script
 #          (see docs/BUILD.md).
@@ -123,7 +123,8 @@ release:
       $pfx = Join-Path $env:TEMP "yeager-$env:CI_JOB_ID.pfx"
       [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CODESIGN_PFX_BASE64))
       try {
-        & .\tools\release-gitlab.ps1 -Repo $env:CI_PROJECT_DIR -Ref $env:CI_COMMIT_SHA -PfxPath $pfx
+        python tools\release-gitlab.py -Repo $env:CI_PROJECT_DIR -Ref $env:CI_COMMIT_SHA -PfxPath $pfx
+        if ($LASTEXITCODE -ne 0) { throw "release-gitlab.py failed with exit code $LASTEXITCODE" }
       } finally {
         Remove-Item $pfx -Force -ErrorAction SilentlyContinue
       }

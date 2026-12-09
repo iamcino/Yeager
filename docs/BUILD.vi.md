@@ -73,12 +73,12 @@ của CI/CD trên GitLab (`CODESIGN_PFX_BASE64`, `CODESIGN_PFX_PASSWORD`). Giữ
 | [gitlab.com/cino-group/yeager](https://gitlab.com/cino-group/yeager) | Repo chính: merge request, CI (trên runner tự host Garen-PC) và bản phát hành. |
 | [github.com/iamcino/Yeager](https://github.com/iamcino/Yeager) | Bản sao y hệt: cùng các commit `master`, cùng các tag `v*`, và bản phát hành với cùng file. Không commit hay phát hành trực tiếp trên GitHub. |
 
-`tools/sync-github.ps1` giữ GitHub luôn khớp. Chạy nó sau mỗi lần merge vào
+`tools/sync-github.py` giữ GitHub luôn khớp. Chạy nó sau mỗi lần merge vào
 `master` trên GitLab và sau mỗi bản phát hành:
 
 ```powershell
-.\tools\sync-github.ps1          # xem sẽ đẩy gì
-.\tools\sync-github.ps1 -Push    # đẩy master của GitLab và các tag v* mới sang GitHub
+python tools\sync-github.py          # xem sẽ đẩy gì
+python tools\sync-github.py -Push    # đẩy master của GitLab và các tag v* mới sang GitHub
 ```
 
 Script không bao giờ đẩy ép (force), nên `master` trên GitHub luôn phải là tổ
@@ -91,8 +91,8 @@ tiên của `master` trên GitLab. Nó dùng remote `gl` (GitLab) và `origin`
 2. Viết mục mới ở cả `CHANGELOG.md` và `CHANGELOG.vi.md` dưới tiêu đề
    `## [x.y.z] - YYYY-MM-DD`. Ghi chú phát hành được lấy từ đây.
 3. Merge vào `master` trên GitLab và chờ job `check` qua.
-4. Đăng trên GitLab bằng `tools/release-gitlab.ps1` (bên dưới). Script tạo tag `vx.y.z`.
-5. Chạy `.\tools\sync-github.ps1 -Push`. Tag mới sẽ khởi động workflow phát
+4. Đăng trên GitLab bằng `tools/release-gitlab.py` (bên dưới). Script tạo tag `vx.y.z`.
+5. Chạy `python tools\sync-github.py -Push`. Tag mới sẽ khởi động workflow phát
    hành trên GitHub, đăng cùng bản phát hành đó lên GitHub.
 
 Mỗi bản phát hành có cùng bộ file ở cả hai nơi: `Yeager-Setup-<phiên bản>.exe`,
@@ -104,7 +104,7 @@ có thêm báo cáo VirusTotal (`virustotal-v<phiên bản>.json`) được đí
 ## Đăng trên GitLab
 
 Bản phát hành trên [gitlab.com/cino-group/yeager](https://gitlab.com/cino-group/yeager/-/releases)
-được tạo bằng `tools/release-gitlab.ps1`. Script build từ một worktree tạm,
+được tạo bằng `tools/release-gitlab.py`. Script build từ một worktree tạm,
 sạch, của ref bạn chỉ định, nên thư mục làm việc của bạn không bị đụng tới, và
 luôn ký bằng script ký và chứng chỉ của bản checkout hiện tại. Nó tải file lên
 generic package registry của GitLab và tạo bản phát hành với ghi chú lấy từ cả
@@ -117,9 +117,9 @@ hai changelog, tiếng Anh trước. `levi.exe` không bao giờ được phát 
 **Chạy trên máy của bạn** (đã cài Rust, Inno Setup, Windows SDK và có khóa ký):
 
 ```powershell
-.\tools\release-gitlab.ps1 -Ref master -DryRun   # chỉ build và ký; file giữ ở target\release-gitlab\out-<phiên bản>
-.\tools\release-gitlab.ps1 -Ref master           # build, ký và đăng
-.\tools\release-gitlab.ps1 -Ref v1.1.5 -AssetsDir D:\yeager-1.1.5   # đăng các file bạn đã có
+python tools\release-gitlab.py -Ref master -DryRun   # chỉ build và ký; file giữ ở target\release-gitlab\out-<phiên bản>
+python tools\release-gitlab.py -Ref master           # build, ký và đăng
+python tools\release-gitlab.py -Ref v1.1.5 -AssetsDir D:\yeager-1.1.5   # đăng các file bạn đã có
 ```
 
 | Tùy chọn | Ý nghĩa |
@@ -151,14 +151,14 @@ hoặc tag `v*`, và cần hai biến CI/CD được bảo vệ `CODESIGN_PFX_BA
 ## Đăng trên GitHub
 
 Bản phát hành GitHub không bao giờ được build trên GitHub.
-`.github/workflows/release.yml` chạy khi một tag `v*` tới (từ `sync-github.ps1`)
-và gọi `tools/release-github.ps1`: tải bản phát hành GitLab về, kiểm từng file
+`.github/workflows/release.yml` chạy khi một tag `v*` tới (từ `sync-github.py`)
+và gọi `tools/release-github.py`: tải bản phát hành GitLab về, kiểm từng file
 với `SHA256SUMS.txt` và chữ ký đã ghim, rồi tạo bản phát hành GitHub với cùng
 tên, ghi chú và file. Nó không cần secret ký nào. Nếu workflow không chạy được,
 làm y như vậy bằng tay trên máy đã đăng nhập `gh`:
 
 ```powershell
-.\tools\release-github.ps1 -Tag v1.1.5
+python tools\release-github.py -Tag v1.1.5
 ```
 
 Sau đó workflow `VirusTotal reference` quét bản phát hành GitHub và đính kèm báo cáo.

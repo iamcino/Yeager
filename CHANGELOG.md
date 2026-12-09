@@ -8,6 +8,9 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Build, signing, release and repository-mirroring tools now run as Python scripts instead of PowerShell.
+
 ## [1.3.4] - 2026-12-09
 ### Changed
 - Sidebar navigation icons now use the unified colored icon pack.
@@ -78,7 +81,7 @@ All notable changes to Yeager are documented here. The format follows
 ## [1.1.6] - 2026-11-13
 
 ### Changed
-- **GitHub mirrors GitLab:** GitLab is the main repository; GitHub carries the same commits and tags, and its releases carry the same signed files as GitLab's, copied and checked by `tools/release-github.ps1` instead of being built and signed again. `tools/sync-github.ps1` keeps the two in step.
+- **GitHub mirrors GitLab:** GitLab is the main repository; GitHub carries the same commits and tags, and its releases carry the same signed files as GitLab's, copied and checked by `tools/release-github.py` instead of being built and signed again. `tools/sync-github.py` keeps the two in step.
 
 ## [1.1.5] - 2026-11-09
 

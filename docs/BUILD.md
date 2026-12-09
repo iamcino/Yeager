@@ -73,12 +73,12 @@ so older downloads can still be checked.
 | [gitlab.com/cino-group/yeager](https://gitlab.com/cino-group/yeager) | The main repository: merge requests, CI (on the self-hosted Garen-PC runner) and releases. |
 | [github.com/iamcino/Yeager](https://github.com/iamcino/Yeager) | An exact mirror: the same `master` commits and the same `v*` tags, and releases with the same files. Nothing is committed or released on GitHub directly. |
 
-`tools/sync-github.ps1` keeps GitHub in step. Run it after each merge to
+`tools/sync-github.py` keeps GitHub in step. Run it after each merge to
 GitLab `master` and after each release:
 
 ```powershell
-.\tools\sync-github.ps1          # show what would be pushed
-.\tools\sync-github.ps1 -Push    # push GitLab master and any new v* tags to GitHub
+python tools\sync-github.py          # show what would be pushed
+python tools\sync-github.py -Push    # push GitLab master and any new v* tags to GitHub
 ```
 
 It never forces a push, so GitHub `master` must always be an ancestor of
@@ -91,8 +91,8 @@ pass `-GitLab` / `-GitHub` for other names.
 2. Write the entry in both `CHANGELOG.md` and `CHANGELOG.vi.md` under a
    `## [x.y.z] - YYYY-MM-DD` heading. The release notes are taken from these.
 3. Merge to GitLab `master` and wait for the `check` job to pass.
-4. Publish on GitLab with `tools/release-gitlab.ps1` (below). It creates tag `vx.y.z`.
-5. Run `.\tools\sync-github.ps1 -Push`. The new tag starts the GitHub release
+4. Publish on GitLab with `tools/release-gitlab.py` (below). It creates tag `vx.y.z`.
+5. Run `python tools\sync-github.py -Push`. The new tag starts the GitHub release
    workflow, which publishes the same release on GitHub.
 
 Every release ships the same set of files on both sites: `Yeager-Setup-<version>.exe`,
@@ -104,7 +104,7 @@ VirusTotal report (`virustotal-v<version>.json`) is added afterwards.
 ## Publishing on GitLab
 
 Releases on [gitlab.com/cino-group/yeager](https://gitlab.com/cino-group/yeager/-/releases)
-are made by `tools/release-gitlab.ps1`. It builds from a clean temporary
+are made by `tools/release-gitlab.py`. It builds from a clean temporary
 worktree of the ref you give, so your own checkout is untouched, and always
 signs with the current checkout's signing scripts and certificate. It uploads
 the files to the GitLab generic package registry and creates the release with
@@ -117,9 +117,9 @@ The stable link to the newest installer is
 **From your own machine** (Rust, Inno Setup, Windows SDK and the signing key installed):
 
 ```powershell
-.\tools\release-gitlab.ps1 -Ref master -DryRun   # build and sign only; files kept in target\release-gitlab\out-<version>
-.\tools\release-gitlab.ps1 -Ref master           # build, sign and publish
-.\tools\release-gitlab.ps1 -Ref v1.1.5 -AssetsDir D:\yeager-1.1.5   # publish files you already have
+python tools\release-gitlab.py -Ref master -DryRun   # build and sign only; files kept in target\release-gitlab\out-<version>
+python tools\release-gitlab.py -Ref master           # build, sign and publish
+python tools\release-gitlab.py -Ref v1.1.5 -AssetsDir D:\yeager-1.1.5   # publish files you already have
 ```
 
 | Option | Meaning |
@@ -151,14 +151,14 @@ on `master` or a `v*` tag, and needs the protected CI/CD variables
 ## Publishing on GitHub
 
 GitHub releases are never built on GitHub. `.github/workflows/release.yml`
-runs when a `v*` tag arrives (from `sync-github.ps1`) and calls
-`tools/release-github.ps1`, which downloads the GitLab release, checks every
+runs when a `v*` tag arrives (from `sync-github.py`) and calls
+`tools/release-github.py`, which downloads the GitLab release, checks every
 file against `SHA256SUMS.txt` and the pinned signature, and creates the GitHub
 release with the same name, notes and files. It needs no signing secrets. If
 the workflow cannot run, do the same by hand on a machine where `gh` is signed in:
 
 ```powershell
-.\tools\release-github.ps1 -Tag v1.1.5
+python tools\release-github.py -Tag v1.1.5
 ```
 
 The `VirusTotal reference` workflow then scans the GitHub release and attaches

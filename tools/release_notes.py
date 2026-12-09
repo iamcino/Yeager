@@ -18,9 +18,9 @@ mangled the Vietnamese 1.3.0 notes). All text shaping lives here:
   github-notes  shape the GitHub notes from a downloaded GitLab release
                 JSON file (bytes): append the mirror line, run the Gate
                 1 content checks, write the notes file, the title file
-                and the asset list file for tools/release-github.ps1.
+                and the asset list file for tools/release-github.py.
   publish-gitlab  post the verified notes file as a GitLab release
-                description for tools/release-gitlab.ps1.
+                description for tools/release-gitlab.py.
 
 Tokens come from process environment variables only
 (GITLAB_TOKEN / CI_JOB_TOKEN, GH_TOKEN / GITHUB_TOKEN), never from
