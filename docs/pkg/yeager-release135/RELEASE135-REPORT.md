@@ -42,3 +42,35 @@ Also: rust toolchains live in C:\Users\Garen\.rustup (I set RUSTUP_HOME for carg
 - Attempt9 facts: 30s heartbeat cadence lines 01:33:02, 01:33:34, 01:34:05, 01:34:36, 01:35:06, 01:35:37, 01:36:07, 01:36:39; dryrun9 incomplete (ended at Testing / compiling skrifa); RUNNER-FAIL PermissionError(13) at 01:36:46 (digest() caught only FileNotFoundError); runner patched by coordinator, sha256 EA4EE373D0A558422282A3BA701EEB66CBCE28598585B86E5C1CD68565066017.
 - Report restored from HEAD after runner .stale rename (stale files not committed).
 - Note: gw calls show intermittent ssh_dispatch_run_fatal timeouts to 100.99.99.9:2025 but succeed after retry.
+- heartbeat 01:44:07 CP-R2a dryrun10 pid 7628 alive=yes logbytes=675
+- heartbeat 01:44:37 CP-R2a dryrun10 pid 7628 alive=yes logbytes=770
+- heartbeat 01:45:07 CP-R2a dryrun10 pid 7628 alive=yes logbytes=828
+- heartbeat 01:45:37 CP-R2a dryrun10 pid 7628 alive=yes logbytes=892
+- heartbeat 01:46:08 CP-R2a dryrun10 pid 7628 alive=yes logbytes=920
+- heartbeat 01:46:39 CP-R2a dryrun10 pid 7628 alive=yes logbytes=950
+- heartbeat 01:47:09 CP-R2a dryrun10 pid 7628 alive=yes logbytes=950
+- heartbeat 01:47:41 CP-R2a dryrun10 pid 7628 alive=yes logbytes=980
+- heartbeat 01:48:28 CP-R2a dryrun10 pid 7628 alive=yes logbytes=1747
+- heartbeat 01:48:58 CP-R2a dryrun10 pid 7628 alive=yes logbytes=3708
+- heartbeat 01:49:28 CP-R2a dryrun10 pid 7628 alive=yes logbytes=3935
+- heartbeat 01:49:58 CP-R2a dryrun10 pid 7628 alive=yes logbytes=3976
+- heartbeat 01:50:31 CP-R2a dryrun10 pid 7628 alive=yes logbytes=4069
+- heartbeat 01:51:03 CP-R2a dryrun10 pid 7628 alive=yes logbytes=4299
+- heartbeat 01:51:39 CP-R2a dryrun10 pid 7628 alive=yes logbytes=4461
+- heartbeat 01:52:12 CP-R2a dryrun10 pid 7628 alive=yes logbytes=4484
+- heartbeat 01:53:30 CP-R2a dryrun10 pid 7628 alive=yes logbytes=5643
+- heartbeat 01:54:00 CP-R2a dryrun10 pid 7628 alive=yes logbytes=5803
+- heartbeat 01:54:30 CP-R2a dryrun10 pid 7628 alive=yes logbytes=5966
+- heartbeat 01:55:00 CP-R2a dryrun10 pid 7628 alive=yes logbytes=15134
+- heartbeat 01:55:30 CP-R2a dryrun10 pid 7628 alive=yes logbytes=24003
+
+## CP-R2a FAIL (attempt10, 2026-12-10 01:55)
+Dry run (release-gitlab.py -Ref dba99b2 -DryRun) FAILED in the Testing stage. Heartbeat cadence 30s held (lines above). Hange tests: 105 passed, 0 failed, 1 ignored. Then verbatim:
+
+    Running unittests src\main.rs (...\target\release-gitlab\debug\deps\yeager-5f180c506e0820ea.exe)
+    error: test failed, to rerun pass `-p yeager --bin yeager`
+    Caused by: could not execute process `...yeager-5f180c506e0820ea.exe` (never executed)
+    Caused by: The requested operation requires elevation. (os error 740)
+    cargo failed with exit code 101
+
+Classification: environment/permission block - the yeager bin test exe carries a requireAdministrator manifest and this seat is not elevated. I did not bypass it (no elevation attempt). Stop per spec; no publish performed. Logs: darius-r135-task\dryrun10.txt / dryrun10.err.txt. Needs coordinator decision (elevated seat or test-stage exemption).
