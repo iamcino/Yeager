@@ -74,3 +74,11 @@ Dry run (release-gitlab.py -Ref dba99b2 -DryRun) FAILED in the Testing stage. He
     cargo failed with exit code 101
 
 Classification: environment/permission block - the yeager bin test exe carries a requireAdministrator manifest and this seat is not elevated. I did not bypass it (no elevation attempt). Stop per spec; no publish performed. Logs: darius-r135-task\dryrun10.txt / dryrun10.err.txt. Needs coordinator decision (elevated seat or test-stage exemption).
+
+## Attempt11 R2 start
+
+- Time: 2026-12-10 02:05 +07. Claim 20261209T190043-9944be (claim-id.txt verified). Heartbeat OK (lease to 19:20:35Z).
+- Verified state: git log addae83 / 2c9fd30 / db4d918; no v1.3.5* tag. Report restored from git HEAD (runner .stale rename).
+- Attempt10 facts: CP-R2a dry run FAIL 01:55, os error 740 (yeager bin test never executed), cargo exit 101; hange 105 passed; addae83 pushed both hosts; terminal post 20261209T185630-047185.
+- Coordinator classification: E1 elevation mismatch (environment, not code). Evidence: crates/app/build.rs:44 requireAdministrator; r134 precedent RELEASE134-REPORT.md line 27 (schtasks lacked /RL HIGHEST).
+- Mechanism: elevated /RL HIGHEST scheduled task for dry run and publish.
