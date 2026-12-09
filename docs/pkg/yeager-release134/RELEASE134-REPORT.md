@@ -58,3 +58,18 @@
 - **README/docs screenshot refresh:** Refreshed all 6 screenshots in `assets/screenshots/` (`home.png`, `general.png`, `engine.png`, `tcp.png`, `dns.png`, `appearance.png`) from the shipped `1.3.4` binary (`6103c1bbf25e71b332202b796e4be51ca4d13a3c8bcbbbea55544cd98c53d357`) and spot-checked `assets/screenshots/home.png`.
 - **Cleanup & disk space:** Deleted temporary scheduled tasks (`Yeager-R134-Publish`, `Yeager-R134-R3-Step1`, `Yeager-R134-R3-Gen`, `Yeager-R134-R3-Upd`, `Yeager-R134-R3-Inst`, `Yeager-R134-R4-Shots`) and release staging directories `target\release-github` and `target\release-gitlab`. `C:` free space: `53.86 GB` -> `59.50 GB` (`+5.64 GB` freed). Kept `C:\projects\Yeager-r134-wt` (`release/1.3.4`) pending owner merge to `master`.
 - **Coordinator/web-lane handoff (outside Darius local scope):** Mel repo-refresh (Yeager thread), progress board delete+recreate fresh, and `hidden_files/` archival remain with Coordinator (Garen).
+
+## Fix Addendum (claim `20261209T041546-1ce715`)
+
+- **U1 - VirusTotal classification (`yeager.exe` `6103c1bbf25e71b332202b796e4be51ca4d13a3c8bcbbbea55544cd98c53d357`):** **FP** (false positive), checkpointed `20261209T042037-dc5e52`.
+  - **VT analysis (`virustotal-v1.3.4.json`, `2026-12-09T03:57:32Z`):** `malicious: 1`, `suspicious: 0`, `undetected: 62`, `timeout: 6`, `type-unsupported: 4`; single ML engine `Microsoft` (`Trojan:Win32/Wacatac.B!ml`, `method: blacklist`, `engine_version: 1.26110`, `engine_update: 20261208`); `Yeager-Setup-1.3.4.exe` `0/69`.
+  - **Live rescan / WDSI blockers:** No local `VT_API_KEY` (`virustotal.yml` only runs `GET /files/{sha}` in CI) and VT UI endpoint returned `HTTP 429 Too Many Requests`; `https://www.microsoft.com/en-us/wdsi/filesubmission` timed out / requires interactive browser+account. Local Windows Defender (`MpCmdRun.exe -Scan -ScanType 3`) on `C:\Program Files\Yeager\yeager.exe` found 0 threats (`DEFENDER_RC=0`).
+  - **Diff scope (`18dbcd9..d755c7a`):** 21 files changed (`9d6fbd6` cleanup docs, `9d7908c` `cino-ui 0.3.0 -> 0.3.1` + `app.slint` sidebar icons, `d755c7a` `1.3.3 -> 1.3.4` version/changelog bump); zero engine/network/Rust code changes; GitLab pipeline `3172820457` = `success`.
+  - **Authenticode + SHA256SUMS:** `C:\Program Files\Yeager\yeager.exe` SHA-256 `6103c1bbf25e71b332202b796e4be51ca4d13a3c8bcbbbea55544cd98c53d357` matches `SHA256SUMS.txt` and Authenticode thumbprint `9131F99C0B198E81FBA0F5818D0637B4A14D4CF1` (`CN=Yeager, O=Garen, C=VN`).
+- **U2 - Screenshot recapture (session 2, shipped `1.3.4` binary):** Recaptured all 6 pages with corrected sidebar coordinates (`x=90, y=36/94/134/174/214/254`), verified 6 distinct SHA-256 hashes and read-back every PNG confirming matching window title and sidebar selection:
+  - `home.png`: `453643edeeb8746730506b7b4936875fff733bf527ee91f75403fb91743666b2` (`Home`, `Yeager` selected)
+  - `general.png`: `dfe66b3f95bf442c2cea4c20523bf219c421076fd3a91fdcaee4c83fe44340be` (`General`, `General` selected)
+  - `engine.png`: `d2d0a7b9e5dede48481667c4b5b58c07b32903f382796a1875e24e34dee19ecd` (`Engine`, `Engine` selected)
+  - `tcp.png`: `fe84e04ade17922863b75460c4c3f83964099174dc2738d758c503283b71309f` (`TCP`, `TCP` selected)
+  - `dns.png`: `9e02ea4e4ec002bdd6c0026e622a73a72cce6209cb9764f0bb553a1419b882a6` (`DNS`, `DNS` selected)
+  - `appearance.png`: `d0928423d3cfffaf6ea7e370ca91ff6c6e3400efae4b2db174fe0ccd478bb93b` (`Appearance`, `Appearance` selected)
