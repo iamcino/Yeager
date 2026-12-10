@@ -8,6 +8,9 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Changed
+- Cửa sổ nay dùng khung native dùng chung, có nút phóng to và hỗ trợ Snap của Windows.
+
 ## [1.3.5] - 2026-12-10
 ### Added
 - Các ứng dụng AI (gồm Windsurf cho Devin) nay hoạt động bình thường khi Yeager đang bật - tên miền đăng nhập và API của chúng luôn đi qua Levi nguyên vẹn.

@@ -1,7 +1,7 @@
 import "../../../assets/fonts/BeVietnamPro-Regular.ttf";
 import "../../../assets/fonts/BeVietnamPro-SemiBold.ttf";
 
-import { Theme, Lang } from "@cino-ui";
+import { Theme, Lang, WindowFrame } from "@cino-ui";
 import { Icons } from "@cino-ui";
 import { GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, Swatch, TextField, ValueRow, LinkRow, PowerButton, Sidebar, SidebarBrand, SidebarItem, Page, TitleBar, WindowShell, ResizeFrame, ListSheet } from "@cino-ui";
 import { BrandMark } from "brand.slint";
@@ -35,9 +35,16 @@ export component MainWindow inherits Window {
     out property <float> min-width-px: 700;
     out property <float> min-height-px: 500;
 
+    // One frame value drives all kit surfaces, including the non-native fallback.
+    in property <WindowFrame> frame: {
+        active: true, resizable: true, minimize: true, maximize: true,
+        radius: Theme.r-window, caption-height: 44px, button-width: 46px,
+    };
+
     // --- Window chrome callbacks ---
     callback close-window();
     callback minimize-window();
+    callback maximize-window();
     callback drag-window();
     // 0 top, 1 bottom, 2 left, 3 right, 4 top-left, 5 top-right, 6 bottom-left, 7 bottom-right
     callback resize-window(int);
@@ -169,6 +176,7 @@ export component MainWindow inherits Window {
     // same arc, so the corner shows the desktop. The background is opaque and
     // no system backdrop is painted.
     WindowShell {
+        frame: root.frame;
         maximized: root.maximized;
 
         VerticalLayout {
@@ -276,6 +284,10 @@ export component MainWindow inherits Window {
                 // --- Content ---
                 VerticalLayout {
                     TitleBar {
+                        frame: root.frame;
+                        maximized: root.maximized;
+                        show-maximize: true;
+                        maximize => { root.maximize-window(); }
                         title: [Lang.t("Trang chính", "Home"), Lang.t("Hệ thống", "General"), "Engine", "TCP", "DNS", Lang.t("Giao diện", "Appearance")][root.page];
                         close => { root.close-window(); }
                         minimize => { root.minimize-window(); }
@@ -1166,6 +1178,7 @@ export component MainWindow inherits Window {
 
     // The window has no frame, so its edges and corners resize it here.
     ResizeFrame {
+        frame: root.frame;
         width: parent.width;
         height: parent.height;
         border-width: 1px;

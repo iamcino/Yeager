@@ -8,6 +8,9 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The window now uses the shared native frame, with a maximize button and Windows Snap support.
+
 ## [1.3.5] - 2026-12-10
 ### Added
 - AI apps (including Windsurf for Devin) now keep working while Yeager is active - their sign-in and API domains always pass through Levi untouched.
