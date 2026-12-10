@@ -1,147 +1,54 @@
-# Yeager on GitLab.
+# Yeager on GitLab (cino-group/yeager, the public mirror of the primary GitHub repository).
 #
-# Runs on the self-hosted Windows runner tagged "yeager-windows" (Garen-PC, shell executor,
-# PowerShell, running as LocalSystem; it also builds EasyKey). The runner needs the Visual
-# Studio C++ build tools, Inno Setup 6+ and the Windows SDK (signtool). Rust is installed by
-# the job itself into <runner folder>\rust the first time, so it does not depend on any
-# user's profile.
-#
-# check    every push and merge request: tests and a release build.
-# guard    author-guard backstop: runs tools/assert_main_authors.py on master
-#          pushes ONLY (BEFORE_SHA..SHA; empty or all-zero BEFORE_SHA fails closed).
-#          Never runs on Agent branches: scoping it wider would keep every
-#          pre-land pipeline permanently red. No allow_failure on this leg.
-# release  build, sign, installer, package and publish through tools/release-gitlab.py.
-#          Only run by hand, on master or a version tag; it never fails the pipeline.
-#          Releases are normally made from a developer machine with the same script
-#          (see docs/BUILD.md).
-#
-# Protected CI/CD variables used by the release job (Settings > CI/CD > Variables):
-#   CODESIGN_PFX_BASE64    the signing PFX, base64 (masked, protected)
-#   CODESIGN_PFX_PASSWORD  its password (masked, protected)
-#   GITLAB_TOKEN           optional; only if the job token may not create releases
-#
-# levi is excluded everywhere: it is never built for or shipped with a release.
+# MIRROR LEG ONLY (owner ruling 2026-12-10): GitHub is the primary host and runs the
+# full CI battery and the release workflow; this GitLab side verifies mirror integrity
+# only - the mirror main tip must equal GitHub main. No check / guard / release / vt
+# jobs remain here.
 
-stages: [test, release]
+stages: [integrity]
 
 default:
   tags: [yeager-windows]
 
 workflow:
   rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
-      when: never
     - if: $CI_COMMIT_BRANCH
     - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
 
 variables:
-  GIT_DEPTH: "0"
-  CARGO_TERM_COLOR: never
+  GIT_STRATEGY: none
+  GIT_TERMINAL_PROMPT: "0"
+  GCM_INTERACTIVE: Never
 
-# Windows PowerShell treats anything a native tool writes to stderr (cargo's progress) as an
-# error, so failures are judged by exit codes, not by $ErrorActionPreference.
-.rust: &rust |
-  $ErrorActionPreference = 'Continue'
-  $rust = Join-Path (Split-Path $env:CI_BUILDS_DIR) 'rust'
-  $env:RUSTUP_HOME = Join-Path $rust 'rustup'
-  $env:CARGO_HOME = Join-Path $rust 'cargo'
-  $env:Path = "$env:CARGO_HOME\bin;$env:Path"
-  # E4 (build_reliability v3): CI toolchains are immutable - installed once
-  # per runner, verified here, never mutated in-job. No rustup update or
-  # install runs in this anchor; a missing or drifted toolchain fails fast.
-  $pin = '1.99.1'
-  # Select the pinned toolchain explicitly: the lane default may drift
-  # (this runner's default is rustc 1.100.1); RUSTUP_TOOLCHAIN makes every
-  # rustup-shimmed call in the job resolve the pin, and the verify below
-  # fails fast naming the toolchain if the pin is not installed.
-  $env:RUSTUP_TOOLCHAIN = $pin
-  if (-not (Test-Path "$env:CARGO_HOME\bin\cargo.exe")) {
-    throw "pinned Rust $pin not installed on this runner (no cargo at $env:CARGO_HOME\bin) - install once per-runner; CI does not mutate RUSTUP_HOME (E4)"
-  }
-  $rustcVer = rustc --version
-  if ($LASTEXITCODE -ne 0) { throw "Rust is not available (selected toolchain $pin via RUSTUP_TOOLCHAIN)" }
-  if ($rustcVer -notmatch [regex]::Escape($pin)) {
-    throw "toolchain pin mismatch: expected rustc $pin, found '$rustcVer' - reinstall the pinned toolchain per-runner (E4)"
-  }
-  rustc --version
-  cargo --version
-  if ($LASTEXITCODE -ne 0) { throw 'Cargo is not available' }
-
-guard-main-authors:
-  stage: test
-  # master pushes only: Agent-branch pipelines must never run this job.
-  rules:
-    - if: $CI_COMMIT_BRANCH == "master" && $CI_PIPELINE_SOURCE != "merge_request_event"
-  variables:
-    GIT_DEPTH: "0"
+mirror-integrity:
+  stage: integrity
+  timeout: 2m
   script:
-    - $before = $env:CI_COMMIT_BEFORE_SHA
     - |
-      if (-not $before -or ($before -match '^0+$')) {
-        Write-Host "author-guard: CI_COMMIT_BEFORE_SHA is empty or all-zero ('$before'); failing closed instead of guessing a fallback range"
+      $ErrorActionPreference = 'Continue'
+      # Private GitHub access can use the runner's credential helper or a
+      # masked GITHUB_MIRROR_READ_TOKEN with read-only repository access.
+      if ($env:GITHUB_MIRROR_READ_TOKEN) {
+        $basic = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:$env:GITHUB_MIRROR_READ_TOKEN"))
+        $env:GIT_CONFIG_COUNT = '1'
+        $env:GIT_CONFIG_KEY_0 = 'http.https://github.com/.extraheader'
+        $env:GIT_CONFIG_VALUE_0 = "AUTHORIZATION: basic $basic"
+      }
+      $primary = @(git ls-remote https://github.com/iamcino/Yeager.git refs/heads/master 2>$null)
+      if ($LASTEXITCODE -ne 0 -or $primary.Count -ne 1 -or $primary[0] -notmatch '^([0-9a-f]{40})\s+refs/heads/master$') {
+        Write-Error 'Cannot read GitHub master; provision runner read access or GITHUB_MIRROR_READ_TOKEN'
         exit 1
       }
-      $range = "$before..$env:CI_COMMIT_SHA"
-      Write-Host "Author guard over $range"
-      python tools/assert_main_authors.py $range
-      if ($LASTEXITCODE -ne 0) { exit 1 }
-
-# Junk guard (Cino 2026-12-10): generated mass and scratch files must never
-# be tracked again. tools/junk-guard.py scans `git ls-files` once against a
-# generic pattern list (*.log anywhere, *-artifacts/ and dist/ paths,
-# root-level *-spec.md outside docs/) and fails on any match. Cheap (seconds,
-# the ls-files scan, no toolchain), so it runs on every pipeline beside check.
-# Twin of the GitHub junk-guard job (ci.yml).
-junk-guard:
-  stage: test
-  timeout: 5m
-  script:
-    - |
-      $python = Get-Command python -ErrorAction SilentlyContinue
-      if (-not $python) { $python = Get-Command python3 -ErrorAction SilentlyContinue }
-      if (-not $python) { throw 'Python 3 was not found on PATH.' }
-      & $python.Source tools/junk-guard.py
-      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-check:
-  stage: test
-  rules:
-    - if: $CI_COMMIT_TAG == null
-  timeout: 90m
-  script:
-    - *rust
-    - cargo test --locked --workspace --exclude levi
-    - if ($LASTEXITCODE -ne 0) { exit 1 }
-    - cargo build --locked --release -p yeager
-    - if ($LASTEXITCODE -ne 0) { exit 1 }
-  artifacts:
-    name: yeager-$CI_COMMIT_SHORT_SHA
-    paths: [target/release/yeager.exe]
-    expire_in: 1 week
-
-release:
-  stage: release
-  rules:
-    - if: $CI_COMMIT_TAG
-      when: manual
-      allow_failure: true
-    - if: $CI_COMMIT_BRANCH == "master" && $CI_PIPELINE_SOURCE != "merge_request_event"
-      when: manual
-      allow_failure: true
-  # the signing key never touches the disk outside this job's temp folder
-  script:
-    - *rust
-    - |
-      if (-not $env:CODESIGN_PFX_BASE64 -or -not $env:CODESIGN_PFX_PASSWORD) {
-        throw 'CODESIGN_PFX_BASE64 / CODESIGN_PFX_PASSWORD are not available. Make them protected variables and run on master or a protected tag.'
+      $primarySha = $Matches[1]
+      $mirror = @(git ls-remote $env:CI_REPOSITORY_URL refs/heads/master 2>$null)
+      if ($LASTEXITCODE -ne 0 -or $mirror.Count -ne 1 -or $mirror[0] -notmatch '^([0-9a-f]{40})\s+refs/heads/master$') {
+        Write-Error 'Cannot read GitLab mirror master'
+        exit 1
       }
-      $pfx = Join-Path $env:TEMP "yeager-$env:CI_JOB_ID.pfx"
-      [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CODESIGN_PFX_BASE64))
-      try {
-        python tools\release-gitlab.py -Repo $env:CI_PROJECT_DIR -Ref $env:CI_COMMIT_SHA -PfxPath $pfx
-        if ($LASTEXITCODE -ne 0) { throw "release-gitlab.py failed with exit code $LASTEXITCODE" }
-      } finally {
-        Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+      $mirrorSha = $Matches[1]
+      Write-Host "GitHub master=$primarySha GitLab master=$mirrorSha"
+      if ($primarySha -ne $mirrorSha) {
+        Write-Error 'Mirror master differs from GitHub master'
+        exit 1
       }
+      Write-Host 'PASS mirror-integrity'
