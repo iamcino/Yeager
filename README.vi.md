@@ -19,7 +19,11 @@ Engine kết nối, tối ưu TCP và DNS mã hóa trong một ứng dụng gố
 
 Trang phát hành: [GitHub](https://github.com/iamcino/Yeager/releases) · [GitLab](https://gitlab.com/cino-group/yeager/-/releases) · [Có gì mới](CHANGELOG.vi.md) · [Báo lỗi](https://github.com/iamcino/Yeager/issues)
 
-<img src="assets/screenshots/home.png" width="460" alt="Trang chính của Yeager">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/home-dark.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/home-light.jpg">
+  <img src="assets/screenshots/home-dark.jpg" width="460" alt="Trang chính của Yeager">
+</picture>
 
 </div>
 

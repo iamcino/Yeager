@@ -19,7 +19,11 @@ A connection engine, TCP tuning and encrypted DNS in a single native app. Not a 
 
 Releases: [GitHub](https://github.com/iamcino/Yeager/releases) · [GitLab](https://gitlab.com/cino-group/yeager/-/releases) · [What's new](CHANGELOG.md) · [Report a bug](https://github.com/iamcino/Yeager/issues)
 
-<img src="assets/screenshots/home.png" width="460" alt="Yeager home page">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/home-dark.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/home-light.jpg">
+  <img src="assets/screenshots/home-dark.jpg" width="460" alt="Yeager home page">
+</picture>
 
 </div>
 
