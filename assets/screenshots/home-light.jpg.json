@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "source_commit": "ecdfb5e10e63b5e61c3d030db572d46fd90ebe63",
+  "executable": "target/debug/yeager.exe (identical renamed launch copy)",
+  "executable_sha256": "138bcb980507b84bb78f5af00afff757f0a2a03f1f75da56d47e364e971f5f70",
+  "image_sha256": "ae54727347865dda1f06672a2cdd9df3cce27663fbe2345fef8f6dc6314e2e1f",
+  "image_format": "JPEG",
+  "capture_method": "Computer Use window screenshot",
+  "theme": "light",
+  "locale": "en",
+  "window_logical_size": [
+    860,
+    600
+  ],
+  "image_pixel_size": [
+    860,
+    600
+  ],
+  "dpi": 96,
+  "dpi_scale": 1,
+  "text_scale": "100% (no per-user TextScaleFactor override)",
+  "captured_at": "2026-12-10T15:54:48.083Z",
+  "rules": [
+    "UX-NATIVE-01",
+    "UX-COLOR-01",
+    "UX-TEXT-01"
+  ],
+  "behavior": "Screenshot proves appearance only; interactive behavior separately recorded"
+}

@@ -3,7 +3,7 @@
 //! region, plus the DWM round preference). The system backdrop stays off
 //! (`DWMSBT_NONE`) so the corner cut shows the desktop.
 
-use crate::{MainWindow, Theme};
+use crate::{MainWindow, Theme, WindowFrame};
 use common::lang::tr;
 use common::t;
 use muda::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -219,13 +219,39 @@ fn shown(ui: &MainWindow) -> Shown {
 }
 
 
-/// Brings the window back from the tray (or from minimized) to the front,
-/// then re-applies the kit window chrome (a show drops the native region).
+/// One native binding for the lifetime of the window. Geometry and visual state
+/// are supplied by the kit, while the brand remains an app action.
+pub fn bind_frame(ui: &MainWindow) -> slint::Timer {
+    let config = cino_ui::windows::FrameConfig {
+        radius: ui.global::<Theme>().get_r_window() as i32,
+        // Sidebar is 220 DIP wide; its brand starts at y=14 and is 44 DIP high.
+        // Exclude the whole sidebar slice of the caption so brand clicks work.
+        exclusions: vec![[0, 0, 220, 58]],
+        ..Default::default()
+    };
+    cino_ui::windows::bind_frame(ui, config, |ui, config, state| {
+        ui.set_frame(WindowFrame {
+            native: state.native,
+            active: state.active,
+            maximized: state.maximized,
+            resizable: config.resizable,
+            minimize: config.minimize,
+            maximize: config.maximize,
+            radius: config.radius as f32,
+            caption_height: config.caption_height as f32,
+            button_width: config.button_width as f32,
+            hover_hit: state.hover_hit,
+            pressed_hit: state.pressed_hit,
+        });
+    })
+}
+
+/// Brings the window back from the tray (or from minimized) to the front.
+/// The retained kit binding owns the native region across show/resize events.
 pub fn show(ui: &MainWindow) {
     let _ = ui.show();
     ui.window().set_minimized(false);
     crate::ensure_valid_window_size(ui);
-    let _ = cino_ui::windows::apply_chrome(ui.window(), None);
     use slint::winit_030::WinitWindowAccessor;
     ui.window().with_winit_window(|win| win.focus_window());
 }

@@ -254,6 +254,26 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    {
+        let w = ui.as_weak();
+        ui.on_maximize_window(move || {
+            if let Some(ui) = w.upgrade() {
+                ui.window().set_maximized(!ui.window().is_maximized());
+            }
+        });
+    }
+    // Native close (caption, Alt+F4 and system menu) follows the same tray policy
+    // as the Slint keyboard callback, including saving restored window geometry.
+    {
+        let w = ui.as_weak();
+        ui.window().on_close_requested(move || {
+            if let Some(ui) = w.upgrade() {
+                ui.invoke_close_window();
+            }
+            slint::CloseRequestResponse::KeepWindowShown
+        });
+    }
+
     // --- Engine toggle ---
     {
         let w = ui.as_weak();
@@ -1219,7 +1239,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.show()?;
     ensure_valid_window_size(&ui);
     #[cfg(windows)]
-    cino_ui::windows::apply_chrome_when_ready(&ui);
+    let frame_binding = platform::bind_frame(&ui);
     #[cfg(windows)]
     platform::chrome_error_probe();
 
@@ -1233,6 +1253,8 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     remember_window_size(&ui, &mut cfg.borrow_mut());
     let _ = ui.hide();
+    #[cfg(windows)]
+    drop(frame_binding);
     #[cfg(windows)]
     drop(tray);
 
