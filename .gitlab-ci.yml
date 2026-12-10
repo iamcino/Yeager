@@ -102,7 +102,7 @@ check:
   artifacts:
     name: yeager-$CI_COMMIT_SHORT_SHA
     paths: [target/release/yeager.exe]
-    expire_in: 2 weeks
+    expire_in: 1 week
 
 release:
   stage: release
