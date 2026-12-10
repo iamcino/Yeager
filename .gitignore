@@ -2,6 +2,13 @@
 /target/
 /dist/
 
+# Generated mass and scratch never tracked (CI junk-guard is the backstop).
+# /target and /dist are already above; these catch nested and sibling dirs.
+**/target/
+**/dist/
+*-artifacts/
+*.log
+
 # IDE / editor
 .vs/
 .idea/

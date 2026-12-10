@@ -88,6 +88,23 @@ guard-main-authors:
       python tools/assert_main_authors.py $range
       if ($LASTEXITCODE -ne 0) { exit 1 }
 
+# Junk guard (Cino 2026-12-10): generated mass and scratch files must never
+# be tracked again. tools/junk-guard.py scans `git ls-files` once against a
+# generic pattern list (*.log anywhere, *-artifacts/ and dist/ paths,
+# root-level *-spec.md outside docs/) and fails on any match. Cheap (seconds,
+# the ls-files scan, no toolchain), so it runs on every pipeline beside check.
+# Twin of the GitHub junk-guard job (ci.yml).
+junk-guard:
+  stage: test
+  timeout: 5m
+  script:
+    - |
+      $python = Get-Command python -ErrorAction SilentlyContinue
+      if (-not $python) { $python = Get-Command python3 -ErrorAction SilentlyContinue }
+      if (-not $python) { throw 'Python 3 was not found on PATH.' }
+      & $python.Source tools/junk-guard.py
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
 check:
   stage: test
   rules:
