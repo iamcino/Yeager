@@ -1,145 +1,11 @@
 import "../../../assets/fonts/BeVietnamPro-Regular.ttf";
 import "../../../assets/fonts/BeVietnamPro-SemiBold.ttf";
 
-import { Theme } from "theme.slint";
-import { Lang } from "lang.slint";
-import { Icons, Icon, IconData } from "@cino-ui";
-import { DomainListSheet } from "domain_list_sheet.slint";
-import { GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, Swatch, TextField, ValueRow, LinkRow, PowerButton, ScrollBar, BrandMark } from "widgets.slint";
-export { Theme } from "theme.slint";
-export { Lang } from "lang.slint";
-
-// A Windows-style caption button (minimize / close) on the right of the bar.
-component CaptionButton {
-    in property <bool> danger;
-    in property <string> commands;
-    callback clicked();
-    width: 46px;
-
-    Rectangle {
-        background: ta.pressed
-            ? (root.danger ? #c42b1c : Theme.sidebar-sel.darker(20%))
-            : ta.has-hover ? (root.danger ? #e81123 : Theme.sidebar-sel) : transparent;
-        animate background { duration: 80ms; }
-    }
-    Path {
-        width: 10px;
-        height: 10px;
-        viewbox-width: 10;
-        viewbox-height: 10;
-        commands: root.commands;
-        stroke: root.danger && ta.has-hover ? #ffffff : Theme.label;
-        stroke-width: 1px;
-    }
-    ta := TouchArea { clicked => { root.clicked(); } }
-}
-
-// Self-drawn title bar over the content pane, so the sidebar runs the full
-// height of the window. The title (the current page) is centred on the bar, the empty area drags the frameless window, and
-// minimize / close sit on the right as on Windows.
-component TitleBar {
-    in property <string> title;
-    callback close();
-    callback minimize();
-    callback drag();
-    height: 44px;
-
-    TouchArea {
-        pointer-event(e) => {
-            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
-                root.drag();
-            }
-        }
-    }
-
-    Text {
-        text: root.title;
-        font-size: Theme.fs-body;
-        font-weight: 600;
-        color: Theme.label2;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    HorizontalLayout {
-        x: parent.width - self.width;
-        width: self.preferred-width;
-        CaptionButton {
-            commands: "M 0 5 L 10 5";
-            clicked => { root.minimize(); }
-        }
-        CaptionButton {
-            danger: true;
-            commands: "M 0 0 L 10 10 M 10 0 L 0 10";
-            clicked => { root.close(); }
-        }
-    }
-}
-
-// Sidebar icon drawn as vector paths (24-unit grid). Paths instead of
-// colorized SVG images: the GPU renderer now and then drew those with pieces
-// missing.
-
-// Sidebar entry. The icon sits in a fixed 18px box so every label starts at
-// the same x, whatever the glyph.
-component SidebarItem {
-    in property <string> text;
-    in property <IconData> icon;
-    in property <bool> selected;
-    callback clicked();
-    height: 36px;
-    Rectangle {
-        background: root.selected ? Theme.sidebar-sel : transparent;
-        border-radius: Theme.r-control;
-        animate background { duration: 100ms; }
-        HorizontalLayout {
-            padding-left: 12px;
-            padding-right: 12px;
-            spacing: 10px;
-            VerticalLayout {
-                alignment: center;
-                Icon {
-                    icon: root.icon;
-                    color: root.selected ? Theme.accent : Theme.label2;
-                }
-            }
-            Text {
-                text: root.text;
-                font-size: Theme.fs-body;
-                font-weight: root.selected ? 600 : 400;
-                vertical-alignment: center;
-                color: Theme.label;
-                horizontal-stretch: 1;
-            }
-        }
-        TouchArea { clicked => { root.clicked(); } }
-    }
-}
-
-// One settings page: scrolls on its own, with the overlay scrollbar. Each page
-// gets its own Flickable because a layout inside an `if` would not follow the
-// width, so wrapped rows would be cut off at the bottom of the scroll range.
-component Page {
-    content := Flickable {
-        width: parent.width;
-        height: parent.height;
-        content-width: self.width;
-        VerticalLayout {
-            padding: 24px;
-            spacing: 18px;
-            alignment: start;
-            @children
-        }
-    }
-    ScrollBar {
-        x: parent.width - self.width - 4px;
-        y: 6px;
-        height: parent.height - 12px;
-        viewport-y <=> content.content-y;
-        viewport-height: content.content-height;
-        visible-height: content.height;
-    }
-}
+import { Theme, Lang } from "@cino-ui";
+import { Icons } from "@cino-ui";
+import { GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, Swatch, TextField, ValueRow, LinkRow, PowerButton, Sidebar, SidebarBrand, SidebarItem, Page, TitleBar, WindowShell, ResizeFrame, ListSheet } from "@cino-ui";
+import { BrandMark } from "brand.slint";
+export { Theme, Lang } from "@cino-ui";
 
 // One address on the network card; long IPv6 addresses are cut with "…".
 component AddressRow inherits Row {
@@ -153,17 +19,6 @@ component AddressRow inherits Row {
         horizontal-alignment: right;
         overflow: elide;
         min-width: 0;
-    }
-}
-
-// A strip along an edge of the frameless window that starts a resize.
-component ResizeEdge inherits TouchArea {
-    in property <int> edge;
-    callback resize(int);
-    pointer-event(e) => {
-        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
-            root.resize(root.edge);
-        }
     }
 }
 
@@ -310,146 +165,111 @@ export component MainWindow inherits Window {
 
     in-out property <int> page: 0;
 
-    // Rounded, bordered shell. A window region clips the HWND to this same radius,
-    // so the corner cut shows the desktop. The window background is
-    // opaque and no system backdrop is painted.
-    Rectangle {
-        border-radius: Theme.r-window;
-        background: Theme.window-bg;
-        border-width: 1px;
-        border-color: Theme.separator;
-        clip: true;
+    // Rounded, bordered shell from the kit; the native window region cuts the
+    // same arc, so the corner shows the desktop. The background is opaque and
+    // no system backdrop is painted.
+    WindowShell {
+        maximized: root.maximized;
 
         VerticalLayout {
             HorizontalLayout {
                 // --- Sidebar --- (full height; its empty areas drag the window)
-                Rectangle {
-                    width: 220px;
-                    background: Theme.sidebar-bg;
-                    TouchArea {
-                        pointer-event(e) => {
-                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
-                                root.drag-window();
-                            }
+                Sidebar {
+                    drag => { root.drag-window(); }
+
+                    // Brand: opens the home page (power button + status).
+                    SidebarBrand {
+                        text: "Yeager";
+                        selected: root.page == 0;
+                        clicked => { root.page = 0; }
+                        BrandMark {
+                            width: 28px;
+                            height: 28px;
                         }
                     }
-                    VerticalLayout {
-                        padding: 12px;
-                        // Brand row sits a little below the title bar line so it
-                        // has room to breathe at the top of the sidebar.
-                        padding-top: 14px;
-                        spacing: 4px;
+                    Rectangle { height: 10px; }
 
-                        // Brand: opens the home page (power button + status).
-                        Rectangle {
-                            height: 44px;
-                            border-radius: Theme.r-control;
-                            background: root.page == 0 ? Theme.sidebar-sel : brand-ta.has-hover ? Theme.separator : transparent;
-                            HorizontalLayout {
-                                padding-left: 8px;
-                                spacing: 10px;
-                                VerticalLayout {
-                                    alignment: center;
-                                    BrandMark {
-                                        width: 28px;
-                                        height: 28px;
-                                    }
-                                }
-                                Text {
-                                    text: "Yeager";
-                                    font-size: Theme.fs-title;
-                                    font-weight: 700;
-                                    color: Theme.label;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                }
-                            }
-                            brand-ta := TouchArea { clicked => { root.page = 0; } }
-                        }
-                        Rectangle { height: 10px; }
+                    SidebarItem { text: Lang.t("Hệ thống", "General"); icon: Icons.settings; selected: root.page == 1; clicked => { root.page = 1; } }
+                    SidebarItem { text: "Engine"; icon: Icons.pack-shield; selected: root.page == 2; clicked => { root.page = 2; } }
+                    SidebarItem { text: "TCP"; icon: Icons.pack-bolt; selected: root.page == 3; clicked => { root.page = 3; } }
+                    SidebarItem { text: "DNS"; icon: Icons.pack-globe; selected: root.page == 4; clicked => { root.page = 4; } }
+                    SidebarItem { text: Lang.t("Giao diện", "Appearance"); icon: Icons.theme; selected: root.page == 5; clicked => { root.page = 5; } }
 
-                        SidebarItem { text: Lang.t("Hệ thống", "General"); icon: Icons.settings; selected: root.page == 1; clicked => { root.page = 1; } }
-                        SidebarItem { text: "Engine"; icon: Icons.pack-shield; selected: root.page == 2; clicked => { root.page = 2; } }
-                        SidebarItem { text: "TCP"; icon: Icons.pack-bolt; selected: root.page == 3; clicked => { root.page = 3; } }
-                        SidebarItem { text: "DNS"; icon: Icons.pack-globe; selected: root.page == 4; clicked => { root.page = 4; } }
-                        SidebarItem { text: Lang.t("Giao diện", "Appearance"); icon: Icons.theme; selected: root.page == 5; clicked => { root.page = 5; } }
+                    Rectangle { } // push status to bottom
 
-                        Rectangle { } // push status to bottom
-
-                        // A newer version is out: one click offers it.
-                        Rectangle {
-                            visible: root.update-version != "";
-                            height: self.visible ? 34px : 0px;
-                            border-radius: Theme.r-control;
-                            background: update-ta.has-hover ? #34c75940 : #34c75926;
-                            HorizontalLayout {
-                                padding-left: 12px;
-                                Text {
-                                    text: Lang.t("↑ Cập nhật lên ", "↑ Update to ") + root.update-version;
-                                    vertical-alignment: center;
-                                    font-size: Theme.fs-sub;
-                                    font-weight: 600;
-                                    color: #34c759;
-                                }
-                            }
-                            update-ta := TouchArea { clicked => { root.update-dialog = 1; } }
-                        }
-
-                        // The network Yeager is running on.
+                    // A newer version is out: one click offers it.
+                    Rectangle {
+                        visible: root.update-version != "";
+                        height: self.visible ? 34px : 0px;
+                        border-radius: Theme.r-control;
+                        background: update-ta.has-hover ? #34c75940 : #34c75926;
                         HorizontalLayout {
-                            visible: root.isp != "";
-                            height: self.visible ? 26px : 0px;
                             padding-left: 12px;
-                            padding-right: 12px;
                             Text {
-                                text: Lang.t("Nhà mạng", "ISP");
-                                vertical-alignment: center;
-                                font-size: Theme.fs-sub;
-                                color: Theme.label2;
-                                horizontal-stretch: 1;
-                            }
-                            Text {
-                                text: root.isp;
+                                text: Lang.t("↑ Cập nhật lên ", "↑ Update to ") + root.update-version;
                                 vertical-alignment: center;
                                 font-size: Theme.fs-sub;
                                 font-weight: 600;
-                                color: Theme.label;
-                                overflow: elide;
+                                color: #34c759;
                             }
                         }
+                        update-ta := TouchArea { clicked => { root.update-dialog = 1; } }
+                    }
 
-                        // Live status footer
-                        Rectangle {
-                            height: 34px;
-                            border-radius: Theme.r-control;
-                            background: root.engine-active ? #34c75926 : Theme.sidebar-sel;
-                            HorizontalLayout {
-                                padding-left: 12px;
-                                spacing: 8px;
-                                alignment: start;
-                                VerticalLayout {
-                                    alignment: center;
-                                    Rectangle {
-                                        width: 8px; height: 8px; border-radius: 4px;
-                                        background: root.engine-active ? #34c759 : Theme.label2;
-                                    }
-                                }
-                                Text {
-                                    text: root.engine-status;
-                                    vertical-alignment: center;
-                                    font-size: Theme.fs-sub;
-                                    font-weight: 600;
-                                    color: root.engine-active ? #34c759 : Theme.label2;
-                                }
-                            }
-                        }
-                        if root.engine-active && root.stats-rst-silenced > 0: Text {
-                            text: Lang.t("Đã chặn " + root.stats-rst-silenced + " lần ngắt kết nối bất thường", "Blocked " + root.stats-rst-silenced + " abnormal connection resets");
+                    // The network Yeager is running on.
+                    HorizontalLayout {
+                        visible: root.isp != "";
+                        height: self.visible ? 26px : 0px;
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        Text {
+                            text: Lang.t("Nhà mạng", "ISP");
+                            vertical-alignment: center;
                             font-size: Theme.fs-sub;
                             color: Theme.label2;
-                            wrap: word-wrap;
-                            horizontal-alignment: center;
+                            horizontal-stretch: 1;
                         }
+                        Text {
+                            text: root.isp;
+                            vertical-alignment: center;
+                            font-size: Theme.fs-sub;
+                            font-weight: 600;
+                            color: Theme.label;
+                            overflow: elide;
+                        }
+                    }
+
+                    // Live status footer
+                    Rectangle {
+                        height: 34px;
+                        border-radius: Theme.r-control;
+                        background: root.engine-active ? #34c75926 : Theme.sidebar-sel;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            spacing: 8px;
+                            alignment: start;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 8px; height: 8px; border-radius: 4px;
+                                    background: root.engine-active ? #34c759 : Theme.label2;
+                                }
+                            }
+                            Text {
+                                text: root.engine-status;
+                                vertical-alignment: center;
+                                font-size: Theme.fs-sub;
+                                font-weight: 600;
+                                color: root.engine-active ? #34c759 : Theme.label2;
+                            }
+                        }
+                    }
+                    if root.engine-active && root.stats-rst-silenced > 0: Text {
+                        text: Lang.t("Đã chặn " + root.stats-rst-silenced + " lần ngắt kết nối bất thường", "Blocked " + root.stats-rst-silenced + " abnormal connection resets");
+                        font-size: Theme.fs-sub;
+                        color: Theme.label2;
+                        wrap: word-wrap;
+                        horizontal-alignment: center;
                     }
                 }
 
@@ -1233,26 +1053,45 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Domain list sheet, over the whole window.
-        if root.domain-sheet != 0: DomainListSheet {
-            width: parent.width;
-            height: parent.height;
+        // Domain list sheet, over the whole window, from the kit.
+        if root.domain-sheet != 0: ListSheet {
             title: root.domain-sheet == 1
                 ? Lang.t("Tên miền loại trừ tùy chỉnh", "Custom Excluded Domains")
                 : Lang.t("Danh sách tên miền được xử lý", "Target Domain List");
             description: root.domain-sheet == 1
                 ? Lang.t("Các tên miền này được giữ nguyên, không áp dụng hồ sơ ổn định kết nối. Áp dụng cả tên miền con.", "These domains are left untouched; no connection profile is applied. Subdomains are included.")
                 : Lang.t("Yeager chỉ áp dụng hồ sơ ổn định kết nối cho các tên miền trong danh sách này. Áp dụng cả tên miền con.", "Yeager applies its connection profile only to the domains in this list. Subdomains are included.");
-            domains: root.domain-sheet == 1 ? root.excluded-domains : root.hosts;
-            show-import-button: root.domain-sheet == 2 && root.scope == 1;
+            items: root.domain-sheet == 1 ? root.excluded-domains : root.hosts;
+            placeholder: Lang.t("vi-du.com hoặc *.vi-du.com", "example.com or *.example.com");
+            count-text: root.domain-sheet == 1
+                ? Lang.t(root.excluded-domains.length + " tên miền", root.excluded-domains.length + (root.excluded-domains.length == 1 ? " domain" : " domains"))
+                : Lang.t(root.hosts.length + " tên miền", root.hosts.length + (root.hosts.length == 1 ? " domain" : " domains"));
+            empty-text: Lang.t("Chưa có tên miền nào", "No domains yet");
+            hint: Lang.t("Enter để thêm · Delete xoá dòng đang chọn · Esc để đóng", "Enter adds · Delete removes the selected row · Esc closes");
+            add-text: Lang.t("Thêm", "Add");
+            done-text: Lang.t("Xong", "Done");
             error: root.domain-error;
             highlight: root.domain-highlight;
-            add-domain(t) => { root.domain-add(root.domain-sheet, t); }
-            remove-domain(d) => { root.domain-remove(root.domain-sheet, d); }
-            import-suggested(k) => { root.domain-import(k); }
+            add(text) => { root.domain-add(root.domain-sheet, text); }
+            remove(domain) => { root.domain-remove(root.domain-sheet, domain); }
             close => {
                 root.domain-sheet-closed();
                 root.domain-sheet = 0;
+            }
+            if root.domain-sheet == 2 && root.scope == 1: HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: Lang.t("Nhập danh sách gợi ý", "Import suggestions");
+                    font-size: Theme.fs-body;
+                    color: Theme.label;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                PillButton { text: "Steam"; clicked => { root.domain-import("steam"); } }
+                PillButton { text: Lang.t("Game", "Games"); clicked => { root.domain-import("game"); } }
+                PillButton { text: Lang.t("Điều khiển từ xa", "Remote tools"); clicked => { root.domain-import("remote"); } }
+                PillButton { text: Lang.t("Tất cả", "All"); clicked => { root.domain-import("all"); } }
             }
         }
 
@@ -1326,12 +1165,11 @@ export component MainWindow inherits Window {
     }
 
     // The window has no frame, so its edges and corners resize it here.
-    ResizeEdge { edge: 0; x: 8px; y: 0; width: parent.width - 16px; height: 5px; mouse-cursor: ns-resize; resize(e) => { root.resize-window(e); } }
-    ResizeEdge { edge: 1; x: 8px; y: parent.height - 5px; width: parent.width - 16px; height: 5px; mouse-cursor: ns-resize; resize(e) => { root.resize-window(e); } }
-    ResizeEdge { edge: 2; x: 0; y: 8px; width: 5px; height: parent.height - 16px; mouse-cursor: ew-resize; resize(e) => { root.resize-window(e); } }
-    ResizeEdge { edge: 3; x: parent.width - 5px; y: 8px; width: 5px; height: parent.height - 16px; mouse-cursor: ew-resize; resize(e) => { root.resize-window(e); } }
-    ResizeEdge { edge: 4; x: 0; y: 0; width: 8px; height: 8px; mouse-cursor: nwse-resize; resize(e) => { root.resize-window(e); } }
-    ResizeEdge { edge: 5; x: parent.width - 8px; y: 0; width: 8px; height: 8px; mouse-cursor: nesw-resize; resize(e) => { root.resize-window(e); } }
-    ResizeEdge { edge: 6; x: 0; y: parent.height - 8px; width: 8px; height: 8px; mouse-cursor: nesw-resize; resize(e) => { root.resize-window(e); } }
-    ResizeEdge { edge: 7; x: parent.width - 8px; y: parent.height - 8px; width: 8px; height: 8px; mouse-cursor: nwse-resize; resize(e) => { root.resize-window(e); } }
+    ResizeFrame {
+        width: parent.width;
+        height: parent.height;
+        border-width: 1px;
+        maximized: root.maximized;
+        resize(e) => { root.resize-window(e); }
+    }
 }
