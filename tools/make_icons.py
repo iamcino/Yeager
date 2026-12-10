@@ -15,7 +15,7 @@ Produces:
                                mask and a wing mask: while Yeager is on, the
                                app paints the rim and the wing in the UI accent
 
-The sidebar mark is drawn by the app itself (BrandMark in widgets.slint) from
+The sidebar mark is drawn by the app itself (BrandMark in ui/brand.slint) from
 the same wing path, so it follows the accent too.
 
 Run from the repo root:  python3 tools/make_icons.py

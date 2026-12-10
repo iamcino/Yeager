@@ -12,12 +12,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::WindowsAndMessaging::SM_CXSMICON;
-
-/// Resource id of the application icon embedded by `build.rs`.
-const ICON_RESOURCE: u16 = 1;
 
 /// The tray icon and the menu items we react to by id.
 pub struct TrayState {
@@ -223,12 +219,13 @@ fn shown(ui: &MainWindow) -> Shown {
 }
 
 
-/// Brings the window back from the tray (or from minimized) to the front.
+/// Brings the window back from the tray (or from minimized) to the front,
+/// then re-applies the kit window chrome (a show drops the native region).
 pub fn show(ui: &MainWindow) {
     let _ = ui.show();
     ui.window().set_minimized(false);
     crate::ensure_valid_window_size(ui);
-    apply_window_chrome(ui);
+    let _ = cino_ui::windows::apply_chrome(ui.window(), None);
     use slint::winit_030::WinitWindowAccessor;
     ui.window().with_winit_window(|win| win.focus_window());
 }
@@ -378,56 +375,15 @@ fn update_badge(rgba: &mut [u8], size: usize) {
     }
 }
 
-/// Returns the native handle of the Slint window, once it has been created.
-fn hwnd(ui: &MainWindow) -> Option<HWND> {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use slint::winit_030::WinitWindowAccessor;
-    ui.window()
-        .with_winit_window(|win| match win.window_handle().ok()?.as_raw() {
-            RawWindowHandle::Win32(h) => Some(h.hwnd.get() as HWND),
-            _ => None,
-        })
-        .flatten()
-}
-
-/// Selects the winit backend with the Windows 11 round corner preference set
-/// at HWND creation, so DWM reads `DWMWCP_ROUND` from the first frame on
-/// hosts where DWM rounds windows at all. The window region applied by
-/// `apply_window_chrome` is what makes the corners round everywhere, including
-/// hosts where DWM rounds nothing (no hardware GPU: VMs, basic display
-/// adapters). `SLINT_BACKEND` still picks the renderer. Must run before the
-/// first Slint component is created; on failure Slint falls back to its default.
-pub fn select_backend() {
-    cino_ui::windows::select_backend();
-}
-
-/// Applies the window chrome as soon as the winit window exists. Slint creates
-/// the HWND lazily once the event loop runs, so at the first `ui.show()` there
-/// is no HWND yet and a direct `apply_window_chrome` call is a no-op.
-pub fn apply_window_chrome_when_ready(ui: &MainWindow) {
-    use slint::winit_030::WinitWindowAccessor;
-    apply_window_chrome(ui);
-    let w = ui.as_weak();
-    let _ = slint::spawn_local(async move {
-        let Some(ui) = w.upgrade() else { return };
-        if ui.window().winit_window().await.is_ok() {
-            apply_window_chrome(&ui);
-        }
-    });
-}
-
-/// Sets the title-bar/taskbar icons from the embedded `.ico` at the sizes
-/// Windows asks for at this window's DPI, then applies the kit window chrome
-/// (round-rect region + DWM preferences). Does nothing until the HWND exists;
-/// see `apply_window_chrome_when_ready`.
-pub fn apply_window_chrome(ui: &MainWindow) {
-    if let Some(hwnd) = hwnd(ui) {
-        let _ = cino_ui::windows::apply_window_chrome_with(hwnd as isize, Some(ICON_RESOURCE));
+/// Acceptance probe for the kit's fail-open contract: with
+/// `YEAGER_CHROME_FORCE_ERROR` set, force the DWM rejection path once. The
+/// result is discarded, so the window stays up and the normal chrome still
+/// applies afterwards.
+pub fn chrome_error_probe() {
+    if std::env::var_os("YEAGER_CHROME_FORCE_ERROR").is_some() {
+        let _ = cino_ui::windows::apply_window_chrome(1);
     }
 }
-
-/// `DWM_BLURBEHIND` flags. `DWM_BB_ENABLE` alone, with `fEnable` false, clears
-/// the blur-behind state winit installed for a transparent window.
 
 /// Marks a running Yeager in this logon session.
 const INSTANCE_MUTEX: &str = "Local\\Yeager_SingleInstance_Mutex";
@@ -589,5 +545,16 @@ pub fn show_unsupported_os_dialog(build: u32) {
     ));
     unsafe {
         MessageBoxW(std::ptr::null_mut(), msg.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn chrome_fails_open_without_a_live_hwnd() {
+        // Missing HWND (early call) and a bogus HWND (forced DWM rejection)
+        // both return Err; neither aborts the process.
+        assert!(cino_ui::windows::apply_window_chrome(0).is_err());
+        assert!(cino_ui::windows::apply_window_chrome(1).is_err());
     }
 }
