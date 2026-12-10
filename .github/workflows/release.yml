@@ -1,37 +1,128 @@
-# Publish a Yeager release on GitHub with the same files as the GitLab release.
+# Build and publish a Yeager release on GitHub (hosted build). GitHub is the primary
+# release host; GitLab is the mirror leg (mirror-integrity only).
 #
-# Releases are built and signed once, on GitLab (tools/release-gitlab.py). When the release tag
-# reaches this repository (tools/sync-github.py mirrors GitLab's master and v* tags), this
-# workflow downloads that GitLab release, checks the hashes and the pinned Yeager signature, and
-# creates the GitHub release with identical files (tools/release-github.py). No signing key is
-# needed here. It can also be started by hand for an existing tag.
+# The build runs in the `release` Environment: the signing PFX lives there as
+# CODESIGN_PFX_BASE64 / CODESIGN_PFX_PASSWORD and never reaches other jobs. The
+# secrets are referenced by NAME only and decoded to a temp file that is deleted in
+# the same step.
 
 name: Release
 
 on:
   push:
-    tags: ["v*.*.*"]
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, for example v1.1.5"
-        required: true
+        description: "Release tag, for example v1.3.6 (dry run: a main commit is also accepted)"
+        required: false
+      dry_run:
+        description: "Build and package only; publish nothing"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
-  mirror:
-    name: Publish the GitLab release on GitHub
+  build:
+    name: Build, sign and publish the GitHub release
     runs-on: windows-latest
+    environment: release
+    timeout-minutes: 90
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
-      - name: Mirror GitLab release
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.99.1
+
+      - name: Verify Rust toolchain
+        shell: powershell
+        run: |
+          $rustcVer = (rustc --version)
+          if ($rustcVer -notmatch '1\.99\.1') {
+            throw "toolchain pin mismatch: expected rustc 1.99.1, found '$rustcVer'"
+          }
+          rustc --version
+          cargo --version
+
+      - name: Build release exe
+        shell: powershell
+        run: cargo build --locked --release -p yeager
+
+      - name: Sign release exe
         shell: powershell
         env:
-          GH_TOKEN: ${{ github.token }}
+          CODESIGN_PFX_BASE64: ${{ secrets.CODESIGN_PFX_BASE64 }}
+          CODESIGN_PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
         run: |
-          $tag = if ('${{ github.event.inputs.tag }}') { '${{ github.event.inputs.tag }}' } else { '${{ github.ref_name }}' }
-          python tools\release-github.py -Tag $tag -WaitMinutes 30
+          $ErrorActionPreference = 'Continue'
+          if (-not $env:CODESIGN_PFX_BASE64 -or -not $env:CODESIGN_PFX_PASSWORD) {
+            throw 'CODESIGN_PFX_BASE64 / CODESIGN_PFX_PASSWORD are not available in the release Environment'
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "yeager-$env:GITHUB_RUN_ID.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CODESIGN_PFX_BASE64))
+          try {
+            $env:CODESIGN_PROJECT_NAME = 'Yeager'
+            python tools/signing/sign.py -Path target/release/yeager.exe -PfxPath $pfx
+            if ($LASTEXITCODE -ne 0) { throw "sign.py failed with exit code $LASTEXITCODE" }
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Package zip + sha256
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $cargo = Get-Content Cargo.toml -Raw
+          if ($cargo -notmatch '(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"') {
+            throw 'No workspace version in Cargo.toml'
+          }
+          $version = $Matches[1]
+          $zipName = "Yeager-$version-portable-x64.zip"
+          if (Test-Path dist) { Remove-Item dist -Recurse -Force }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/yeager.exe dist/yeager.exe
+          if (Test-Path LICENSE) { Copy-Item LICENSE dist/LICENSE }
+          if (Test-Path THIRD-PARTY-NOTICES.md) { Copy-Item THIRD-PARTY-NOTICES.md dist/THIRD-PARTY-NOTICES.md }
+          if (Test-Path licenses) { Copy-Item licenses dist/licenses -Recurse -Force }
+          $stage = "dist/Yeager-portable"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item dist/yeager.exe $stage/yeager.exe
+          if (Test-Path LICENSE) { Copy-Item LICENSE $stage/LICENSE }
+          if (Test-Path THIRD-PARTY-NOTICES.md) { Copy-Item THIRD-PARTY-NOTICES.md $stage/THIRD-PARTY-NOTICES.md }
+          if (Test-Path licenses) { Copy-Item licenses $stage/licenses -Recurse -Force }
+          if (Test-Path "dist/$zipName") { Remove-Item "dist/$zipName" -Force }
+          Compress-Archive -Path "$stage/*" -DestinationPath "dist/$zipName" -Force
+          $lines = @()
+          foreach ($name in @('yeager.exe', $zipName)) {
+            $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
+            $lines += "$hash  $name"
+          }
+          ($lines -join "`n") + "`n" | Set-Content -Path dist/SHA256SUMS.txt -NoNewline
+          Write-Host "Packaged $zipName"
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "ZIPNAME=$zipName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Publish GitHub release
+        if: ${{ env.DRY_RUN != 'true' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          gh release create $env:TAG dist/yeager.exe "dist/$env:ZIPNAME" dist/SHA256SUMS.txt `
+            --title "Yeager $env:VERSION" --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ env.DRY_RUN == 'true' }}
+        with:
+          name: yeager-release-dry-run
+          path: dist/
+          retention-days: 7
