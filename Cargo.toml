@@ -26,3 +26,8 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 strip = true
+
+# Native maximize click fix in the owning kit. Pin the tested source until
+# an owner-approved kit release carries it; keep all cino-ui edges identical.
+[patch.crates-io]
+cino-ui = { git = "https://github.com/iamcino/Cino-UI.git", rev = "c9ad7eaa938e6122b4d8d84bbc2151f49d7ff902" }

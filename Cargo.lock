@@ -771,8 +771,7 @@ dependencies = [
 [[package]]
 name = "cino-ui"
 version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "76ee833026da14d125c023f2d8acfbeedea56b5476eca3ecd2091d7c7ed5bbb6"
+source = "git+https://github.com/iamcino/Cino-UI.git?rev=c9ad7eaa938e6122b4d8d84bbc2151f49d7ff902#c9ad7eaa938e6122b4d8d84bbc2151f49d7ff902"
 dependencies = [
  "raw-window-handle",
  "slint",
