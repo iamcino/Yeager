@@ -1,9 +1,0 @@
-
-01:46:09 tray 1722,1056
-01:46:10 A ShowWindow(6): iconic=True
-01:46:12 A after tray click: iconic=True visible=True
-01:46:15 B after second launch: iconic=False visible=True
-01:46:17 C caption minimize: iconic=True
-01:46:19 C after tray click 1: iconic=True
-01:46:21 C after tray click 2: iconic=True
-01:46:21 done

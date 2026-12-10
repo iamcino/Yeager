@@ -1,9 +1,0 @@
-cargo :    Compiling serde v1.0.229
-At line:23 char:133
-+ ... \evidence'; cargo build --release -p common --bin unwind_probe *>&1 | ...
-+                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (   Compiling serde v1.0.229:String) [], RemoteException
-    + FullyQualifiedErrorId : NativeCommandError
- 
-   Compiling common v1.3.5 (C:\projects\Yeager-unwind-wt\crates\common)
-    Finished `release` profile [optimized] target(s) in 5.60s

@@ -1,7 +1,0 @@
-probe2 start
-session proc=1 user=Viktor
-primary={X=0,Y=0,Width=1707,Height=960}
-GetDC0=604048450
-pid=13696
-CopyFromScreen fail: Exception calling "CopyFromScreen" with "5" argument(s): "The handle is invalid"
-probe2 end
