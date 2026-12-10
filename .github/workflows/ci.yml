@@ -23,3 +23,61 @@ jobs:
       - uses: actions/checkout@v4
       - name: No tracked junk files
         run: python3 tools/junk-guard.py
+
+  # --------------------------------------------------------------- author guard
+  # Master pushes only: Agent-branch pipelines must never run this job.
+  # Fails closed on empty/all-zero before SHA (mirrors GitLab guard-main-authors).
+  guard-main-authors:
+    name: Guard main authors
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fail closed on empty/all-zero before SHA
+        run: |
+          before="${{ github.event.before }}"
+          if [ -z "$before" ] || echo "$before" | grep -qE '^0+$'; then
+            echo "author-guard: before SHA is empty or all-zero ('$before'); failing closed"
+            exit 1
+          fi
+      - name: Author guard
+        run: python3 tools/assert_main_authors.py "${{ github.event.before }}..${{ github.event.after }}"
+
+  # --------------------------------------------------------------- check
+  # Build + test equivalent of the GitLab check job.
+  check:
+    name: Check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.99.1
+
+      - name: Verify Rust toolchain
+        shell: powershell
+        run: |
+          $rustcVer = (rustc --version)
+          if ($rustcVer -notmatch '1\.99\.1') {
+            throw "toolchain pin mismatch: expected rustc 1.99.1, found '$rustcVer'"
+          }
+          rustc --version
+          cargo --version
+
+      - name: Test
+        shell: powershell
+        run: cargo test --locked --workspace --exclude levi
+
+      - name: Build
+        shell: powershell
+        run: cargo build --locked --release -p yeager
+
+      - name: Upload yeager.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: yeager-${{ github.sha }}
+          path: target/release/yeager.exe
+          retention-days: 7
