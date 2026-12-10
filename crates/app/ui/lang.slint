@@ -1,10 +1,5 @@
-// UI language. Every label carries its Vietnamese and English text side by
-// side; `Lang.t` picks one, so switching re-renders without a restart.
+// UI language now comes from the cino-ui kit Lang global. Yeager-only
+// semantics: none (same `english` toggle and same t(vi, en) picker).
 
-export global Lang {
-    in-out property <bool> english: false;
-
-    public pure function t(vi: string, en: string) -> string {
-        return self.english ? en : vi;
-    }
-}
+import { Lang } from "@cino-ui";
+export { Lang } from "@cino-ui";
