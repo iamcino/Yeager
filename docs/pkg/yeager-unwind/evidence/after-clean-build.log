@@ -1,0 +1,148 @@
+cargo : warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, 
+consider setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+At line:1 char:110
++ ... iagnostics.Stopwatch]::StartNew(); cargo build --release *>&1 | Tee-O ...
++                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: yeager...axis-alignment':String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+    Finished `release` profile [optimized] target(s) in 2.87s

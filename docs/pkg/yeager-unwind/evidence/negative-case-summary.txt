@@ -1,0 +1,17 @@
+NEGATIVE-CASE SUMMARY (measured, local only, never in CI)
+
+A) Spec's stated method - catch_unwind in a cargo test harness (--release):
+   baseline (panic=abort): cargo test --release -p common --test unwind_negative_case -> PASS (exit 0)
+   after    (unwind)    : same -> PASS (exit 0)
+   FINDING: non-discriminating. cargo force-compiles test/bench targets with panic=unwind,
+            so this probe passes even under [profile.release] panic=abort and cannot prove the release artifact.
+   Logs: baseline-negative-case.log / .exit.txt, after-testharness-negative-case.log / .exit.txt
+
+B) Corrected profile-bound probe - release binary built under [profile.release]:
+   probe source: crates/common/src/bin/unwind_probe.rs (TEMPORARY, removed before commit);
+                 catch_unwind around a deliberate panic; runs in main of a release bin.
+   baseline (panic=abort): exit_code=-1073740791 (0xC0000409 abort), no RESULT line -> panic ABORTED the process
+   after    (unwind)    : exit_code=0, stdout 'RESULT=UNWIND_OBSERVED' -> panic UNWOUND and was caught
+   Logs: baseline-probe-build.log, baseline-probe-run.txt, after-probe-run.txt
+
+Both temp probes were deleted; final committed tree changes only root Cargo.toml (one line removed).

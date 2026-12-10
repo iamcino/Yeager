@@ -1,0 +1,649 @@
+cargo :    Compiling proc-macro2 v1.0.107
+At line:1 char:110
++ ... StartNew(); cargo test --locked --workspace --exclude levi *>&1 | Tee ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling proc-macro2 v1.0.107:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling windows-link v0.2.1
+   Compiling critical-section v1.2.0
+   Compiling cfg-if v1.0.5
+   Compiling log v0.4.34
+   Compiling stable_deref_trait v1.2.1
+   Compiling smallvec v1.16.4
+   Compiling portable-atomic v1.15.0
+   Compiling writeable v0.6.4
+   Compiling memchr v2.8.3
+   Compiling foldhash v0.2.0
+   Compiling serde_core v1.0.229
+   Compiling litemap v0.8.3
+   Compiling autocfg v1.5.1
+   Compiling utf8_iter v1.0.4
+   Compiling icu_properties_data v2.4.0
+   Compiling libm v0.2.16
+   Compiling simd-adler32 v0.3.10
+   Compiling num-traits v0.2.19
+   Compiling tinyvec v1.13.3
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling icu_normalizer_data v2.4.0
+   Compiling once_cell v1.21.4
+   Compiling syn v3.0.9
+   Compiling syn v2.0.119
+   Compiling cc v1.10.0
+   Compiling version_check v0.9.5
+   Compiling adler2 v2.0.1
+   Compiling crc32fast v1.5.3
+   Compiling windows-result v0.4.1
+   Compiling windows-strings v0.5.1
+   Compiling itoa v1.0.18
+   Compiling miniz_oxide v0.9.1
+   Compiling windows-sys v0.61.2
+   Compiling pin-project-lite v0.2.17
+   Compiling windows-threading v0.2.1
+   Compiling unicode-segmentation v1.13.3
+   Compiling zmij v1.0.23
+   Compiling equivalent v1.0.3
+   Compiling flate2 v1.1.10
+   Compiling bitflags v2.13.2
+   Compiling miniz_oxide v0.8.9
+   Compiling fdeflate v0.3.7
+   Compiling serde_json v1.0.154
+   Compiling cfg_aliases v0.2.2
+   Compiling float-cmp v0.9.0
+   Compiling strict-num v0.1.1
+   Compiling euclid v0.22.14
+   Compiling synstructure v0.14.0
+   Compiling arrayref v0.3.9
+   Compiling icu_locale_fallback_data v2.4.0
+   Compiling siphasher v1.0.4
+   Compiling hashbrown v0.17.1
+   Compiling thiserror v2.0.21
+   Compiling byteorder-lite v0.1.0
+   Compiling arrayvec v0.7.8
+   Compiling zune-core v0.5.3
+   Compiling roxmltree v0.21.2
+   Compiling simplecss v0.2.2
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling bytemuck_derive v1.12.1
+   Compiling windows-interface v0.59.3
+   Compiling windows-implement v0.60.2
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_derive v1.0.229
+   Compiling zune-jpeg v0.5.15
+   Compiling zerofrom v0.1.8
+   Compiling bytemuck v1.25.2
+   Compiling base64 v0.23.1
+   Compiling windows-core v0.62.2
+   Compiling yoke v0.8.4
+   Compiling unicode-script v0.5.8
+   Compiling font-types v0.12.7
+   Compiling tiny-skia-path v0.12.0
+   Compiling memmap2 v0.9.12
+   Compiling unicode-bidi v0.3.18
+   Compiling zerovec v0.11.9
+   Compiling zerotrie v0.2.5
+   Compiling imagesize v0.15.0
+   Compiling windows-future v0.3.2
+   Compiling windows-collections v0.3.2
+   Compiling windows-numerics v0.3.1
+   Compiling xmlwriter v0.1.0
+   Compiling data-url v0.3.2
+   Compiling pico-args v0.5.0
+   Compiling unicode-vo v0.1.0
+   Compiling linebender_resource_handle v0.1.1
+   Compiling tinystr v0.8.5
+   Compiling potential_utf v0.1.6
+   Compiling convert_case v0.10.0
+   Compiling ring v0.17.14
+   Compiling icu_locale_core v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling tracing-core v0.1.36
+   Compiling quick-error v2.0.1
+   Compiling color_quant v1.1.0
+   Compiling percent-encoding v2.3.2
+   Compiling unicode-xid v0.2.6
+   Compiling icu_decimal_data v2.4.0
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling semver v1.0.28
+   Compiling pulldown-cmark v0.13.5
+   Compiling weezl v0.1.12
+   Compiling slab v0.4.12
+   Compiling icu_provider v2.4.0
+   Compiling gif v0.14.2
+   Compiling rustc_version v0.4.1
+   Compiling derive_more-impl v2.1.1
+   Compiling icu_normalizer v2.4.0
+   Compiling icu_locale_fallback v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling form_urlencoded v1.2.2
+   Compiling tracing v0.1.44
+   Compiling image-webp v0.2.4
+   Compiling read-fonts v0.41.0
+   Compiling rgb v0.8.53
+   Compiling memoffset v0.9.1
+   Compiling unicase v2.10.0
+   Compiling heck v0.5.0
+   Compiling winnow v1.0.4
+   Compiling libc v0.2.191
+   Compiling fixed_decimal v0.7.3
+   Compiling toml_datetime v1.1.2+spec-1.1.0
+   Compiling slotmap v1.1.1
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling toml_writer v1.1.3+spec-1.1.0
+   Compiling icu_decimal v2.4.0
+   Compiling windows-targets v0.52.6
+   Compiling polycool v0.4.0
+   Compiling getrandom v0.2.17
+   Compiling htmlparser v0.2.1
+   Compiling zeroize v1.9.1
+   Compiling serde v1.0.229
+   Compiling untrusted v0.9.0
+   Compiling rustls-pki-types v1.15.1
+   Compiling kurbo v0.13.1
+   Compiling png v0.18.1
+   Compiling pxfm v0.1.30
+   Compiling rustls v0.23.46
+   Compiling fontdb v0.24.0
+   Compiling skrifa v0.44.0
+   Compiling rustls-webpki v0.103.16
+   Compiling harfrust v0.12.0
+   Compiling svgtypes v0.16.1
+   Compiling strum_macros v0.28.0
+   Compiling bytes v1.12.1
+   Compiling subtle v2.6.1
+   Compiling moxcms v0.8.1
+   Compiling zeno v0.3.3
+   Compiling crossbeam-utils v0.8.23
+   Compiling yazi v0.2.1
+   Compiling usvg v0.49.0
+   Compiling tiny-skia v0.12.0
+   Compiling idna_adapter v1.2.2
+   Compiling windows v0.62.2
+   Compiling socket2 v0.6.5
+   Compiling crossbeam-epoch v0.9.21
+   Compiling parlance v0.1.1
+   Compiling futures-sink v0.3.34
+   Compiling futures-core v0.3.34
+   Compiling unicode-linebreak v0.1.5
+   Compiling rand_core v0.10.1
+   Compiling fontique v0.12.0
+   Compiling resvg v0.49.0
+   Compiling idna v1.1.0
+   Compiling derive_more v2.1.1
+   Compiling indexmap v2.14.2
+   Compiling mio v1.2.4
+   Compiling tokio-macros v2.7.2
+   Compiling crossbeam-deque v0.8.8
+   Compiling getrandom v0.4.3
+   Compiling icu_segmenter_data v2.4.0
+   Compiling either v1.19.0
+   Compiling tokio v1.54.1
+   Compiling i-slint-common v1.19.1
+   Compiling toml_edit v0.25.17+spec-1.1.0
+   Compiling url v2.5.8
+   Compiling field-offset v0.3.6
+   Compiling rustversion v1.0.23
+   Compiling uuid v1.29.0
+   Compiling futures-io v0.3.34
+   Compiling cpufeatures v0.3.1
+   Compiling rayon-core v1.13.0
+   Compiling accesskit v0.25.2
+   Compiling chacha20 v0.10.2
+   Compiling proc-macro-crate v3.5.0
+   Compiling itertools v0.15.0
+   Compiling futures-channel v0.3.34
+   Compiling lyon_geom v1.0.20
+   Compiling snafu-derive v0.8.9
+   Compiling futures-macro v0.3.34
+   Compiling vswhom-sys v0.1.3
+   Compiling unicode-width v0.2.3
+   Compiling futures-task v0.3.34
+   Compiling raw-window-handle v0.6.2
+   Compiling rspolib v0.1.2
+   Compiling dpi v0.1.2
+   Compiling futures-util v0.3.34
+   Compiling lyon_path v1.0.19
+   Compiling snafu v0.8.9
+   Compiling num_enum_derive v0.7.6
+   Compiling icu_segmenter v2.4.0
+   Compiling rand v0.10.3
+   Compiling common v1.3.5 (C:\projects\Yeager-unwind-wt\crates\common)
+   Compiling windows-sys v0.59.0
+   Compiling parley_data v0.12.0
+   Compiling const-field-offset-macro v0.2.1
+   Compiling quinn-udp v0.5.16
+   Compiling allocator-api2 v0.2.21
+   Compiling hashbrown v0.14.5
+   Compiling rustc-hash v1.1.0
+   Compiling anstyle v1.0.14
+   Compiling parley_emoji v0.12.0
+   Compiling text-size v1.1.1
+   Compiling lazy_static v1.5.1
+   Compiling i-slint-compiler v1.19.1
+   Compiling countme v3.0.1
+   Compiling natord v1.0.9
+   Compiling rowan v0.17.0
+   Compiling annotate-snippets v0.12.17
+   Compiling parley_engine v0.12.0
+   Compiling hashbrown v0.16.1
+   Compiling const-field-offset v0.2.1
+   Compiling num_enum v0.7.6
+   Compiling crossbeam-channel v0.5.17
+   Compiling lyon_extra v1.1.0
+   Compiling rayon v1.12.0
+   Compiling rand_pcg v0.10.2
+   Compiling rustls-platform-verifier v0.7.1
+   Compiling image v0.25.10
+   Compiling swash v0.2.10
+   Compiling strum v0.28.0
+   Compiling http v1.5.0
+   Compiling pin-project-internal v1.1.13
+   Compiling vtable-macro v0.5.1
+   Compiling serde_spanned v1.1.2
+   Compiling quinn v0.11.12
+   Compiling winit v0.30.13
+   Compiling typed-index-collections v3.5.0
+   Compiling pin-utils v0.1.1
+   Compiling rustc-hash v2.1.3
+   Compiling lru-slab v0.1.3
+   Compiling smol_str v0.3.7
+   Compiling by_address v1.2.1
+   Compiling quinn-proto v0.11.19
+   Compiling pin-project v1.1.13
+   Compiling spin_on v0.1.1
+   Compiling winreg v0.56.0
+   Compiling toml v1.1.8+spec-1.1.0
+   Compiling vtable v0.5.1
+   Compiling vswhom v0.1.0
+   Compiling clru v0.6.3
+   Compiling parley v0.12.0
+   Compiling futures-executor v0.3.34
+   Compiling lyon_algorithms v1.0.22
+   Compiling accesskit_consumer v0.39.2
+   Compiling tokio-util v0.7.20
+   Compiling taffy v0.15.1
+   Compiling i-slint-core-macros v1.19.1
+   Compiling windows-sys v0.52.0
+   Compiling chrono v0.4.45
+   Compiling smol_str v0.2.2
+   Compiling pin-weak v1.1.0
+   Compiling fastrand v2.5.0
+   Compiling muda v0.21.2
+   Compiling scopeguard v1.2.0
+   Compiling cursor-icon v1.2.0
+   Compiling static_assertions v1.1.0
+   Compiling sys-locale v0.3.2
+   Compiling error-code v3.4.0
+   Compiling windows_x86_64_msvc v0.53.1
+   Compiling clipboard-win v5.4.3
+   Compiling accesskit_windows v0.35.2
+   Compiling h3 v0.0.8
+   Compiling i-slint-core v1.19.1
+   Compiling futures v0.3.34
+   Compiling embed-resource v3.0.12
+   Compiling i-slint-backend-winit v1.19.1
+   Compiling keyboard-types v0.8.3
+   Compiling ipnet v2.12.2
+   Compiling fnv v1.0.7
+   Compiling atomic-waker v1.1.2
+   Compiling data-encoding v2.11.1
+   Compiling hickory-proto v0.26.3
+   Compiling h2 v0.4.20
+   Compiling accesskit_winit v0.34.2
+   Compiling h3-quinn v0.0.10
+   Compiling arboard v3.7.0
+   Compiling softbuffer v0.4.8
+   Compiling tokio-rustls v0.26.6
+   Compiling webbrowser v1.2.5
+   Compiling i-slint-backend-selector v1.19.1
+   Compiling async-trait v0.1.92
+   Compiling imgref v1.12.3
+   Compiling scoped-tls-hkt v0.1.5
+   Compiling windows-targets v0.53.5
+   Compiling lru v0.19.0
+   Compiling windows-sys v0.60.2
+   Compiling levi v1.3.5 (C:\projects\Yeager-unwind-wt\crates\levi)
+   Compiling keyboard-types v0.7.0
+   Compiling cino-ui v0.3.2
+   Compiling hickory-net v0.26.3
+   Compiling i-slint-renderer-software v1.19.1
+   Compiling erwin v1.3.5 (C:\projects\Yeager-unwind-wt\crates\erwin)
+   Compiling muda v0.17.2
+   Compiling hange v1.3.5 (C:\projects\Yeager-unwind-wt\crates\hange)
+   Compiling tray-icon v0.21.3
+   Compiling slint-build v1.19.1
+   Compiling slint-macros v1.19.1
+   Compiling yeager v1.3.5 (C:\projects\Yeager-unwind-wt\crates\app)
+   Compiling slint v1.19.1
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+warning: yeager@1.3.5: The layout stretches the 'width' of this element, so 'x' can move it past the edge, consider 
+setting its 'width' too, or using the layout's 'padding' or 'cross-axis-alignment'
+warning: yeager@1.3.5:   --> 
+C:\Users\Garen\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\cino-ui-0.3.2\ui\widgets.slint:90:16
+warning: yeager@1.3.5:    |
+warning: yeager@1.3.5: 90 |             x: 6px;
+warning: yeager@1.3.5:    |                ^^^^
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5m 07s
+     Running unittests src\lib.rs (target\debug\deps\common-4e542306fd2c7574.exe)
+
+running 6 tests
+test domain::tests::merge_dedups_and_sorts ... ok
+test tests::test_backward_compatibility_serde_aliases ... ok
+test domain::tests::rejects_non_domains ... ok
+test domain::tests::normalizes_user_input ... ok
+test lang::tests::picks_by_language ... ok
+test tests::split_dns_default_true ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\erwin-194d1664e29ae7bc.exe)
+
+running 17 tests
+test latency::tests::counts_spikes ... ok
+test latency::tests::blames_the_right_place ... ok
+test config::tests::absent_file_defaults_enabled ... ok
+test latency::tests::reads_power_indices_in_any_language ... ok
+test probe::tests::link_stats ... ok
+test tests::picks_best_trial ... ok
+test probe::tests::short_isp_names ... ok
+test tests::picks_from_idle_pings ... ok
+test tests::reads_pacing ... ok
+test probe::tests::reads_meta ... ok
+test probe::tests::mbps ... ok
+test probe::tests::reads_responses ... ok
+test tests::reads_provider_in_any_language ... ok
+test config::tests::corrupt_file_forces_disabled ... ok
+test tests::snapshot_round_trips_and_rejects_junk ... ok
+test latency::tests::snapshot_round_trips_and_rejects_foreign_keys ... ok
+test config::tests::survives_a_damaged_file ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running unittests src\lib.rs (target\debug\deps\hange-69ba9b15545e8bd1.exe)
+
+running 106 tests
+test detect::tests::custom_server_validation ... ok
+test detect::tests::component_id_cache ... ok
+test detect::tests::gateway_hysteresis ... ok
+test detect::tests::catch_all_classification_pure ... ok
+test detect::tests::gateway_hysteresis_drops_skipped ... ok
+test detect::tests::guid_normalization_braced_vs_unbraced ... ok
+test detect::tests::netbird_fqdn_fixtures ... ok
+test detect::tests::netbird_parse_fixture ... ok
+test detect::tests::netbird_route_all_null ... ok
+test detect::tests::hysteresis_losing_gateway_stays_managed_no_flap ... ok
+test detect::tests::netbird_t16_fixture ... ok
+test detect::tests::netbird_daemon_stopped_l2 ... ok
+test detect::tests::netbird_absent_fields_l2 ... ok
+test detect::tests::tailscale_fallback_suffix ... ok
+test detect::tests::tailscale_parse_fixture ... ok
+test detect::tests::reverse_zones_fixture ... ok
+test detect::tests::tailscale_reverse_zones_exact ... ok
+test detect::tests::tailscale_self_dnsname_fallback ... ok
+test detect::tests::tailscale_stopped_l2 ... ok
+test detect::tests::tier1_bare_tunnel_vpn_not_skip ... ok
+test detect::tests::tier1_friendly_names_skip ... ok
+test detect::tests::tier1_description_keywords ... ok
+test detect::tests::tier1_not_up_skips ... ok
+test detect::tests::tier1_component_id ... ok
+test detect::tests::trust_classify ... ok
+test pool::tests::live_routes ... ignored
+test pool::tests::auto_leaves_adguard_out ... ok
+test split::tests::classify_local ... ok
+test split::tests::classify_localhost ... ok
+test split::tests::classify_netbird_domain ... ok
+test split::tests::classify_private_tld ... ok
+test split::tests::classify_public ... ok
+test split::tests::classify_tailscale_suffix ... ok
+test split::tests::classify_single_label_lan ... ok
+test split::tests::failure_lan ... ok
+test split::tests::failure_mesh_nxdomain ... ok
+test split::tests::ipv6_ptr_link_local_is_lan ... ok
+test split::tests::ipv4_ptr_164_100_boundary_not_tailscale ... ok
+test split::tests::ipv6_ptr_public_is_public ... ok
+test split::tests::ipv6_ptr_ula_is_lan ... ok
+test split::tests::longer_lan_beats_shorter_netbird ... ok
+test split::tests::map_mesh_servfail ... ok
+test split::tests::refresh_never_selects_pool_for_non_public ... ok
+test split::tests::reverse_lan ... ok
+test split::tests::reverse_public ... ok
+test split::tests::reverse_tailscale ... ok
+test split::tests::route_budget_values ... ok
+test split::tests::semantic_changed_detects ... ok
+test split::tests::semantic_changed_resolvers ... ok
+test split::tests::strip_ecs_removes_subnet_keeps_other_options ... ok
+test split::tests::strip_ecs_preserves_other ... ok
+test split::tests::tcp_frame_roundtrip ... ok
+test stub::tests::cache_key_ignores_case_and_id ... ok
+test split::tests::tcp_query_deadline_passed_returns_none ... ok
+test split::tests::tie_break_mesh ... ok
+test split::tests::tcp_listener_serves_canned_response_through_seam ... ok
+test stub::tests::cache_ttl_non_public_clamps_long_to_300 ... ok
+test stub::tests::cache_returns_answer_until_ttl ... ok
+test stub::tests::cache_ttl_non_public_negative_is_5 ... ok
+test stub::tests::cache_ttl_non_public_raises_short_to_5 ... ok
+test stub::tests::ecs_subnet_masked_to_24_and_skipped_for_cloudflare ... ok
+test stub::tests::expired_answer_is_served_stale ... ok
+test stub::tests::negative_and_failed_answers ... ok
+test stub::tests::prefer_ipv4_suppresses_public_aaaa_without_upstream ... ok
+test stub::tests::cache_ttl_non_public_zero_ttl_is_none ... ok
+test system::split_dns_tests::badge_deferral_banner_and_stub_less ... ok
+test system::split_dns_tests::badge_lan_active_with_gateway_resolver ... ok
+test system::split_dns_tests::badge_lan_no_local_and_custom_probe_pending ... ok
+test system::split_dns_tests::badge_lan_warning_with_public_isp_resolver ... ok
+test system::split_dns_tests::badge_netbird_active_with_domain_count ... ok
+test system::split_dns_tests::badge_tailscale_active_with_domain_count ... ok
+test system::split_dns_tests::config_derivation_from_common_maps_all_fields ... ok
+test system::split_dns_tests::deferred_derivation_from_catch_all_owners ... ok
+test system::split_dns_tests::custom_server_requires_successful_probe ... ok
+test system::split_dns_tests::config_derivation_from_options_maps_all_fields ... ok
+test system::split_dns_tests::executor_deferral_exit_next_tick_writes ... ok
+test system::split_dns_tests::disable_split_restores_pre_takeover_doh_tuple ... ok
+test system::split_dns_tests::executor_already_desired_zero_calls ... ok
+test system::split_dns_tests::executor_diff_one_write_per_family_and_record ... ok
+test system::split_dns_tests::executor_deferred_snapshot_zero_writer_calls ... ok
+test system::split_dns_tests::executor_idempotent_memory_skips_second_apply ... ok
+test system::split_dns_tests::executor_skipped_adapter_never_called ... ok
+test system::split_dns_tests::hygiene_gateway_beats_public_in_ordering ... ok
+test system::split_dns_tests::hygiene_lan_disabled_still_selects_secondary_or_risk ... ok
+test system::split_dns_tests::hygiene_loopback_candidate_rejected ... ok
+test system::split_dns_tests::reset_no_memory_foreign_primary_untouched ... ok
+test system::split_dns_tests::reset_no_memory_yeager_signature_restored ... ok
+test system::split_dns_tests::reset_tuple_match_restored ... ok
+test system::split_dns_tests::reset_user_changed_untouched ... ok
+test system::split_dns_tests::status_getter_populated_after_tick ... ok
+test system::split_dns_tests::tick_no_change_no_side_effects ... ok
+test system::split_dns_tests::executor_memory_match_current_drift_rewrites ... ok
+test system::split_dns_tests::tick_route_removal_flushes ... ok
+test system::split_dns_tests::tick_stub_none_reports_no_route_table ... ok
+test system::split_dns_tests::tick_semantic_change_bumps_epoch_and_sets_route ... ok
+test system::split_dns_tests::verify_deferred_ok_even_when_drifted ... ok
+test system::split_dns_tests::verify_matching_tuple_ok ... ok
+test system::split_dns_tests::verify_split_adapters_delegation_accepts_lan_and_catches_drift ... ok
+test system::win::tests::parses_adapter_guid ... ok
+test system::split_dns_tests::executor_writer_failure_no_record_and_retries ... ok
+test system::split_dns_tests::verify_drifted_secondary_err_names_adapter ... ok
+test detect::tests::cli_reader_small_output ... ok
+test detect::tests::cli_reader_returns_large_output ... ok
+test split::tests::blackhole_mesh_resolver_times_out_within_budget_and_maps_to_nxdomain ... ok
+test pool::tests::backup_waits_for_grace_period ... ok
+test stub::tests::unreachable_upstream_answers_servfail ... ok
+
+test result: ok. 105 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.10s
+
+     Running unittests src\main.rs (target\debug\deps\yeager-5f180c506e0820ea.exe)
+
+running 13 tests
+test split_dns::tests::badge_deferral_banner_and_stub_less ... ok
+test split_dns::tests::upgrade_prompt_persistence_and_fresh_default ... ok
+test updater::tests::compares_with_this_exe ... ok
+test updater::tests::finds_checksum ... ok
+test split_dns::tests::badge_lan_active_warning_and_nolocal ... ok
+test updater::tests::swaps_the_exe ... ok
+test split_dns::tests::badge_netbird_and_tailscale_domain_counts ... ok
+test split_dns::tests::custom_server_validation_and_probe_on_save ... ok
+test updater::tests::hashes ... ok
+test updater::tests::parses_versions ... ok
+test updater::tests::picks_the_newest_site ... ok
+test updater::tests::reads_tag_from_redirect ... ok
+test split_dns::tests::live_apply_path_reaches_tick_state_without_restart ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+   Doc-tests common
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests erwin
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hange
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

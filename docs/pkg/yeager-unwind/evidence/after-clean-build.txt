@@ -1,0 +1,5 @@
+CANONICAL AFTER BUILD (delivery tree: only root Cargo.toml changed)
+exit=0 elapsed_s=3.2
+bytes=15120384
+sha256=bf340e24504ba2b364be7d5152292b279552305a19f7ed8364122f5a6b58f3ec
+matches_prior_after=True

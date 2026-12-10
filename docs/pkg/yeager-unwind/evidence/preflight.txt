@@ -1,0 +1,18 @@
+PREFLIGHT 2026-12-10T08:21:10.2431718+07:00
+pwd=C:\projects\Yeager-unwind-wt
+HEAD=6a99ee72babf470b1d2f89960e4fe80c34eb3920
+origin/master=6a99ee72babf470b1d2f89960e4fe80c34eb3920
+gl/master=6a99ee72babf470b1d2f89960e4fe80c34eb3920
+status:
+cargo=cargo 1.99.1 (5f94df478 2026-08-27)
+rustc=rustc 1.99.1 (58cf8f9c3 2026-10-13)
+user.name=Cino
+user.email=duongtheson@proton.me
+disk_free_GB=27.08
+profile:
+> [profile.release]
+  opt-level = "z"
+  lto = true
+  codegen-units = 1
+  panic = "abort"
+  strip = true

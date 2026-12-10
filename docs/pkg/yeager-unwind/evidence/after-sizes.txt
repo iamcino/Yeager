@@ -1,0 +1,15 @@
+measurement: after (master 6a99ee72babf470b1d2f89960e4fe80c34eb3920 + removed panic=abort, unwind)
+artifact: target/release/yeager.exe
+bytes: 15120384
+sha256: bf340e24504ba2b364be7d5152292b279552305a19f7ed8364122f5a6b58f3ec
+built: 2026-12-10T08:43:34.9840039+07:00
+build_exit: 0
+build_elapsed_s: 588.8
+
+BEFORE_AFTER_PROOF
+before_bytes: 11639296
+before_sha256: e0c512ad95ff9f638fb9f1dafd249b0adf0ddfd589f284dcbd19f7149be9fbea
+after_bytes: 15120384
+after_sha256: bf340e24504ba2b364be7d5152292b279552305a19f7ed8364122f5a6b58f3ec
+delta_bytes: 3481088
+delta_pct: 29.9081

@@ -1,0 +1,7 @@
+measurement: baseline (master 6a99ee72babf470b1d2f89960e4fe80c34eb3920, [profile.release] panic=abort)
+artifact: target/release/yeager.exe
+bytes: 11639296
+sha256: e0c512ad95ff9f638fb9f1dafd249b0adf0ddfd589f284dcbd19f7149be9fbea
+built: 2026-12-10T08:30:44.5740790+07:00
+build_exit: 0
+build_elapsed_s: 555.4
