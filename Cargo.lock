@@ -6792,7 +6792,6 @@ dependencies = [
  "hange",
  "levi",
  "muda 0.17.2",
- "raw-window-handle",
  "ring",
  "serde_json",
  "slint",

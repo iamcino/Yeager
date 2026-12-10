@@ -22,7 +22,6 @@ cino-ui = { version = "0.3.2", features = ["winit"] }
 [target.'cfg(windows)'.dependencies]
 tray-icon.workspace = true
 muda.workspace = true
-raw-window-handle = "0.6"
 cino-ui = { version = "0.3.2", features = ["windows", "renderer-software"] }
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
