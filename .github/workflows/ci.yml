@@ -69,6 +69,8 @@ jobs:
           rustc --version
           cargo --version
 
+      - name: Author guard fixture tests
+        run: python3 tools/test_assert_main_authors.py
       - name: Test
         shell: powershell
         run: cargo test --locked --workspace --exclude levi
