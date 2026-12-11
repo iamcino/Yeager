@@ -97,6 +97,24 @@ class TestAssertMainAuthors(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stderr)
         self.assertIn(foreign.encode("utf-8"), proc.stdout)
 
+    def test_github_squash_shape_exits_0(self):
+        repo = make_repo()
+        commit_as(repo, "iamcino", "iamcino@yahoo.com", "web squash",
+                  author="iamcino <iamcino@yahoo.com>")
+        # committer is the fixture identity (iamcino/yahoo): owner set.
+        proc = guard(repo, "%s..HEAD" % sha_of(repo, "HEAD~1"))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_bot_author_exits_1_naming_sha(self):
+        repo = make_repo()
+        commit_as(repo, "github-actions[bot]",
+                  "41898282+github-actions[bot]@users.noreply.github.com",
+                  "bot commit")
+        bad = sha_of(repo, "HEAD")
+        proc = guard(repo, "%s..HEAD" % sha_of(repo, "HEAD~1"))
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn(bad.encode("utf-8"), proc.stdout)
+
     def test_bogus_range_exits_2(self):
         repo = make_repo()
         proc = guard(repo, "bogus-old..bogus-new")
