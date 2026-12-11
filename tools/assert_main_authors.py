@@ -2,9 +2,13 @@
 # SPDX-License-Identifier: MIT
 """Author guard: every commit in a push range must be authored by Cino.
 
-Cino rule (2026-12-07): every commit entering main/master is authored by
-Cino <duongtheson@proton.me>. Committer is NOT checked: a Cino committer
-does not cure a foreign author. Exit 0 only when the range is clean
+Cino rule (2026-12-07; identity set widened 2026-12-11): every commit
+entering main/master is authored by the owner - Cino
+<duongtheson@proton.me> (local lands) or iamcino <iamcino@yahoo.com>
+(GitHub squash-merge). The committer must be an owner identity or the
+GitHub web-flow committer of a squash-merge whose author is the owner;
+a Cino committer never cures a foreign author. Bot/agent authors stay
+banned. Exit 0 only when the range is clean
 (an empty range prints its count and exits 0). Exit 1 names each
 offending commit. Exit 2 on usage/git errors, never exit 0 on error.
 Git output is captured as bytes and decoded UTF-8 explicitly.
@@ -12,15 +16,33 @@ Git output is captured as bytes and decoded UTF-8 explicitly.
 import subprocess
 import sys
 
-EXPECTED_NAME = "Cino"
-EXPECTED_EMAIL = "duongtheson@proton.me"
+# Owner identity set (Cino ruling 2026-12-11): both of Cino's emails are
+# the owner - duongtheson@proton.me (primary contact; local lands) and
+# iamcino@yahoo.com (GitHub account email; GitHub squash-merge authors
+# as "iamcino" <iamcino@yahoo.com>). Bot/agent authors stay banned.
+OWNER_IDENTITIES = {
+    ("Cino", "duongtheson@proton.me"),
+    ("Cino", "iamcino@yahoo.com"),
+    ("iamcino", "iamcino@yahoo.com"),
+}
+# Committer of a GitHub web squash-merge; acceptable only because the
+# author check binds the commit to the owner first.
+WEB_FLOW_COMMITTER = ("GitHub", "noreply@github.com")
+
+
+def author_ok(name, email):
+    return (name, email) in OWNER_IDENTITIES
+
+
+def committer_ok(name, email):
+    return (name, email) in OWNER_IDENTITIES or (name, email) == WEB_FLOW_COMMITTER
 
 USAGE = "usage: assert_main_authors.py <old>..<new>"
 
 
 def git_log(range_expr):
     proc = subprocess.run(
-        ["git", "log", range_expr, "--format=%H%x00%an%x00%ae%x1e"],
+        ["git", "log", range_expr, "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x1e"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
@@ -56,21 +78,22 @@ def main(argv):
         if not record:
             continue
         parts = record.split("\x00")
-        if len(parts) != 3:
+        if len(parts) != 5:
             print("error: cannot parse git log output", file=sys.stderr)
             return 2
         commits.append(parts)
     offenders = [
-        (sha, name, email)
-        for (sha, name, email) in commits
-        if name != EXPECTED_NAME or email != EXPECTED_EMAIL
+        (sha, name, email, cname, cemail)
+        for (sha, name, email, cname, cemail) in commits
+        if not author_ok(name, email) or not committer_ok(cname, cemail)
     ]
     if offenders:
-        for sha, name, email in offenders:
-            print("foreign author: %s by %s <%s>" % (sha, name, email))
+        for sha, name, email, cname, cemail in offenders:
+            print("foreign author: %s by %s <%s> (committer %s <%s>)"
+                  % (sha, name, email, cname, cemail))
         return 1
-    print("clean: %d commit(s) in range %s, all authored by %s <%s>"
-          % (len(commits), range_expr, EXPECTED_NAME, EXPECTED_EMAIL))
+    print("clean: %d commit(s) in range %s, all owner-authored"
+          % (len(commits), range_expr))
     return 0
 
 
