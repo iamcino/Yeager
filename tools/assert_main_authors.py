@@ -3,9 +3,9 @@
 """Author guard: every commit in a push range must be authored by Cino.
 
 Cino rule (2026-12-07; identity set widened 2026-12-11): every commit
-entering main/master is authored by the owner - Cino
-<duongtheson@proton.me> (local lands) or iamcino <iamcino@yahoo.com>
-(GitHub squash-merge). The committer must be an owner identity or the
+entering main/master is authored by the owner under one of his six
+emails (see OWNER_EMAILS below; duongtheson@proton.me for local lands,
+iamcino <iamcino@yahoo.com> for GitHub squash-merge). The committer must be an owner identity or the
 GitHub web-flow committer of a squash-merge whose author is the owner;
 a Cino committer never cures a foreign author. Bot/agent authors stay
 banned. Exit 0 only when the range is clean
@@ -16,13 +16,23 @@ Git output is captured as bytes and decoded UTF-8 explicitly.
 import subprocess
 import sys
 
-# Owner identity set (Cino ruling 2026-12-11): both of Cino's emails are
-# the owner - duongtheson@proton.me (primary contact; local lands) and
-# iamcino@yahoo.com (GitHub account email; GitHub squash-merge authors
-# as "iamcino" <iamcino@yahoo.com>). Bot/agent authors stay banned.
-OWNER_IDENTITIES = {
-    ("Cino", "duongtheson@proton.me"),
-    ("Cino", "iamcino@yahoo.com"),
+# Owner identity set (Cino rulings 2026-12-11): all six of Cino's
+# emails are the owner - duongtheson@proton.me (primary contact; local
+# lands, Agent commits), iamcino@yahoo.com (GitHub account email;
+# GitHub squash-merge authors as "iamcino" <iamcino@yahoo.com>),
+# dtson.us@gmail.com, bmt.cino@gmail.com, techlab.cino@gmail.com,
+# iamcino@live.com. Name "Cino" is accepted for every email, plus
+# "iamcino" for the yahoo pair. Bot/agent authors stay banned. Agents
+# still commit only as Cino <duongtheson@proton.me> (Layer 0).
+OWNER_EMAILS = (
+    "duongtheson@proton.me",
+    "iamcino@yahoo.com",
+    "dtson.us@gmail.com",
+    "bmt.cino@gmail.com",
+    "techlab.cino@gmail.com",
+    "iamcino@live.com",
+)
+OWNER_IDENTITIES = {("Cino", email) for email in OWNER_EMAILS} | {
     ("iamcino", "iamcino@yahoo.com"),
 }
 # Committer of a GitHub web squash-merge; acceptable only because the

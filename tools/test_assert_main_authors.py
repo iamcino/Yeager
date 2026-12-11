@@ -130,5 +130,17 @@ class TestAssertMainAuthors(unittest.TestCase):
         self.assertIn(b"clean", proc.stdout)
 
 
+    def test_each_owner_email_exits_0(self):
+        # Six-email ruling 2026-12-11: Cino under each of his six
+        # emails (author and committer) passes the guard.
+        for email in ["duongtheson@proton.me", "iamcino@yahoo.com", "dtson.us@gmail.com",
+                     "bmt.cino@gmail.com", "techlab.cino@gmail.com",
+                     "iamcino@live.com"]:
+            with self.subTest(email=email):
+                repo = make_repo()
+                commit_as(repo, "Cino", email, "owner email leg")
+                proc = guard(repo, "%s..HEAD" % sha_of(repo, "HEAD~1"))
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
