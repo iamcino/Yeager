@@ -67,7 +67,8 @@ yeager/
 
 - Giao diện Slint gồm các trang Trang chính, Hệ thống, Engine, TCP, DNS và Giao
   diện; có chữ tiếng Việt và tiếng Anh.
-- Menu khay hệ thống; đóng cửa sổ là ẩn xuống khay, *Thoát* mới tắt hẳn.
+- Khung cửa sổ native do kit định nghĩa (`WindowShell`, `TitleBar`, `ResizeFrame`) với các nút thu nhỏ, phóng to, đóng cùng Windows Snap và Snap Layouts native.
+- Menu system tray tùy biến (`tray-icon` + `muda`); đóng cửa sổ (nút đóng, `Alt+F4`, hoặc system menu) sẽ ẩn xuống khay, *Thoát* mới tắt hẳn.
 - Thao tác lâu chạy ở luồng nền rồi báo kết quả về luồng giao diện.
 - Khi thoát: dừng engine, khôi phục thiết lập TCP, tắt DoH.
 - Engine chỉ được gọi qua `crates/app/src/engine.rs` (`start`, `stop`,

@@ -105,6 +105,7 @@ cảnh báo, xem [Cảnh báo của Windows và phần mềm diệt virus](#cả
 
 - Giao diện tiếng Việt hoặc tiếng Anh, sáng hoặc tối, tùy chọn màu nhấn.
 - **Tự kết nối khi mở** và **khởi động cùng Windows** mà không hỏi UAC mỗi lần đăng nhập.
+- Khung cửa sổ native trên Windows 11 với các nút thu nhỏ, phóng to, đóng, hỗ trợ Windows Snap và Snap Layouts; đóng cửa sổ (`Close` hoặc `Alt+F4`) sẽ ẩn xuống system tray tùy biến của ứng dụng, còn **Thoát** trong menu khay mới tắt hẳn.
 - Hiện nhà mạng của bạn ở thanh bên.
 - Engine luôn chạy cùng DNS mã hóa: bật engine là bật DoH. DoH và tối ưu TCP
   thì chạy riêng được.

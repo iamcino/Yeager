@@ -67,7 +67,8 @@ yeager/
 
 - Slint UI with pages Home, System, Engine, TCP, DNS and Appearance;
   Vietnamese and English text.
-- System tray menu; closing the window hides it to the tray, *Quit* exits.
+- Kit-defined native window frame (`WindowShell`, `TitleBar`, `ResizeFrame`) with minimize, maximize, and close buttons plus native Windows Snap and Snap Layouts.
+- Custom system tray menu (`tray-icon` + `muda`); closing the window (caption button, `Alt+F4`, or system menu) hides it to the tray, and *Quit* exits.
 - Long operations run on background threads and report back to the UI thread.
 - On exit: stop the engine, restore TCP settings, disable DoH.
 - The engine is reached only through `crates/app/src/engine.rs`

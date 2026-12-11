@@ -107,6 +107,7 @@ shows a warning, see [Windows and antivirus warnings](#windows-and-antivirus-war
 
 - Vietnamese or English interface, light or dark, your choice of accent color.
 - **Connect on launch** and **start with Windows** without a UAC prompt at every sign-in.
+- Native Windows 11 window frame with minimize, maximize, and close buttons, supporting Windows Snap and Snap Layouts; closing the window (`Close` or `Alt+F4`) hides it to the custom system tray, while **Quit** in the tray menu exits.
 - Shows your ISP in the sidebar.
 - The engine always runs with encrypted DNS: turning the engine on turns DoH
   on. DoH and TCP tuning can each run on their own.
