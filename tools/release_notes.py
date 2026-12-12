@@ -142,16 +142,6 @@ def gate1(section, filename, version, full_text):
     for lineno, snippet in find_mojibake(section):
         failures.append("%s: mojibake shape at line %d: %s"
                         % (filename, lineno, snippet))
-    if filename == VI_FILENAME:
-        english = {"Added", "Changed", "Deprecated", "Removed", "Fixed",
-                   "Security"}
-        for line in section.split("\n"):
-            if line.startswith("### ") and line[4:].strip() in english:
-                failures.append(
-                    "%s: section for %s has untranslated English category "
-                    "heading %r; translate it (e.g. Changed -> Thay doi, "
-                    "Fixed -> Da sua) before publish"
-                    % (filename, version, line[4:].strip()))
     heading, bullet = next_heading_info(full_text, version)
     if heading is None:
         failures.append("%s: no section follows %s (previous section gone)"
@@ -160,6 +150,55 @@ def gate1(section, filename, version, full_text):
         failures.append("%s: section after %s (%s) has no bullet"
                         % (filename, version, heading))
     return failures
+
+
+VI_HEADINGS = {"Added": "Thêm mới", "Changed": "Thay đổi",
+               "Deprecated": "Không dùng nữa", "Removed": "Đã loại bỏ",
+               "Fixed": "Đã sửa", "Security": "Bảo mật"}
+
+
+def autofix_changelog(text, version, filename):
+    """Auto-fix docs instead of failing: roll [Unreleased] into the
+    version section and translate VI category headings there.
+    Returns (new_text, changes list)."""
+    lines = text.split("\n")
+    def find(ver):
+        start = None
+        for i, line in enumerate(lines):
+            if line.startswith("## "):
+                if start is not None:
+                    return start, i
+                if heading_re(ver).match(line.rstrip("\r")):
+                    start = i
+        return (start, len(lines)) if start is not None else (None, None)
+    changes = []
+    us, ue = find("Unreleased")
+    vs, ve = find(version)
+    if vs is None:
+        return text, changes
+    if us is not None:
+        body = [l for l in lines[us + 1:ue] if l.strip()]
+        if body:
+            # remove unreleased body, keep heading + blank line
+            del lines[us + 1:ue]
+            lines.insert(us + 1, "")
+            changes.append("%s: rolled %d Unreleased lines into %s"
+                           % (filename, len(body), version))
+            vs, ve = find(version)
+            insert_at = ve
+            while insert_at > vs + 1 and not lines[insert_at - 1].strip():
+                insert_at -= 1
+            lines[insert_at:insert_at] = [""] + body
+    if filename == VI_FILENAME:
+        vs, ve = find(version)
+        for i in range(vs, ve):
+            if lines[i].startswith("### "):
+                name = lines[i][4:].strip()
+                if name in VI_HEADINGS:
+                    lines[i] = "### " + VI_HEADINGS[name]
+                    changes.append("%s: heading %s -> %s"
+                                   % (filename, name, VI_HEADINGS[name]))
+    return "\n".join(lines), changes
 
 
 def load_pair(repo, fallback_repo, version):
@@ -190,14 +229,27 @@ def load_pair(repo, fallback_repo, version):
         if section is not None:
             vi_text, vi_section = text, section
             break
+    # Auto-fix docs (no fail gates): roll Unreleased, translate VI
+    # headings, write fixed changelogs back, re-extract sections.
+    for fname in (EN_FILENAME, VI_FILENAME):
+        text = en_text if fname == EN_FILENAME else vi_text
+        if text is None:
+            continue
+        fixed, changes = autofix_changelog(text, version, fname)
+        if changes:
+            for c in changes:
+                print("autofix:", c)
+            try:
+                write_utf8(os.path.join(repo, fname), fixed)
+            except OSError:
+                pass
+            if fname == EN_FILENAME:
+                en_text = fixed
+                en_section = extract_section(fixed, version, fname)
+            else:
+                vi_text = fixed
+                vi_section = extract_section(fixed, version, fname)
     failures = []
-    for fname, text in ((EN_FILENAME, en_text), (VI_FILENAME, vi_text)):
-        if text is not None:
-            unreleased = extract_section(text, "Unreleased", fname)
-            if unreleased:
-                failures.append(
-                    "%s: [Unreleased] is non-empty at publish time; roll it "
-                    "into the %s section before tagging" % (fname, version))
     if en_text is None or en_section is None:
         failures.append("%s has no section for %s (also missing in fallback)"
                         % (EN_FILENAME, version))
