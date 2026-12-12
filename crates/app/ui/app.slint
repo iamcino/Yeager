@@ -180,8 +180,19 @@ export component MainWindow inherits Window {
         maximized: root.maximized;
 
         VerticalLayout {
+            // Caption strip: title + caption buttons only, full width on top.
+            TitleBar {
+                frame: root.frame;
+                maximized: root.maximized;
+                show-maximize: true;
+                maximize => { root.maximize-window(); }
+                title: [Lang.t("Trang chính", "Home"), Lang.t("Hệ thống", "General"), "Engine", "TCP", "DNS", Lang.t("Giao diện", "Appearance")][root.page];
+                close => { root.close-window(); }
+                minimize => { root.minimize-window(); }
+                drag => { root.drag-window(); }
+            }
             HorizontalLayout {
-                // --- Sidebar --- (full height; its empty areas drag the window)
+                // --- Sidebar --- (below the caption strip; its empty areas drag the window)
                 Sidebar {
                     drag => { root.drag-window(); }
 
@@ -281,19 +292,8 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // --- Content ---
-                VerticalLayout {
-                    TitleBar {
-                        frame: root.frame;
-                        maximized: root.maximized;
-                        show-maximize: true;
-                        maximize => { root.maximize-window(); }
-                        title: [Lang.t("Trang chính", "Home"), Lang.t("Hệ thống", "General"), "Engine", "TCP", "DNS", Lang.t("Giao diện", "Appearance")][root.page];
-                        close => { root.close-window(); }
-                        minimize => { root.minimize-window(); }
-                        drag => { root.drag-window(); }
-                    }
-                    Rectangle {
+                // --- Content (below the caption strip) ---
+                Rectangle {
                         // Page 0: Trang chính (bấm logo)
                         if root.page == 0: Page {
                             width: parent.width;
@@ -1062,7 +1062,6 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-            }
         }
 
         // Domain list sheet, over the whole window, from the kit.
