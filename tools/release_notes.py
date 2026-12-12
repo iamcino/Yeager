@@ -142,6 +142,16 @@ def gate1(section, filename, version, full_text):
     for lineno, snippet in find_mojibake(section):
         failures.append("%s: mojibake shape at line %d: %s"
                         % (filename, lineno, snippet))
+    if filename == VI_FILENAME:
+        english = {"Added", "Changed", "Deprecated", "Removed", "Fixed",
+                   "Security"}
+        for line in section.split("\n"):
+            if line.startswith("### ") and line[4:].strip() in english:
+                failures.append(
+                    "%s: section for %s has untranslated English category "
+                    "heading %r; translate it (e.g. Changed -> Thay doi, "
+                    "Fixed -> Da sua) before publish"
+                    % (filename, version, line[4:].strip()))
     heading, bullet = next_heading_info(full_text, version)
     if heading is None:
         failures.append("%s: no section follows %s (previous section gone)"

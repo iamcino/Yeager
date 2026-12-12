@@ -9,12 +9,12 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 ## [Unreleased]
 
 ## [1.3.6] - 2026-12-12
-### Changed
+### Thay đổi
 - Cửa sổ nay dùng khung native dùng chung, có nút phóng to và hỗ trợ Snap của Windows.
 - Phần khung giao diện nay dùng chung bộ cino-ui, cách hoạt động không thay đổi.
 - GitHub nay là nơi phát hành chính, GitLab giữ vai trò bản sao của cùng các tập tin.
 
-### Fixed
+### Đã sửa
 - Nút thu nhỏ và phóng to trên thanh tiêu đề nay phản hồi ổn định.
 
 ## [1.3.5] - 2026-12-10
