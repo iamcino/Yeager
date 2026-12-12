@@ -8,8 +8,14 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.3.6] - 2026-12-12
 ### Changed
 - Cửa sổ nay dùng khung native dùng chung, có nút phóng to và hỗ trợ Snap của Windows.
+- Phần khung giao diện nay dùng chung bộ cino-ui, cách hoạt động không thay đổi.
+- GitHub nay là nơi phát hành chính, GitLab giữ vai trò bản sao của cùng các tập tin.
+
+### Fixed
+- Nút thu nhỏ và phóng to trên thanh tiêu đề nay phản hồi ổn định.
 
 ## [1.3.5] - 2026-12-10
 ### Added
@@ -300,7 +306,9 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.4...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.6...HEAD
+[1.3.6]: https://github.com/iamcino/Yeager/compare/v1.3.5..v1.3.6
+[1.3.5]: https://github.com/iamcino/Yeager/compare/v1.3.4..v1.3.5
 [1.3.4]: https://github.com/iamcino/Yeager/compare/v1.3.3..v1.3.4
 [1.3.3]: https://github.com/iamcino/Yeager/compare/v1.3.2..v1.3.3
 [1.3.2]: https://github.com/iamcino/Yeager/compare/v1.3.1..v1.3.2

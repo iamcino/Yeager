@@ -8,8 +8,14 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.6] - 2026-12-12
 ### Changed
 - The window now uses the shared native frame, with a maximize button and Windows Snap support.
+- The interface chrome now comes from the shared cino-ui kit, with no change to how it behaves.
+- GitHub is now the primary release location, with GitLab kept as a mirror of the same files.
+
+### Fixed
+- The minimize and maximize caption buttons now respond reliably.
 
 ## [1.3.5] - 2026-12-10
 ### Added
@@ -300,7 +306,9 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.4...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.6...HEAD
+[1.3.6]: https://github.com/iamcino/Yeager/compare/v1.3.5..v1.3.6
+[1.3.5]: https://github.com/iamcino/Yeager/compare/v1.3.4..v1.3.5
 [1.3.4]: https://github.com/iamcino/Yeager/compare/v1.3.3..v1.3.4
 [1.3.3]: https://github.com/iamcino/Yeager/compare/v1.3.2..v1.3.3
 [1.3.2]: https://github.com/iamcino/Yeager/compare/v1.3.1..v1.3.2
