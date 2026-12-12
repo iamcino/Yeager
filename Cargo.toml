@@ -27,7 +27,7 @@ lto = true
 codegen-units = 1
 strip = true
 
-# Native maximize click fix in the owning kit. Pin the tested source until
-# an owner-approved kit release carries it; keep all cino-ui edges identical.
+# Native minimize and maximize fixes in published kit 0.4.6.
+# Pin the tested main commit; keep all cino-ui edges identical.
 [patch.crates-io]
-cino-ui = { git = "https://github.com/iamcino/Cino-UI.git", rev = "c6100c90b4c5151f1f4425f99346dec5b140629e" }
+cino-ui = { git = "https://github.com/iamcino/Cino-UI.git", rev = "22f6f5c497f5573873fbe2fd16970b168f013df6" }
