@@ -191,6 +191,13 @@ def load_pair(repo, fallback_repo, version):
             vi_text, vi_section = text, section
             break
     failures = []
+    for fname, text in ((EN_FILENAME, en_text), (VI_FILENAME, vi_text)):
+        if text is not None:
+            unreleased = extract_section(text, "Unreleased", fname)
+            if unreleased:
+                failures.append(
+                    "%s: [Unreleased] is non-empty at publish time; roll it "
+                    "into the %s section before tagging" % (fname, version))
     if en_text is None or en_section is None:
         failures.append("%s has no section for %s (also missing in fallback)"
                         % (EN_FILENAME, version))
