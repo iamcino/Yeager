@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "source_commit": "ecdfb5e10e63b5e61c3d030db572d46fd90ebe63",
-  "executable": "target/debug/yeager.exe (identical renamed launch copy)",
-  "executable_sha256": "138bcb980507b84bb78f5af00afff757f0a2a03f1f75da56d47e364e971f5f70",
-  "image_sha256": "ae54727347865dda1f06672a2cdd9df3cce27663fbe2345fef8f6dc6314e2e1f",
+  "source_commit": "def01655cc2779edfd1290e406182dd7e2c6ac28",
+  "executable": "C:/Program Files/Yeager/yeager.exe (released v1.3.6 asset)",
+  "executable_sha256": "9600660c0dffce87b3c8737d671c46d8d49977044a729d90ac4f927dc7f16515",
+  "image_sha256": "f4d108803bd5568b2bee40d6114837db1514e409e73b1fe7fc8509d467681e31",
   "image_format": "JPEG",
-  "capture_method": "Computer Use window screenshot",
+  "capture_method": "snapper window-targeted (--pid) PrintWindow, resized 1290x900 to 860x600",
   "theme": "light",
   "locale": "en",
   "window_logical_size": [
@@ -16,10 +16,10 @@
     860,
     600
   ],
-  "dpi": 96,
-  "dpi_scale": 1,
+  "dpi": 144,
+  "dpi_scale": 1.5,
   "text_scale": "100% (no per-user TextScaleFactor override)",
-  "captured_at": "2026-12-10T15:54:48.083Z",
+  "captured_at": "2026-12-12T04:26:11Z",
   "rules": [
     "UX-NATIVE-01",
     "UX-COLOR-01",
