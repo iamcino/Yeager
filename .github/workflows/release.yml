@@ -111,13 +111,29 @@ jobs:
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "ZIPNAME=$zipName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      # Prevention, not detection: the release body is generated from the
+      # changelog EN+VI sections at publish time. A missing or empty
+      # version section fails here, before any release is created - a
+      # body that is only a Full Changelog link can never publish again.
+      # This step also runs on dry runs, so a missing section blocks there.
+      - name: Generate release notes from changelog
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          python tools/release_notes.py extract --version $env:VERSION `
+            --setup "Yeager-Setup-$env:VERSION.exe" `
+            --thumb 9131F99C0B198E81FBA0F5818D0637B4A14D4CF1 `
+            --blob-base https://github.com/iamcino/Yeager/blob/master `
+            --out dist/release-notes.md
+          if ($LASTEXITCODE -ne 0) { throw "release notes generation failed: changelog section for $env:VERSION missing or invalid; refusing to publish" }
+
       - name: Publish GitHub release
         if: ${{ env.DRY_RUN != 'true' }}
         shell: powershell
         run: |
           $ErrorActionPreference = 'Continue'
           gh release create $env:TAG dist/yeager.exe "dist/$env:ZIPNAME" dist/SHA256SUMS.txt `
-            --title "Yeager $env:VERSION" --generate-notes
+            --title "Yeager $env:VERSION" --notes-file dist/release-notes.md
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
 
       - uses: actions/upload-artifact@v4
