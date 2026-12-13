@@ -7,6 +7,8 @@ All notable changes to Yeager are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Changed
+- The license changes from MIT to PolyForm Noncommercial 1.0.0, applying from the next release. Noncommercial use stays free; commercial use requires separate permission.
 
 ## [1.3.6] - 2026-12-12
 ### Changed

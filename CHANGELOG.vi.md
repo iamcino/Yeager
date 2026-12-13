@@ -7,6 +7,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 [Semantic Versioning](https://semver.org/lang/vi/).
 
 ## [Unreleased]
+### Thay đổi
+- Giấy phép thay đổi từ MIT sang PolyForm Noncommercial 1.0.0, áp dụng từ bản phát hành tiếp theo. Dùng phi thương mại vẫn miễn phí; dùng thương mại cần được cấp quyền riêng.
 
 ## [1.3.6] - 2026-12-12
 ### Thay đổi

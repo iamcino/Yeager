@@ -6,7 +6,7 @@ members = ["crates/app", "crates/erwin", "crates/hange", "crates/common", "crate
 version = "1.3.6"
 edition = "2024"
 authors = ["Cino"]
-license = "MIT"
+license = "PolyForm-Noncommercial-1.0.0"
 description = "Yeager - Modern Windows Network Optimization & Transport Resilience Platform"
 repository = "https://github.com/iamcino/Yeager"
 
