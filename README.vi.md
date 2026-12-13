@@ -13,7 +13,7 @@ Engine kết nối, tối ưu TCP và DNS mã hóa trong một ứng dụng gố
 [![GitLab release](https://img.shields.io/gitlab/v/release/cino-group/yeager?label=GitLab&logo=gitlab&color=fc6d26)](https://gitlab.com/cino-group/yeager/-/releases)
 ![Nền tảng](https://img.shields.io/badge/n%E1%BB%81n%20t%E1%BA%A3ng-Windows%2011%20x64-0a7aff)
 ![Rust](https://img.shields.io/badge/Rust-stable-000000?logo=rust)
-[![Giấy phép: MIT](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-MIT-green)](LICENSE)
+[![Giấy phép: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/gi%E1%BA%A5y%20ph%C3%A9p-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE)
 
 ### ⬇ Tải bộ cài: [từ GitHub](https://github.com/iamcino/Yeager/releases/latest) · [từ GitLab](https://gitlab.com/cino-group/yeager/-/releases/permalink/latest/downloads/Yeager-Setup.exe)
 
@@ -256,7 +256,7 @@ và bản phát hành đều làm trên GitHub.
 
 Copyright (C) 2026 Cino and the Yeager contributors
 
-Yeager là phần mềm tự do, mã nguồn mở theo [giấy phép MIT](LICENSE). Ứng dụng
+Yeager được cấp phép theo [Giấy phép PolyForm Noncommercial 1.0.0](LICENSE): miễn phí cho mục đích phi thương mại; dùng thương mại cần được cấp quyền riêng. Ứng dụng
 có kèm thành phần bên thứ ba theo giấy phép riêng: driver WinDivert (LGPL v3),
 bộ công cụ Slint (Slint Royalty-free License 2.0), font Be Vietnam Pro (SIL OFL
 1.1) và các crate Rust, phần lớn là MIT hoặc Apache-2.0. Chi tiết ở

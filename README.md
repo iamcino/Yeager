@@ -13,7 +13,7 @@ A connection engine, TCP tuning and encrypted DNS in a single native app. Not a 
 [![GitLab release](https://img.shields.io/gitlab/v/release/cino-group/yeager?label=GitLab&logo=gitlab&color=fc6d26)](https://gitlab.com/cino-group/yeager/-/releases)
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0a7aff)
 ![Rust](https://img.shields.io/badge/Rust-stable-000000?logo=rust)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE)
 
 ### ⬇ Download the installer: [from GitHub](https://github.com/iamcino/Yeager/releases/latest) · [from GitLab](https://gitlab.com/cino-group/yeager/-/releases/permalink/latest/downloads/Yeager-Setup.exe)
 
@@ -259,7 +259,7 @@ and releases happen on GitHub.
 
 Copyright (C) 2026 Cino and the Yeager contributors
 
-Yeager is free, open-source software under the [MIT License](LICENSE). It
+Yeager is available under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for noncommercial use; commercial use requires separate permission. It
 includes third-party components under their own licenses: the WinDivert
 driver (LGPL v3), the Slint toolkit (Slint Royalty-free License 2.0), the Be
 Vietnam Pro font (SIL OFL 1.1) and Rust crates, mostly MIT or Apache-2.0.
