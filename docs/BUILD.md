@@ -2,8 +2,10 @@
 
 **English** · [Tiếng Việt](BUILD.vi.md)
 
-How to build Yeager from source, sign it, publish a release on GitLab and mirror
-it to GitHub. For how Yeager works inside, see the [design document](DESIGN.md).
+How to build Yeager from source, sign it and publish a release. GitHub is the
+primary repository and release host; GitLab is kept as a mirror of the same
+commits, tags and release files, with the master tips kept equal. For how Yeager
+works inside, see the [design document](DESIGN.md).
 
 ## Build from source
 
@@ -62,44 +64,48 @@ The scripts are in `tools/signing`:
 
 **Rotating the certificate:** run `new-cert.py -Force`, commit the new
 `.cer`, update the thumbprint in `SECURITY.md`, the READMEs and the changelog,
-then update the GitLab CI/CD variables `CODESIGN_PFX_BASE64` and
-`CODESIGN_PFX_PASSWORD`. Keep the old thumbprint listed in `SECURITY.md`
-so older downloads can still be checked.
+then update the `CODESIGN_PFX_BASE64` and `CODESIGN_PFX_PASSWORD` secrets in the
+GitHub `release` Environment used by `.github/workflows/release.yml`. The GitLab
+mirror leg holds no signing secrets. Keep the old thumbprint listed in
+`SECURITY.md` so older downloads can still be checked.
 
 ## Where Yeager lives
 
 | | |
 |---|---|
-| [gitlab.com/cino-group/yeager](https://gitlab.com/cino-group/yeager) | The main repository: merge requests, CI (on the self-hosted Garen-PC runner) and releases. |
-| [github.com/iamcino/Yeager](https://github.com/iamcino/Yeager) | An exact mirror: the same `master` commits and the same `v*` tags, and releases with the same files. Nothing is committed or released on GitHub directly. |
+| [github.com/iamcino/Yeager](https://github.com/iamcino/Yeager) | The primary repository: issues, pull requests, the CI battery in `.github/workflows/ci.yml` and the build, sign and publish release workflow in `.github/workflows/release.yml`. |
+| [gitlab.com/cino-group/yeager](https://gitlab.com/cino-group/yeager) | The public mirror: the same `master` commits and `v*` tags. Its `.gitlab-ci.yml` runs the `mirror-integrity` job only, which fails when the GitLab `master` tip differs from GitHub `master`. |
 
-`tools/sync-github.py` keeps GitHub in step. Run it after each merge to
-GitLab `master` and after each release:
-
-```powershell
-python tools\sync-github.py          # show what would be pushed
-python tools\sync-github.py -Push    # push GitLab master and any new v* tags to GitHub
-```
-
-It never forces a push, so GitHub `master` must always be an ancestor of
-GitLab `master`. It expects the remotes `gl` (GitLab) and `origin` (GitHub);
-pass `-GitLab` / `-GitHub` for other names.
+The GitLab mirror leg (`.gitlab-ci.yml`, owner ruling 2026-12-10) verifies tip
+equality; it runs no check, guard, release or VirusTotal job and holds no signing
+secrets. The earlier `tools/sync-github.py` helper pushed GitLab `master` and
+`v*` tags to GitHub in the old GitLab-primary flow; it is legacy now, and the
+GitHub-to-GitLab mirror push and GitLab release-asset parity are part of the
+separate CI/tooling package.
 
 ## Release checklist
 
 1. Set the version in `Cargo.toml` (`[workspace.package] version`).
 2. Write the entry in both `CHANGELOG.md` and `CHANGELOG.vi.md` under a
    `## [x.y.z] - YYYY-MM-DD` heading. The release notes are taken from these.
-3. Merge to GitLab `master` and wait for the `check` job to pass.
-4. Publish on GitLab with `tools/release-gitlab.py` (below). It creates tag `vx.y.z`.
-5. Run `python tools\sync-github.py -Push`. The new tag starts the GitHub release
-   workflow, which publishes the same release on GitHub.
+3. Merge to GitHub `master` and wait for the `CI` workflow to pass: `check`, the junk guard and the master-only author guard.
+4. Push the `v<version>` tag to GitHub, or run the `Release` workflow manually with the tag. `.github/workflows/release.yml` builds, signs and publishes the GitHub release, with notes generated from both changelogs.
+5. The `VirusTotal reference` workflow scans the GitHub release and attaches its report. GitLab carries the git mirror, and its `mirror-integrity` job checks that the GitLab `master` tip equals GitHub.
 
 Every release ships the same set of files on both sites: `Yeager-Setup-<version>.exe`,
 `Yeager-<version>-portable-x64.zip`, the bare `yeager.exe` the in-app updater
 downloads, `SHA256SUMS.txt`, the `*-signature.json` reports,
 `Yeager-codesign.cer`, `LICENSE` and `THIRD-PARTY-NOTICES.md`. On GitHub a
 VirusTotal report (`virustotal-v<version>.json`) is added afterwards.
+
+> **Legacy manual publish reference.** The two sections below document the
+> pre-flip GitLab-first manual flow: `tools/release-gitlab.py` built, signed and
+> created the GitLab release and tag, `tools/sync-github.py` mirrored `master`
+> and tags to GitHub, and `tools/release-github.py` republished the downloaded
+> GitLab release on GitHub. The current primary path is the GitHub Actions
+> `Release` workflow in the checklist above; none of these scripts is called by
+> the current workflows. Retiring or realigning them, and GitLab release-asset
+> parity, is the separate CI/tooling package.
 
 ## Publishing on GitLab
 
@@ -142,20 +148,22 @@ Read-Host -AsSecureString | Export-Clixml "$env:LOCALAPPDATA\Yeager-signing\gitl
 The script refuses to overwrite an existing GitLab release; delete it first or
 raise the version.
 
-**From GitLab CI:** `.gitlab-ci.yml` runs tests and a release build (`check`)
-on every push and merge request, on the self-hosted Windows runner tagged
-`yeager-windows` (Garen-PC). The `release` job runs only when started by hand,
-on `master` or a `v*` tag, and needs the protected CI/CD variables
-`CODESIGN_PFX_BASE64` and `CODESIGN_PFX_PASSWORD`.
+**GitLab CI is the mirror leg only:** `.gitlab-ci.yml` has a single `mirror-integrity`
+job (on the `yeager-windows` tagged runner) that compares the GitLab and GitHub
+`master` SHAs on branch and tag pipelines. It has no `check` or manual `release`
+job and no signing variables. Releases are built, signed and published by the
+GitHub Actions `Release` workflow above.
 
-## Publishing on GitHub
+## Publishing on GitHub (legacy mirror republish)
 
-GitHub releases are never built on GitHub. `.github/workflows/release.yml`
-runs when a `v*` tag arrives (from `sync-github.py`) and calls
-`tools/release-github.py`, which downloads the GitLab release, checks every
-file against `SHA256SUMS.txt` and the pinned signature, and creates the GitHub
-release with the same name, notes and files. It needs no signing secrets. If
-the workflow cannot run, do the same by hand on a machine where `gh` is signed in:
+In the pre-flip GitLab-primary flow, GitHub releases were not built on GitHub:
+the `v*` tag arrived from `sync-github.py` and the old release workflow called
+`tools/release-github.py`, which downloaded the GitLab release, checked every
+file against `SHA256SUMS.txt` and the pinned signature, and created the GitHub
+release with the same name, notes and files. The current `.github/workflows/release.yml`
+builds, signs and publishes directly (see the release checklist); `tools/release-github.py`
+is the legacy manual helper. To run the old helper by hand on a machine where
+`gh` is signed in:
 
 ```powershell
 python tools\release-github.py -Tag v1.1.5

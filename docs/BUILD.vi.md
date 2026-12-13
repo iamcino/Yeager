@@ -2,9 +2,10 @@
 
 [English](BUILD.md) · **Tiếng Việt**
 
-Cách build Yeager từ mã nguồn, ký số, đăng bản phát hành trên GitLab và sao
-sang GitHub. Muốn biết Yeager hoạt động bên trong ra sao, xem
-[tài liệu thiết kế](DESIGN.vi.md).
+Cách build Yeager từ mã nguồn, ký số và phát hành. GitHub là repo chính và là
+nơi phát hành; GitLab được giữ làm bản sao của cùng các commit, tag và file phát
+hành, với đầu nhánh master của hai nơi luôn bằng nhau. Muốn biết Yeager hoạt động
+bên trong ra sao, xem [tài liệu thiết kế](DESIGN.vi.md).
 
 ## Build từ mã nguồn
 
@@ -62,44 +63,42 @@ Các script nằm trong `tools/signing`:
 > tháng 11/2026.
 
 **Đổi chứng chỉ:** chạy `new-cert.py -Force`, commit file `.cer` mới, cập nhật
-thumbprint trong `SECURITY.md`, các README và changelog, rồi cập nhật secret
-của CI/CD trên GitLab (`CODESIGN_PFX_BASE64`, `CODESIGN_PFX_PASSWORD`). Giữ thumbprint cũ trong
+thumbprint trong `SECURITY.md`, các README và changelog, rồi cập nhật hai secret
+`CODESIGN_PFX_BASE64` và `CODESIGN_PFX_PASSWORD` trong Environment `release` của GitHub mà
+`.github/workflows/release.yml` dùng. Job mirror bên GitLab không giữ secret ký nào. Giữ thumbprint cũ trong
 `SECURITY.md` để người dùng vẫn kiểm tra được các bản tải cũ.
 
 ## Yeager nằm ở đâu
 
 | | |
 |---|---|
-| [gitlab.com/cino-group/yeager](https://gitlab.com/cino-group/yeager) | Repo chính: merge request, CI (trên runner tự host Garen-PC) và bản phát hành. |
-| [github.com/iamcino/Yeager](https://github.com/iamcino/Yeager) | Bản sao y hệt: cùng các commit `master`, cùng các tag `v*`, và bản phát hành với cùng file. Không commit hay phát hành trực tiếp trên GitHub. |
+| [github.com/iamcino/Yeager](https://github.com/iamcino/Yeager) | Repo chính: issue, pull request, bộ CI trong `.github/workflows/ci.yml` và workflow build, ký và phát hành trong `.github/workflows/release.yml`. |
+| [gitlab.com/cino-group/yeager](https://gitlab.com/cino-group/yeager) | Bản sao công khai: cùng các commit `master` và tag `v*`. `.gitlab-ci.yml` của nó chỉ chạy job `mirror-integrity`, job này báo lỗi khi đầu nhánh `master` của GitLab khác GitHub. |
 
-`tools/sync-github.py` giữ GitHub luôn khớp. Chạy nó sau mỗi lần merge vào
-`master` trên GitLab và sau mỗi bản phát hành:
-
-```powershell
-python tools\sync-github.py          # xem sẽ đẩy gì
-python tools\sync-github.py -Push    # đẩy master của GitLab và các tag v* mới sang GitHub
-```
-
-Script không bao giờ đẩy ép (force), nên `master` trên GitHub luôn phải là tổ
-tiên của `master` trên GitLab. Nó dùng remote `gl` (GitLab) và `origin`
-(GitHub); tên khác thì truyền `-GitLab` / `-GitHub`.
+Job mirror bên GitLab (`.gitlab-ci.yml`, quyết định của owner 2026-12-10) kiểm tra đầu nhánh `master` của hai nơi bằng nhau; nó không chạy job check, guard, phát hành hay VirusTotal nào và không giữ secret ký. Trước đây `tools/sync-github.py` đẩy `master` của GitLab và các tag `v*` sang GitHub trong luồng lấy GitLab làm chính cũ; giờ nó là script legacy, còn việc đẩy mirror từ GitHub sang GitLab và đồng bộ file phát hành trên GitLab thuộc gói CI/tooling riêng.
 
 ## Các bước phát hành
 
 1. Đặt phiên bản trong `Cargo.toml` (`[workspace.package] version`).
 2. Viết mục mới ở cả `CHANGELOG.md` và `CHANGELOG.vi.md` dưới tiêu đề
    `## [x.y.z] - YYYY-MM-DD`. Ghi chú phát hành được lấy từ đây.
-3. Merge vào `master` trên GitLab và chờ job `check` qua.
-4. Đăng trên GitLab bằng `tools/release-gitlab.py` (bên dưới). Script tạo tag `vx.y.z`.
-5. Chạy `python tools\sync-github.py -Push`. Tag mới sẽ khởi động workflow phát
-   hành trên GitHub, đăng cùng bản phát hành đó lên GitHub.
+3. Merge vào `master` trên GitHub và chờ workflow `CI` chạy qua: các job `check`, junk guard và author guard (author guard chỉ chạy khi đẩy lên `master`).
+4. Đẩy tag `v<phiên bản>` lên GitHub, hoặc chạy thủ công workflow `Release` với tag đó. `.github/workflows/release.yml` build, ký và đăng bản phát hành GitHub, với ghi chú lấy từ cả hai changelog.
+5. Workflow `VirusTotal reference` quét bản phát hành GitHub và đính kèm báo cáo. GitLab giữ bản sao git; job `mirror-integrity` kiểm tra đầu nhánh `master` của GitLab bằng với GitHub.
 
 Mỗi bản phát hành có cùng bộ file ở cả hai nơi: `Yeager-Setup-<phiên bản>.exe`,
 `Yeager-<phiên bản>-portable-x64.zip`, file `yeager.exe` riêng mà trình cập nhật
 trong ứng dụng tải về, `SHA256SUMS.txt`, các báo cáo `*-signature.json`,
 `Yeager-codesign.cer`, `LICENSE` và `THIRD-PARTY-NOTICES.md`. Trên GitHub còn
 có thêm báo cáo VirusTotal (`virustotal-v<phiên bản>.json`) được đính kèm sau.
+
+> **Tài liệu tham khảo luồng phát hành thủ công cũ (legacy).** Hai mục bên dưới mô tả
+> luồng thủ công lấy GitLab làm chính trước khi lật: `tools/release-gitlab.py` build, ký và
+> tạo bản phát hành cùng tag trên GitLab; `tools/sync-github.py` mirror `master`
+> và tag sang GitHub; `tools/release-github.py` tải bản phát hành GitLab về và đăng lại
+> trên GitHub. Đường dẫn chính hiện tại là workflow GitHub Actions `Release` trong danh sách
+> các bước ở trên; không workflow hiện tại nào gọi các script này. Việc cho nghỉ hoặc sắp xếp
+> lại chúng, cùng đồng bộ file phát hành trên GitLab, thuộc gói CI/tooling riêng.
 
 ## Đăng trên GitLab
 
@@ -142,20 +141,20 @@ Read-Host -AsSecureString | Export-Clixml "$env:LOCALAPPDATA\Yeager-signing\gitl
 Script không ghi đè bản phát hành GitLab đã có; hãy xóa nó trước hoặc tăng
 phiên bản.
 
-**Chạy trên GitLab CI:** `.gitlab-ci.yml` chạy test và build bản release
-(`check`) ở mỗi lần push và merge request, trên runner Windows tự host gắn tag
-`yeager-windows` (Garen-PC). Job `release` chỉ chạy khi bấm tay, trên `master`
-hoặc tag `v*`, và cần hai biến CI/CD được bảo vệ `CODESIGN_PFX_BASE64`,
-`CODESIGN_PFX_PASSWORD`.
+**GitLab CI giờ chỉ là bản mirror:** `.gitlab-ci.yml` có một job duy nhất `mirror-integrity`
+(chạy trên runner gắn tag `yeager-windows`), so sánh SHA `master` của GitLab và GitHub trên
+các pipeline nhánh và tag. Nó không có job `check` hay `release` thủ công, cũng không có biến
+ký nào. Việc build, ký và phát hành chạy trong workflow GitHub Actions `Release` ở trên.
 
-## Đăng trên GitHub
+## Đăng trên GitHub (legacy: đăng lại từ bản mirror)
 
-Bản phát hành GitHub không bao giờ được build trên GitHub.
-`.github/workflows/release.yml` chạy khi một tag `v*` tới (từ `sync-github.py`)
-và gọi `tools/release-github.py`: tải bản phát hành GitLab về, kiểm từng file
-với `SHA256SUMS.txt` và chữ ký đã ghim, rồi tạo bản phát hành GitHub với cùng
-tên, ghi chú và file. Nó không cần secret ký nào. Nếu workflow không chạy được,
-làm y như vậy bằng tay trên máy đã đăng nhập `gh`:
+Trong luồng lấy GitLab làm chính trước khi lật, bản phát hành GitHub không được
+build trên GitHub: tag `v*` tới từ `sync-github.py` và workflow phát hành cũ gọi
+`tools/release-github.py`, script này tải bản phát hành GitLab về, kiểm từng file
+với `SHA256SUMS.txt` và chữ ký đã ghim, rồi tạo bản phát hành GitHub với cùng tên,
+ghi chú và file. `.github/workflows/release.yml` hiện tại build, ký và đăng trực
+tiếp (xem danh sách các bước phát hành); `tools/release-github.py` là script thủ
+công legacy. Để chạy lại script cũ bằng tay trên máy đã đăng nhập `gh`:
 
 ```powershell
 python tools\release-github.py -Tag v1.1.5

@@ -172,11 +172,11 @@ GitLab để kiểm tra cập nhật, và tới Cloudflare, Google khi bạn b�
 dùng *Tự động*. Xem [chính sách quyền riêng tư](PRIVACY.md#tiếng-việt).
 
 **Sao lại có cả GitHub và GitLab?**
-Hai nơi được giữ giống hệt nhau. [GitLab](https://gitlab.com/cino-group/yeager) là nơi Yeager được phát
-triển, kiểm thử và phát hành; [GitHub](https://github.com/iamcino/Yeager) là bản sao với cùng commit và
-tag, và mỗi bản phát hành trên GitHub có đúng những file đã ký như trên GitLab
-(chỉ thêm báo cáo VirusTotal). Mạng của bạn không vào được nơi này thì dùng nơi
-kia. Trình cập nhật của Yeager hỏi cả hai.
+Hai nơi được giữ giống hệt nhau. [GitHub](https://github.com/iamcino/Yeager) là repo chính và là nơi
+phát hành; [GitLab](https://gitlab.com/cino-group/yeager) được giữ làm bản sao của cùng các commit,
+tag và file phát hành, với đầu nhánh master của hai nơi luôn bằng nhau. Mỗi bản phát hành có cùng các
+file đã ký ở cả hai nơi (bản trên GitHub còn được đính kèm báo cáo VirusTotal). Nếu mạng của bạn không
+vào được nơi này thì dùng nơi kia. Trình cập nhật của Yeager hỏi cả hai.
 
 **Có gì đó không chạy nữa. Làm sao hoàn tác tất cả?**
 Tắt Yeager, hoặc thoát nó: TCP và DNS trở về như cũ. **TCP › Khôi phục mặc
@@ -244,12 +244,12 @@ WinDivert), `erwin` (TCP), `hange` (DNS over HTTPS) và `common`.
        └── HTTPS ──► Levi: engine kết nối (Toàn bộ / Theo tên miền) ──► Internet
 ```
 
-Repo chính là [GitLab](https://gitlab.com/cino-group/yeager);
-[GitHub](https://github.com/iamcino/Yeager) là bản sao y hệt, nên merge request
-và phát hành đều làm trên GitLab.
+Repo chính là [GitHub](https://github.com/iamcino/Yeager);
+[GitLab](https://gitlab.com/cino-group/yeager) là bản sao giữ cùng đầu nhánh, nên các pull request
+và bản phát hành đều làm trên GitHub.
 
 - [Tài liệu thiết kế](docs/DESIGN.vi.md): từng phần hoạt động thế nào và vì sao.
-- [Build và phát hành](docs/BUILD.vi.md): build từ mã nguồn, bộ cài, ký số, phát hành trên GitLab và sao sang GitHub.
+- [Build và phát hành](docs/BUILD.vi.md): build từ mã nguồn, bộ cài, ký số, quy trình phát hành chính trên GitHub và bản sao GitLab.
 - [Đóng góp](CONTRIBUTING.md#tiếng-việt): báo lỗi và gửi pull request.
 
 ## Giấy phép và ghi công

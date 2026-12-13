@@ -174,11 +174,11 @@ the update check, and Cloudflare and Google when you run **Diagnose** or *Auto*.
 [privacy policy](PRIVACY.md).
 
 **Why both GitHub and GitLab?**
-The two are kept identical. [GitLab](https://gitlab.com/cino-group/yeager) is where Yeager is developed,
-tested and released; [GitHub](https://github.com/iamcino/Yeager) mirrors it with the same commits and
-tags, and each GitHub release carries the very same signed files as the GitLab
-one (only a VirusTotal report is added). If one site is unreachable from your
-network, use the other. Yeager's updater checks both.
+The two are kept identical. [GitHub](https://github.com/iamcino/Yeager) is the primary repository and
+release location; [GitLab](https://gitlab.com/cino-group/yeager) is kept as a mirror of the same
+commits, tags and release files, with the two master tips kept equal. Each release ships the same
+signed files on both sites (the GitHub release also carries a VirusTotal report). If one site is
+unreachable from your network, use the other. Yeager's updater checks both.
 
 **Something stopped working. How do I undo everything?**
 Turn Yeager off, or quit it: TCP and DNS go back to how they were. **TCP ›
@@ -247,12 +247,12 @@ is split into crates: `app` (interface, tray, orchestration), `levi`
        └── HTTPS ──► Levi: connection engine (All / Domain list) ──► Internet
 ```
 
-The main repository is [GitLab](https://gitlab.com/cino-group/yeager);
-[GitHub](https://github.com/iamcino/Yeager) is an exact mirror, so merge requests
-and releases happen on GitLab.
+The main repository is [GitHub](https://github.com/iamcino/Yeager);
+[GitLab](https://gitlab.com/cino-group/yeager) is an equal-tip mirror, so pull requests
+and releases happen on GitHub.
 
 - [Design document](docs/DESIGN.md): how each part works and why.
-- [Build and release](docs/BUILD.md): building from source, the installer, signing, releasing on GitLab and mirroring to GitHub.
+- [Build and release](docs/BUILD.md): building from source, the installer, signing, the GitHub-primary release flow and the GitLab mirror.
 - [Contributing](CONTRIBUTING.md): bug reports and pull requests.
 
 ## License and credits
