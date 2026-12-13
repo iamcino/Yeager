@@ -22,6 +22,34 @@ component AddressRow inherits Row {
     }
 }
 
+// Sidebar's built-in child layout fixes its padding at 12px. Compose its
+// background/drag surface with a wider content layout, keeping every row's
+// real ancestors as wide as its target. Overflowing a narrow wrapper does
+// not enlarge its hit area. Leave room for the kit's outward focus ring.
+// UX-TARGET-01, UX-SPACE-01, UX-FOCUS-01.
+component SidebarMenu inherits Rectangle {
+    callback drag();
+    width: 220px;
+    // Let the parent layout allocate the height; a percentage height here
+    // turns the preferred content height into a maximum for that layout.
+    vertical-stretch: 1;
+    Sidebar {
+        width: parent.width;
+        height: parent.height;
+        drag => { root.drag(); }
+    }
+    VerticalLayout {
+        padding: 8px;
+        padding-top: 14px;
+        spacing: 8px;
+        @children
+    }
+}
+
+component SidebarMenuItem inherits SidebarItem {
+    height: 40px;
+}
+
 export component MainWindow inherits Window {
     title: "Yeager";
     icon: @image-url("../../../assets/icons/yeager.png");
@@ -175,14 +203,22 @@ export component MainWindow inherits Window {
     // Rounded, bordered shell from the kit; the native window region cuts the
     // same arc, so the corner shows the desktop. The background is opaque and
     // no system backdrop is painted.
-    WindowShell {
+    shell := WindowShell {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
         frame: root.frame;
         maximized: root.maximized;
 
-        VerticalLayout {
-            HorizontalLayout {
+        content-layout := VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            content-row := HorizontalLayout {
+                height: parent.height;
+                vertical-stretch: 1;
                 // --- Sidebar --- (full height; its empty areas drag the window)
-                Sidebar {
+                menu := SidebarMenu {
                     drag => { root.drag-window(); }
 
                     // Brand: opens the home page (power button + status).
@@ -197,13 +233,23 @@ export component MainWindow inherits Window {
                     }
                     Rectangle { height: 10px; }
 
-                    SidebarItem { text: Lang.t("Hệ thống", "General"); icon: Icons.settings; selected: root.page == 1; clicked => { root.page = 1; } }
-                    SidebarItem { text: "Engine"; icon: Icons.pack-shield; selected: root.page == 2; clicked => { root.page = 2; } }
-                    SidebarItem { text: "TCP"; icon: Icons.pack-bolt; selected: root.page == 3; clicked => { root.page = 3; } }
-                    SidebarItem { text: "DNS"; icon: Icons.pack-globe; selected: root.page == 4; clicked => { root.page = 4; } }
-                    SidebarItem { text: Lang.t("Giao diện", "Appearance"); icon: Icons.theme; selected: root.page == 5; clicked => { root.page = 5; } }
+                    SidebarMenuItem { text: Lang.t("Hệ thống", "General"); icon: Icons.settings; selected: root.page == 1; clicked => { root.page = 1; } }
+                    SidebarMenuItem { text: "Engine"; icon: Icons.pack-shield; selected: root.page == 2; clicked => { root.page = 2; } }
+                    SidebarMenuItem { text: "TCP"; icon: Icons.pack-bolt; selected: root.page == 3; clicked => { root.page = 3; } }
+                    SidebarMenuItem { text: "DNS"; icon: Icons.pack-globe; selected: root.page == 4; clicked => { root.page = 4; } }
+                    SidebarMenuItem { text: Lang.t("Giao diện", "Appearance"); icon: Icons.theme; selected: root.page == 5; clicked => { root.page = 5; } }
 
-                    Rectangle { } // push status to bottom
+                    // This spacer is above the composed kit background;
+                    // handle its empty-space drag directly.
+                    Rectangle {
+                        TouchArea {
+                            pointer-event(event) => {
+                                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                                    root.drag-window();
+                                }
+                            }
+                        }
+                    } // push status to bottom
 
                     // A newer version is out: one click offers it.
                     Rectangle {
