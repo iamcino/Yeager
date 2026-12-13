@@ -75,7 +75,7 @@ thumbprint trong `SECURITY.md`, các README và changelog, rồi cập nhật ha
 | [github.com/iamcino/Yeager](https://github.com/iamcino/Yeager) | Repo chính: issue, pull request, bộ CI trong `.github/workflows/ci.yml` và workflow build, ký và phát hành trong `.github/workflows/release.yml`. |
 | [gitlab.com/cino-group/yeager](https://gitlab.com/cino-group/yeager) | Bản sao công khai: cùng các commit `master` và tag `v*`. `.gitlab-ci.yml` của nó chỉ chạy job `mirror-integrity`, job này báo lỗi khi đầu nhánh `master` của GitLab khác GitHub. |
 
-Job mirror bên GitLab (`.gitlab-ci.yml`, quyết định của owner 2026-12-10) kiểm tra đầu nhánh `master` của hai nơi bằng nhau; nó không chạy job check, guard, phát hành hay VirusTotal nào và không giữ secret ký. Trước đây `tools/sync-github.py` đẩy `master` của GitLab và các tag `v*` sang GitHub trong luồng lấy GitLab làm chính cũ; giờ nó là script legacy, còn việc đẩy mirror từ GitHub sang GitLab và đồng bộ file phát hành trên GitLab thuộc gói CI/tooling riêng.
+Job mirror bên GitLab (`.gitlab-ci.yml`, quyết định của owner 2026-12-10) kiểm tra đầu nhánh `master` của hai nơi bằng nhau; nó không chạy job check, guard, phát hành hay VirusTotal nào và không giữ secret ký. Việc mirror từ GitHub sang GitLab do `tools/mirror-to-gitlab.py` thực hiện, chạy trên lane Garen-PC sau khi merge hoặc phát hành: nó fast-forward `master` của GitLab theo GitHub, đẩy các tag `v*` còn thiếu, và kiểm tra từng file phát hành theo SHA-256 của GitHub. Script idempotent, không bao giờ force, và báo lỗi rõ khi hai bên lệch nhau. Các script thời GitLab-first (`release-gitlab`, `sync-github`, `release-github`, `release_preflight`) đã bị xóa ngày 2026-12-13; `tools/retired_guard.py` cùng bộ test của nó làm CI thất bại nếu một script quay lại hoặc bị tham chiếu.
 
 ## Các bước phát hành
 
@@ -84,7 +84,7 @@ Job mirror bên GitLab (`.gitlab-ci.yml`, quyết định của owner 2026-12-10
    `## [x.y.z] - YYYY-MM-DD`. Ghi chú phát hành được lấy từ đây.
 3. Merge vào `master` trên GitHub và chờ workflow `CI` chạy qua: các job `check`, junk guard và author guard (author guard chỉ chạy khi đẩy lên `master`).
 4. Đẩy tag `v<phiên bản>` lên GitHub, hoặc chạy thủ công workflow `Release` với tag đó. `.github/workflows/release.yml` build, ký và đăng bản phát hành GitHub, với ghi chú lấy từ cả hai changelog.
-5. Workflow `VirusTotal reference` quét bản phát hành GitHub và đính kèm báo cáo. GitLab giữ bản sao git; job `mirror-integrity` kiểm tra đầu nhánh `master` của GitLab bằng với GitHub.
+5. Trên lane Garen-PC chạy `python tools\mirror-to-gitlab.py -Push`. Script fast-forward `master` của GitLab, đẩy tag `v*` mới, mirror file phát hành, rồi khẳng định hai đầu nhánh bằng nhau. Chạy thử trước bằng lệnh không có `-Push`. Workflow `VirusTotal reference` quét bản phát hành GitHub và đính kèm báo cáo; báo cáo tham chiếu này chỉ có trên GitHub và không nằm trong bộ file mirror.
 
 Mỗi bản phát hành có cùng bộ file ở cả hai nơi: `Yeager-Setup-<phiên bản>.exe`,
 `Yeager-<phiên bản>-portable-x64.zip`, file `yeager.exe` riêng mà trình cập nhật
@@ -92,72 +92,52 @@ trong ứng dụng tải về, `SHA256SUMS.txt`, các báo cáo `*-signature.jso
 `Yeager-codesign.cer`, `LICENSE` và `THIRD-PARTY-NOTICES.md`. Trên GitHub còn
 có thêm báo cáo VirusTotal (`virustotal-v<phiên bản>.json`) được đính kèm sau.
 
-> **Tài liệu tham khảo luồng phát hành thủ công cũ (legacy).** Hai mục bên dưới mô tả
-> luồng thủ công lấy GitLab làm chính trước khi lật: `tools/release-gitlab.py` build, ký và
-> tạo bản phát hành cùng tag trên GitLab; `tools/sync-github.py` mirror `master`
-> và tag sang GitHub; `tools/release-github.py` tải bản phát hành GitLab về và đăng lại
-> trên GitHub. Đường dẫn chính hiện tại là workflow GitHub Actions `Release` trong danh sách
-> các bước ở trên; không workflow hiện tại nào gọi các script này. Việc cho nghỉ hoặc sắp xếp
-> lại chúng, cùng đồng bộ file phát hành trên GitLab, thuộc gói CI/tooling riêng.
+> **Script cũ đã nghỉ.** Luồng thủ công thời GitLab-first dùng
+> `tools/release-gitlab.py` (build, ký, đăng trên GitLab),
+> `tools/sync-github.py` (mirror GitLab sang GitHub), `tools/release-github.py`
+> (đăng lại bản GitLab lên GitHub) và `tools/release_preflight.py`. Cả bốn đã bị
+> xóa ngày 2026-12-13; `tools/retired_guard.py` và `tools/test_retired_guard.py`
+> làm CI thất bại nếu một script được đưa lại hoặc bị tham chiếu. Đường hiện tại
+> là lane mirror GitLab bên dưới.
 
-## Đăng trên GitLab
+## Lane mirror GitLab (GitHub sang GitLab)
 
-Bản phát hành trên [gitlab.com/cino-group/yeager](https://gitlab.com/cino-group/yeager/-/releases)
-được tạo bằng `tools/release-gitlab.py`. Script build từ một worktree tạm,
-sạch, của ref bạn chỉ định, nên thư mục làm việc của bạn không bị đụng tới, và
-luôn ký bằng script ký và chứng chỉ của bản checkout hiện tại. Nó tải file lên
-generic package registry của GitLab và tạo bản phát hành với ghi chú lấy từ cả
-hai changelog, tiếng Anh trước. `levi.exe` không bao giờ được phát hành kèm.
+GitHub là nơi build và phát hành duy nhất. `tools/mirror-to-gitlab.py`, chạy trên
+Garen-PC sau khi merge hoặc phát hành, đưa GitLab về cùng trạng thái:
 
-Đường dẫn cố định tới bộ cài mới nhất là
+- `master` fast-forward theo GitHub. Nếu GitLab có commit mà GitHub thiếu, hai
+  lịch sử không liên quan, hoặc một tag `v*` trỏ khác chỗ, lần chạy báo lỗi rõ và
+  không đẩy gì; script không bao giờ force.
+- mọi tag `v*` trên GitHub đều có trên GitLab cùng một đối tượng; tag còn thiếu
+  được đẩy sang.
+- mọi file phát hành của bản GitHub mới nhất (hoặc `-Tag <tag>`, hoặc
+  `-AllReleases`) đều có trên bản phát hành GitLab với cùng SHA-256. File còn
+  thiếu được tải lên generic package registry của GitLab và gắn vào bản phát
+  hành; file lệch hash báo lỗi rõ và không bao giờ bị ghi đè. Báo cáo tham chiếu
+  `virustotal-*.json` chỉ có trên GitHub nên được bỏ qua. `-NoAssets` chỉ kiểm
+  tra git ref.
+
+Mặc định là chạy thử; `-Push` mới thực thi. Script idempotent: chạy lần hai trên
+cặp đã bằng nhau không thay đổi gì. Token GitLab (project access token, scope
+`api`) đọc từ `GITLAB_TOKEN` hoặc
+`%LOCALAPPDATA%\Yeager-signing\gitlab-token.clixml`; phía GitHub dùng tài khoản
+`gh` đã đăng nhập. Không secret nào bị in ra.
+
+```powershell
+python tools\mirror-to-gitlab.py            # chạy thử: master, tag, file của bản mới nhất
+python tools\mirror-to-gitlab.py -Push      # fast-forward GitLab và mirror file
+python tools\mirror-to-gitlab.py -Tag v1.3.6 -Push
+```
+
+Đường dẫn cố định tới bộ cài mới nhất trên GitLab là
 `https://gitlab.com/cino-group/yeager/-/releases/permalink/latest/downloads/Yeager-Setup.exe`
 (và `Yeager-portable-x64.zip` cho bản portable).
 
-**Chạy trên máy của bạn** (đã cài Rust, Inno Setup, Windows SDK và có khóa ký):
-
-```powershell
-python tools\release-gitlab.py -Ref master -DryRun   # chỉ build và ký; file giữ ở target\release-gitlab\out-<phiên bản>
-python tools\release-gitlab.py -Ref master           # build, ký và đăng
-python tools\release-gitlab.py -Ref v1.1.5 -AssetsDir D:\yeager-1.1.5   # đăng các file bạn đã có
-```
-
-| Tùy chọn | Ý nghĩa |
-|---|---|
-| `-Ref` | Nhánh, tag hoặc commit cần build. Phiên bản lấy từ `Cargo.toml` của nó; tag là `v<phiên bản>`. |
-| `-DryRun` | Build và ký, không tải lên gì. |
-| `-SkipTests` | Bỏ qua `cargo test`. Cần khi cửa sổ dòng lệnh không có quyền Admin. |
-| `-AssetsDir` | Không build; kiểm tra rồi đăng lại file phát hành có sẵn (chữ ký và `SHA256SUMS.txt` phải khớp). |
-| `-PfxPath` | Ký bằng file PFX này khi khóa không có trong `CurrentUser\My`. |
-| `-Prerelease` | Cho phép phiên bản kiểu `1.2.0-rc1`. GitLab không có cờ pre-release, nên nó sẽ thành bản mới nhất. |
-
-Token GitLab (project access token với scope `api`) được đọc từ biến
-`GITLAB_TOKEN`, từ `%LOCALAPPDATA%\Yeager-signing\gitlab-token.clixml`, hoặc
-được hỏi khi script chạy. Lưu một lần bằng:
-
-```powershell
-Read-Host -AsSecureString | Export-Clixml "$env:LOCALAPPDATA\Yeager-signing\gitlab-token.clixml"
-```
-
-Script không ghi đè bản phát hành GitLab đã có; hãy xóa nó trước hoặc tăng
-phiên bản.
+Lần chạy đầu sau một bản phát hành GitHub sẽ tạo bản phát hành GitLab tương ứng
+cùng bộ file; pipeline `mirror-integrity` kế tiếp của GitLab thấy hai đầu nhánh
+`master` bằng nhau.
 
 **GitLab CI giờ chỉ là bản mirror:** `.gitlab-ci.yml` có một job duy nhất `mirror-integrity`
 (chạy trên runner gắn tag `yeager-windows`), so sánh SHA `master` của GitLab và GitHub trên
 các pipeline nhánh và tag. Nó không có job `check` hay `release` thủ công, cũng không có biến
-ký nào. Việc build, ký và phát hành chạy trong workflow GitHub Actions `Release` ở trên.
-
-## Đăng trên GitHub (legacy: đăng lại từ bản mirror)
-
-Trong luồng lấy GitLab làm chính trước khi lật, bản phát hành GitHub không được
-build trên GitHub: tag `v*` tới từ `sync-github.py` và workflow phát hành cũ gọi
-`tools/release-github.py`, script này tải bản phát hành GitLab về, kiểm từng file
-với `SHA256SUMS.txt` và chữ ký đã ghim, rồi tạo bản phát hành GitHub với cùng tên,
-ghi chú và file. `.github/workflows/release.yml` hiện tại build, ký và đăng trực
-tiếp (xem danh sách các bước phát hành); `tools/release-github.py` là script thủ
-công legacy. Để chạy lại script cũ bằng tay trên máy đã đăng nhập `gh`:
-
-```powershell
-python tools\release-github.py -Tag v1.1.5
-```
-
-Sau đó workflow `VirusTotal reference` quét bản phát hành GitHub và đính kèm báo cáo.
+ký nào.

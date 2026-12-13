@@ -15,12 +15,6 @@ mangled the Vietnamese 1.3.0 notes). All text shaping lives here:
   verify-hosts  fetch the published notes of a version from GitLab and
                 GitHub as bytes, decode UTF-8, assert the first bullet
                 of each language is present byte-exact with zero U+FFFD.
-  github-notes  shape the GitHub notes from a downloaded GitLab release
-                JSON file (bytes): append the mirror line, run the Gate
-                1 content checks, write the notes file, the title file
-                and the asset list file for tools/release-github.py.
-  publish-gitlab  post the verified notes file as a GitLab release
-                description for tools/release-gitlab.py.
 
 Tokens come from process environment variables only
 (GITLAB_TOKEN / CI_JOB_TOKEN, GH_TOKEN / GITHUB_TOKEN), never from
@@ -30,7 +24,6 @@ Exit codes mirror tools/assert_main_authors.py: 0 pass, 1 content
 failure (naming the file or host), 2 usage/transport/API error.
 """
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -387,114 +380,6 @@ def cmd_verify_hosts(args):
     return 1 if failed else 0
 
 
-def cmd_github_notes(args):
-    try:
-        with open(args.release_json, "rb") as handle:
-            raw = handle.read()
-    except OSError as exc:
-        print("error: cannot read %s: %s" % (args.release_json, exc),
-              file=sys.stderr)
-        return 2
-    try:
-        release = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as exc:
-        print("error: release JSON is not valid UTF-8 JSON: %s" % exc,
-              file=sys.stderr)
-        return 2
-    description = release.get("description") or ""
-    name = release.get("name") or ("Yeager %s" % args.tag.lstrip("v"))
-    try:
-        _en, _vi, en_section, vi_section, failures = load_pair(
-            args.repo, None, args.tag.lstrip("v"))
-    except (OSError, UnicodeDecodeError) as exc:
-        print("error: cannot read inputs: %s" % exc, file=sys.stderr)
-        return 2
-    if failures:
-        for failure in failures:
-            print("FAIL %s" % failure)
-        return 1
-    problems = []
-    if "\ufffd" in description:
-        problems.append("GitLab description holds U+FFFD")
-    if find_mojibake(description):
-        problems.append("GitLab description has a mojibake shape")
-    for label, bullet in (("EN", first_bullet(en_section)),
-                         ("VI", first_bullet(vi_section))):
-        if bullet not in description:
-            problems.append("%s first bullet missing from GitLab description"
-                            % label)
-    if problems:
-        for problem in problems:
-            print("FAIL %s" % problem)
-        return 1
-    notes = (description + "\n\nThe same files are published on GitLab: "
-             "%s/%s/-/releases/%s\n"
-             % (args.gitlab, args.project, args.tag))
-    assets = [link for link in (release.get("assets") or {}).get("links", [])
-              if not link.get("name", "").startswith("levi")]
-    try:
-        write_utf8(args.notes_out, notes)
-        write_utf8(args.title_out, name + "\n")
-        with open(args.assets_out, "w", encoding="utf-8",
-                   newline="\n") as handle:
-            for link in assets:
-                handle.write("%s\t%s\n" % (link["name"], link["url"]))
-    except OSError as exc:
-        print("error: cannot write outputs: %s" % exc, file=sys.stderr)
-        return 2
-    print("github-notes: %d chars -> %s; title -> %s; %d asset(s) -> %s"
-          % (len(notes), args.notes_out, args.title_out,
-             len(assets), args.assets_out))
-    return 0
-
-
-def cmd_publish_gitlab(args):
-    try:
-        with open(args.notes_file, "rb") as handle:
-            notes = handle.read().decode("utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        print("error: cannot read notes file as UTF-8: %s" % exc,
-              file=sys.stderr)
-        return 2
-    if "\ufffd" in notes or find_mojibake(notes):
-        print("FAIL notes file %s: U+FFFD or mojibake shape" % args.notes_file)
-        return 1
-    try:
-        with open(args.links_file, "rb") as handle:
-            links = json.loads(handle.read().decode("utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
-        print("error: cannot read links file: %s" % exc, file=sys.stderr)
-        return 2
-    token = os.environ.get("GITLAB_TOKEN")
-    headers = {"Content-Type": "application/json; charset=utf-8"}
-    if token:
-        headers["PRIVATE-TOKEN"] = token
-    elif os.environ.get("CI_JOB_TOKEN"):
-        headers["JOB-TOKEN"] = os.environ["CI_JOB_TOKEN"]
-    else:
-        print("error: set GITLAB_TOKEN (or CI_JOB_TOKEN in CI)",
-              file=sys.stderr)
-        return 2
-    body = {"name": args.name, "tag_name": args.tag, "ref": args.ref,
-            "description": notes, "assets": {"links": links}}
-    data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-    request = urllib.request.Request(args.api + "/releases", data=data,
-                                     headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(request,
-                                    timeout=args.timeout) as response:
-            created = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        print("error: GitLab API HTTP %s" % exc.code, file=sys.stderr)
-        return 2
-    except urllib.error.URLError as exc:
-        print("error: cannot reach GitLab API: %s" % exc.reason,
-              file=sys.stderr)
-        return 2
-    print("published: %s" % created.get("_links",
-                                       {}).get("self", args.tag))
-    return 0
-
 
 def build_parser():
     parser = argparse.ArgumentParser(
@@ -523,29 +408,6 @@ def build_parser():
     pv.add_argument("--github-repo", default="iamcino/Yeager")
     pv.add_argument("--timeout", type=float, default=30)
     pv.set_defaults(func=cmd_verify_hosts)
-
-    pg = sub.add_parser("github-notes",
-                        help="shape GitHub notes from GitLab release JSON")
-    pg.add_argument("--release-json", required=True)
-    pg.add_argument("--tag", required=True)
-    pg.add_argument("--gitlab", required=True)
-    pg.add_argument("--project", required=True)
-    pg.add_argument("--repo", default=REPO_ROOT)
-    pg.add_argument("--notes-out", required=True)
-    pg.add_argument("--title-out", required=True)
-    pg.add_argument("--assets-out", required=True)
-    pg.set_defaults(func=cmd_github_notes)
-
-    pp = sub.add_parser("publish-gitlab",
-                        help="post the notes file as a GitLab release")
-    pp.add_argument("--api", required=True)
-    pp.add_argument("--tag", required=True)
-    pp.add_argument("--name", required=True)
-    pp.add_argument("--ref", required=True)
-    pp.add_argument("--notes-file", required=True)
-    pp.add_argument("--links-file", required=True)
-    pp.add_argument("--timeout", type=float, default=60)
-    pp.set_defaults(func=cmd_publish_gitlab)
     return parser
 
 

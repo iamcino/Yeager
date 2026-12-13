@@ -78,10 +78,14 @@ mirror leg holds no signing secrets. Keep the old thumbprint listed in
 
 The GitLab mirror leg (`.gitlab-ci.yml`, owner ruling 2026-12-10) verifies tip
 equality; it runs no check, guard, release or VirusTotal job and holds no signing
-secrets. The earlier `tools/sync-github.py` helper pushed GitLab `master` and
-`v*` tags to GitHub in the old GitLab-primary flow; it is legacy now, and the
-GitHub-to-GitLab mirror push and GitLab release-asset parity are part of the
-separate CI/tooling package.
+secrets. The GitHub-to-GitLab mirror itself is `tools/mirror-to-gitlab.py`, run
+from the Garen-PC lane after a merge or a release: it fast-forwards GitLab
+`master` to the GitHub tip, pushes any missing `v*` tags, and checks every
+distributed release asset against its GitHub SHA-256. It is idempotent, never
+forces, and fails loud on divergence. The pre-flip GitLab-first helpers
+(`release-gitlab`, `sync-github`, `release-github`, `release_preflight`) were
+deleted on 2026-12-13; `tools/retired_guard.py` plus its fixture suite fail CI if
+one reappears or is referenced again.
 
 ## Release checklist
 
@@ -90,7 +94,12 @@ separate CI/tooling package.
    `## [x.y.z] - YYYY-MM-DD` heading. The release notes are taken from these.
 3. Merge to GitHub `master` and wait for the `CI` workflow to pass: `check`, the junk guard and the master-only author guard.
 4. Push the `v<version>` tag to GitHub, or run the `Release` workflow manually with the tag. `.github/workflows/release.yml` builds, signs and publishes the GitHub release, with notes generated from both changelogs.
-5. The `VirusTotal reference` workflow scans the GitHub release and attaches its report. GitLab carries the git mirror, and its `mirror-integrity` job checks that the GitLab `master` tip equals GitHub.
+5. From the Garen-PC lane run `python tools\mirror-to-gitlab.py -Push`. It
+   fast-forwards GitLab `master`, pushes the new `v*` tag, and mirrors the
+   release assets, then asserts both tips are equal. A dry run (no `-Push`)
+   shows the plan first. The `VirusTotal reference` workflow scans the GitHub
+   release and attaches its report; the reference report is GitHub-only and is
+   not part of the mirrored asset set.
 
 Every release ships the same set of files on both sites: `Yeager-Setup-<version>.exe`,
 `Yeager-<version>-portable-x64.zip`, the bare `yeager.exe` the in-app updater
@@ -98,76 +107,53 @@ downloads, `SHA256SUMS.txt`, the `*-signature.json` reports,
 `Yeager-codesign.cer`, `LICENSE` and `THIRD-PARTY-NOTICES.md`. On GitHub a
 VirusTotal report (`virustotal-v<version>.json`) is added afterwards.
 
-> **Legacy manual publish reference.** The two sections below document the
-> pre-flip GitLab-first manual flow: `tools/release-gitlab.py` built, signed and
-> created the GitLab release and tag, `tools/sync-github.py` mirrored `master`
-> and tags to GitHub, and `tools/release-github.py` republished the downloaded
-> GitLab release on GitHub. The current primary path is the GitHub Actions
-> `Release` workflow in the checklist above; none of these scripts is called by
-> the current workflows. Retiring or realigning them, and GitLab release-asset
-> parity, is the separate CI/tooling package.
 
-## Publishing on GitLab
+> **Retired legacy helpers.** The pre-flip GitLab-first manual flow used
+> `tools/release-gitlab.py` (build, sign, publish on GitLab),
+> `tools/sync-github.py` (GitLab-to-GitHub mirror), `tools/release-github.py`
+> (republish a GitLab release on GitHub) and `tools/release_preflight.py`.
+> All four were deleted on 2026-12-13; `tools/retired_guard.py` and
+> `tools/test_retired_guard.py` make CI fail if one is tracked or referenced
+> again. The GitLab mirror lane below is the current path.
 
-Releases on [gitlab.com/cino-group/yeager](https://gitlab.com/cino-group/yeager/-/releases)
-are made by `tools/release-gitlab.py`. It builds from a clean temporary
-worktree of the ref you give, so your own checkout is untouched, and always
-signs with the current checkout's signing scripts and certificate. It uploads
-the files to the GitLab generic package registry and creates the release with
-notes from both changelogs, English first. `levi.exe` is never shipped.
+## GitLab mirror lane (GitHub to GitLab)
 
-The stable link to the newest installer is
+GitHub is the only build and release host. `tools/mirror-to-gitlab.py`, run on
+Garen-PC after a merge or a release, brings GitLab to the same state:
+
+- `master` fast-forwards to the GitHub tip. A GitLab-only commit, an unrelated
+  history, or a diverging `v*` tag fails the run loud and pushes nothing; the
+  lane never forces.
+- every GitHub `v*` tag exists on GitLab at the same object; missing tags are
+  pushed.
+- every distributed asset of the latest GitHub release (or `-Tag <tag>`, or
+  `-AllReleases`) exists on the GitLab release with the same SHA-256. Missing
+  assets are uploaded to the GitLab generic package registry and linked from
+  the release; a differing asset fails loud and is never overwritten. The
+  GitHub-only `virustotal-*.json` reference report is skipped. `-NoAssets`
+  limits a run to git refs.
+
+Dry run is the default; `-Push` applies. The run is idempotent: a second run
+against an equal pair changes nothing. The GitLab token (project access token,
+scope `api`) is read from `GITLAB_TOKEN` or
+`%LOCALAPPDATA%\Yeager-signing\gitlab-token.clixml`; the GitHub side uses the
+signed-in `gh` account. No secret is printed.
+
+```powershell
+python tools\mirror-to-gitlab.py            # dry run: master, tags, latest release assets
+python tools\mirror-to-gitlab.py -Push      # fast-forward GitLab and mirror assets
+python tools\mirror-to-gitlab.py -Tag v1.3.6 -Push
+```
+
+The stable link to the newest installer on GitLab is
 `https://gitlab.com/cino-group/yeager/-/releases/permalink/latest/downloads/Yeager-Setup.exe`
 (and `Yeager-portable-x64.zip` for the portable build).
 
-**From your own machine** (Rust, Inno Setup, Windows SDK and the signing key installed):
+The first run after a GitHub release creates the matching GitLab release and
+asset set; the next `mirror-integrity` GitLab pipeline then sees both
+`master` tips equal.
 
-```powershell
-python tools\release-gitlab.py -Ref master -DryRun   # build and sign only; files kept in target\release-gitlab\out-<version>
-python tools\release-gitlab.py -Ref master           # build, sign and publish
-python tools\release-gitlab.py -Ref v1.1.5 -AssetsDir D:\yeager-1.1.5   # publish files you already have
-```
-
-| Option | Meaning |
-|---|---|
-| `-Ref` | Branch, tag or commit to build. The version comes from its `Cargo.toml`; the tag is `v<version>`. |
-| `-DryRun` | Build and sign, upload nothing. |
-| `-SkipTests` | Skip `cargo test`. Needed in a shell without administrator rights. |
-| `-AssetsDir` | Don't build; check and republish existing release files (signature and `SHA256SUMS.txt` must match). |
-| `-PfxPath` | Sign with this PFX when the key is not in `CurrentUser\My`. |
-| `-Prerelease` | Allow a version like `1.2.0-rc1`. GitLab has no pre-release flag, so it becomes the latest release. |
-
-The GitLab token (a project access token with the `api` scope) is read from
-`GITLAB_TOKEN`, from `%LOCALAPPDATA%\Yeager-signing\gitlab-token.clixml`, or
-asked for when the script starts. Save it once with:
-
-```powershell
-Read-Host -AsSecureString | Export-Clixml "$env:LOCALAPPDATA\Yeager-signing\gitlab-token.clixml"
-```
-
-The script refuses to overwrite an existing GitLab release; delete it first or
-raise the version.
-
-**GitLab CI is the mirror leg only:** `.gitlab-ci.yml` has a single `mirror-integrity`
-job (on the `yeager-windows` tagged runner) that compares the GitLab and GitHub
-`master` SHAs on branch and tag pipelines. It has no `check` or manual `release`
-job and no signing variables. Releases are built, signed and published by the
-GitHub Actions `Release` workflow above.
-
-## Publishing on GitHub (legacy mirror republish)
-
-In the pre-flip GitLab-primary flow, GitHub releases were not built on GitHub:
-the `v*` tag arrived from `sync-github.py` and the old release workflow called
-`tools/release-github.py`, which downloaded the GitLab release, checked every
-file against `SHA256SUMS.txt` and the pinned signature, and created the GitHub
-release with the same name, notes and files. The current `.github/workflows/release.yml`
-builds, signs and publishes directly (see the release checklist); `tools/release-github.py`
-is the legacy manual helper. To run the old helper by hand on a machine where
-`gh` is signed in:
-
-```powershell
-python tools\release-github.py -Tag v1.1.5
-```
-
-The `VirusTotal reference` workflow then scans the GitHub release and attaches
-its report.
+**GitLab CI is the mirror leg only:** `.gitlab-ci.yml` has a single
+`mirror-integrity` job (on the `yeager-windows` tagged runner) that compares
+the GitLab and GitHub `master` SHAs on branch and tag pipelines. It has no
+`check` or manual `release` job and no signing variables.
