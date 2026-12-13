@@ -23,6 +23,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: No tracked junk files
         run: python3 tools/junk-guard.py
+      - name: Retired release tools stay retired
+        run: python3 tools/retired_guard.py
+      - name: Retired release tool guard fixtures
+        run: python3 tools/test_retired_guard.py
+      - name: Mirror lane fixture tests
+        run: python3 tools/test_mirror_to_gitlab.py
 
   # --------------------------------------------------------------- author guard
   # Master pushes only: Agent-branch pipelines must never run this job.
