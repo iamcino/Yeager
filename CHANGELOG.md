@@ -8,6 +8,11 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.8] - 2026-12-14
+
+### Changed
+- The About page now shows the license name taken from the package metadata with the full terms embedded, and the Home entry sits below the window caption.
+
 ## [1.3.7] - 2026-12-14
 ### Changed
 - The license changes from MIT to PolyForm Noncommercial 1.0.0, applying from the next release. Noncommercial use stays free; commercial use requires separate permission.
@@ -313,7 +318,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.7...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.8...HEAD
+[1.3.8]: https://github.com/iamcino/Yeager/compare/v1.3.7...v1.3.8
 [1.3.7]: https://github.com/iamcino/Yeager/compare/v1.3.6...v1.3.7
 [1.3.6]: https://github.com/iamcino/Yeager/compare/v1.3.5..v1.3.6
 [1.3.5]: https://github.com/iamcino/Yeager/compare/v1.3.4..v1.3.5

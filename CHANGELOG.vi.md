@@ -8,6 +8,11 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.3.8] - 2026-12-14
+
+### Đã thay đổi
+- Trang Giới thiệu nay hiển thị tên giấy phép lấy từ metadata của gói kèm toàn văn điều khoản, và mục Trang chủ nằm dưới thanh tiêu đề cửa sổ.
+
 ## [1.3.7] - 2026-12-14
 ### Thay đổi
 - Giấy phép thay đổi từ MIT sang PolyForm Noncommercial 1.0.0, áp dụng từ bản phát hành tiếp theo. Dùng phi thương mại vẫn miễn phí; dùng thương mại cần được cấp quyền riêng.
@@ -313,7 +318,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.7...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.8...HEAD
+[1.3.8]: https://github.com/iamcino/Yeager/compare/v1.3.7...v1.3.8
 [1.3.7]: https://github.com/iamcino/Yeager/compare/v1.3.6...v1.3.7
 [1.3.6]: https://github.com/iamcino/Yeager/compare/v1.3.5..v1.3.6
 [1.3.5]: https://github.com/iamcino/Yeager/compare/v1.3.4..v1.3.5

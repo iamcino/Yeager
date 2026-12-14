@@ -6782,7 +6782,7 @@ checksum = "e01738255b5a16e78bbb83e7fbba0a1e7dd506905cfc53f4622d89015a03fbb5"
 
 [[package]]
 name = "yeager"
-version = "1.3.7"
+version = "1.3.8"
 dependencies = [
  "cino-ui",
  "common",
