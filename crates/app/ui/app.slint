@@ -3,7 +3,7 @@ import "../../../assets/fonts/BeVietnamPro-SemiBold.ttf";
 
 import { Theme, Lang, WindowFrame } from "@cino-ui";
 import { Icons } from "@cino-ui";
-import { GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, Swatch, TextField, ValueRow, LinkRow, PowerButton, Sidebar, FocusRing, InputModality, SidebarItem, Page, TitleBar, WindowShell, ResizeFrame, ListSheet } from "@cino-ui";
+import { GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, Swatch, TextField, ValueRow, LinkRow, PowerButton, FocusRing, InputModality, Motion, SidebarItem, Page, TitleBar, WindowShell, ResizeFrame, ListSheet } from "@cino-ui";
 import { BrandMark } from "brand.slint";
 export { Theme, Lang } from "@cino-ui";
 
@@ -22,27 +22,46 @@ component AddressRow inherits Row {
     }
 }
 
-// Sidebar's built-in child layout fixes its padding at 12px. Compose its
-// background/drag surface with a wider content layout, keeping every row's
-// real ancestors as wide as its target. Overflowing a narrow wrapper does
-// not enlarge its hit area. Leave room for the kit's outward focus ring.
-// UX-TARGET-01, UX-SPACE-01, UX-FOCUS-01.
+// Floating sidebar panel (owner direction A, 2026-12-14): the sidebar is a
+// rounded panel inset from the window edges, on its own subtle surface tone
+// (Theme.sidebar-bg over Theme.window-bg). Its frame balances with the
+// content cards: same radius (Theme.r-group), same 1px Theme.separator
+// border as the home power card and GroupBox. The panel top inset is 24px,
+// the kit Page padding, so the panel top edge aligns level with the first
+// content card top edge in both columns. Left/bottom insets are 12px; the
+// 12px right gap plus the Page's 24px left padding set the gutter to the
+// content column. Empty panel areas drag the window; rows keep real
+// ancestors as wide as their targets, with room for the outward focus ring
+// inside the panel padding. UX-TARGET-01, UX-SPACE-01, UX-FOCUS-01.
 component SidebarMenu inherits Rectangle {
     callback drag();
-    width: 220px;
+    width: 244px;
     // Let the parent layout allocate the height; a percentage height here
     // turns the preferred content height into a maximum for that layout.
     vertical-stretch: 1;
-    Sidebar {
-        width: parent.width;
-        height: parent.height;
-        drag => { root.drag(); }
-    }
-    VerticalLayout {
-        padding: 8px;
-        padding-top: 8px;
-        spacing: 8px;
-        @children
+    panel := Rectangle {
+        x: 12px;
+        y: 24px;
+        width: 220px;
+        height: parent.height - 36px;
+        background: Theme.sidebar-bg;
+        border-radius: Theme.r-group;
+        border-width: 1px;
+        border-color: Theme.separator;
+        clip: true;
+        TouchArea {
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                    root.drag();
+                }
+            }
+        }
+        VerticalLayout {
+            padding: 8px;
+            padding-top: 8px;
+            spacing: 8px;
+            @children
+        }
     }
 }
 
@@ -249,6 +268,18 @@ export component MainWindow inherits Window {
                         focus-gained(reason) => {
                             if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
                         }
+                        // Same state tokens as kit SidebarItem/SidebarBrand:
+                        // selected and pressed read Theme.sidebar-sel, hover
+                        // reads Theme.separator, normal is the panel tone.
+                        // UX-STATE-01.
+                        Rectangle {
+                            border-radius: Theme.r-control;
+                            background: root.page == 0 ? Theme.sidebar-sel
+                                : home-ta.pressed ? Theme.sidebar-sel
+                                : home-ta.has-hover ? Theme.separator
+                                : transparent;
+                            animate background { duration: Motion.fast; }
+                        }
                         FocusRing { focused: home.has-focus; }
                         HorizontalLayout {
                             padding-left: 8px;
@@ -266,9 +297,11 @@ export component MainWindow inherits Window {
                                 horizontal-stretch: 1;
                             }
                         }
-                        TouchArea {
+                        home-ta := TouchArea {
+                            pointer-event(event) => {
+                                if (event.kind == PointerEventKind.down) { InputModality.pointer(); }
+                            }
                             clicked => {
-                                InputModality.pointer();
                                 home.focus();
                                 root.page = 0;
                             }
