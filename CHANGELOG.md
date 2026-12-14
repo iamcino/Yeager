@@ -7,8 +7,13 @@ All notable changes to Yeager are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.3.7] - 2026-12-14
 ### Changed
 - The license changes from MIT to PolyForm Noncommercial 1.0.0, applying from the next release. Noncommercial use stays free; commercial use requires separate permission.
+
+### Fixed
+- Sidebar navigation targets are larger and the sidebar now spans the full window height, so every section stays easy to reach.
 
 ## [1.3.6] - 2026-12-12
 ### Changed
@@ -308,7 +313,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.6...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.7...HEAD
+[1.3.7]: https://github.com/iamcino/Yeager/compare/v1.3.6...v1.3.7
 [1.3.6]: https://github.com/iamcino/Yeager/compare/v1.3.5..v1.3.6
 [1.3.5]: https://github.com/iamcino/Yeager/compare/v1.3.4..v1.3.5
 [1.3.4]: https://github.com/iamcino/Yeager/compare/v1.3.3..v1.3.4
