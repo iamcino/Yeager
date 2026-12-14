@@ -7,6 +7,7 @@
 slint::include_modules!();
 
 mod engine;
+mod license;
 #[cfg(windows)]
 mod platform;
 mod split_dns;
@@ -198,6 +199,7 @@ fn main() -> Result<(), slint::PlatformError> {
     lang::set(cfg.borrow().language.unwrap_or_else(Language::system));
 
     apply_config_to_ui(&ui, &cfg.borrow());
+    license::bind(&ui);
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     // Put back TCP settings a crashed run may have left behind.
     let _ = erwin::restore();

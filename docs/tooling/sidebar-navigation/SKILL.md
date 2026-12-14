@@ -1,7 +1,7 @@
 ---
 name: sidebar-navigation-verification
 description: Verify Yeager sidebar targets through the production Slint tree.
-version: 1
+version: 2
 ---
 
 # Sidebar navigation verification
@@ -54,3 +54,18 @@ Harness compile failure E0433: Rgb8Pixel is exported as slint::Rgb8Pixel,
 not from slint::platform::software_renderer. Run cargo check --tests before
 the behavior suite so a harness type error cannot be reported as a product
 regression.
+
+After moving TitleBar, a stretch-only row ended at y=428 of 600 and a
+wheel probe sampled before animation completion. Bind the row to shell
+height minus caption height and advance the test clock before clicking.
+
+Caption collision (UX-TARGET-01, UX-STATE-01). A content-only TitleBar left
+the brand inside native caption bounds. Keep the full-width bar above both
+columns, with no sidebar caption exclusion. Probe Home below the strip and
+verify the caption cannot activate it. Compare pointer hover and selected
+frames for unwanted fills. Preserve keyboard focus and 204x40 row targets.
+
+License drift (UX-TEXT-01, UX-FOCUS-01). A literal label survived a Cargo
+license change. Bind the inherited package license and embedded root LICENSE,
+scroll About and activate its LinkRow offline. Compare plain words in order
+against the pre-format fixture before accepting any formatting change.

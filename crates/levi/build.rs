@@ -21,6 +21,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={icon}");
 
+    let license = env!("CARGO_PKG_LICENSE");
     let rc = format!(
         r#"#pragma code_page(65001)
 1 ICON "{icon}"
@@ -55,7 +56,7 @@ VALUE "OriginalFilename", "levi.exe\0"
 VALUE "ProductVersion", "{version_4part}\0"
 VALUE "FileVersion", "{version_4part}\0"
 VALUE "CompanyName", "Cino\0"
-VALUE "LegalCopyright", "Copyright (c) 2026 Cino. Licensed under MIT.\0"
+VALUE "LegalCopyright", "Copyright (c) 2026 Cino. Licensed under {license}.\0"
 }}
 }}
 BLOCK "VarFileInfo" {{ VALUE "Translation", 0x0, 0x04b0 }}

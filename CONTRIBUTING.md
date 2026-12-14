@@ -46,7 +46,7 @@ The `crates/levi` engine is maintained by the project owner; please open an
 issue to discuss engine changes before sending a pull request.
 
 By contributing, you agree that your contribution is licensed under the
-[MIT License](LICENSE).
+[PolyForm Noncommercial 1.0.0](LICENSE).
 
 ---
 
@@ -96,4 +96,4 @@ Engine `crates/levi` do chủ dự án duy trì; vui lòng mở issue thảo lu�
 gửi pull request thay đổi engine.
 
 Khi đóng góp, bạn đồng ý rằng phần đóng góp được cấp phép theo
-[Giấy phép MIT](LICENSE).
+[Giấy phép PolyForm Noncommercial 1.0.0](LICENSE).

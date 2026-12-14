@@ -67,7 +67,7 @@ fn print_help() {
 fn print_license() {
     println!("Yeager / Levi Engine");
     println!("Copyright (C) 2026 Cino");
-    println!("Licensed under the MIT License.");
+    println!("Licensed under {}.", env!("CARGO_PKG_LICENSE"));
     println!("See https://github.com/iamcino/Yeager/blob/master/LICENSE for details.");
 }
 

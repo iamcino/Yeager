@@ -2,7 +2,7 @@
 
 **English** · [Tiếng Việt](#tiếng-việt)
 
-Yeager's own source code is licensed under the [MIT License](LICENSE). The
+Yeager's own source code is licensed under the [PolyForm Noncommercial 1.0.0](LICENSE). The
 Yeager binaries also contain or are built with the third-party components below,
 which remain under their own licenses. Full license texts are in the
 [`licenses/`](licenses) folder.
@@ -83,7 +83,7 @@ All trademarks belong to their respective owners. The wing logo
 
 ## Tiếng Việt
 
-Mã nguồn của Yeager theo [Giấy phép MIT](LICENSE). Các file chạy của Yeager còn
+Mã nguồn của Yeager theo [Giấy phép PolyForm Noncommercial 1.0.0](LICENSE). Các file chạy của Yeager còn
 chứa hoặc được build cùng những thành phần bên thứ ba dưới đây, và các thành
 phần này giữ nguyên giấy phép riêng. Toàn văn giấy phép nằm trong thư mục
 [`licenses/`](licenses).

@@ -3,7 +3,7 @@ import "../../../assets/fonts/BeVietnamPro-SemiBold.ttf";
 
 import { Theme, Lang, WindowFrame } from "@cino-ui";
 import { Icons } from "@cino-ui";
-import { GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, Swatch, TextField, ValueRow, LinkRow, PowerButton, Sidebar, SidebarBrand, SidebarItem, Page, TitleBar, WindowShell, ResizeFrame, ListSheet } from "@cino-ui";
+import { GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, Swatch, TextField, ValueRow, LinkRow, PowerButton, Sidebar, FocusRing, InputModality, SidebarItem, Page, TitleBar, WindowShell, ResizeFrame, ListSheet } from "@cino-ui";
 import { BrandMark } from "brand.slint";
 export { Theme, Lang } from "@cino-ui";
 
@@ -40,7 +40,7 @@ component SidebarMenu inherits Rectangle {
     }
     VerticalLayout {
         padding: 8px;
-        padding-top: 14px;
+        padding-top: 8px;
         spacing: 8px;
         @children
     }
@@ -142,6 +142,8 @@ export component MainWindow inherits Window {
     in-out property <bool> dark <=> Theme.dark;
     in-out property <bool> english <=> Lang.english;
     in property <string> version;
+    in property <string> license-label;
+    in property <string> license-text;
     // Updates: the newer version a check found ("" while up to date), a
     // check or download in progress, and the line under "Check for updates".
     in property <string> update-version;
@@ -214,21 +216,62 @@ export component MainWindow inherits Window {
         content-layout := VerticalLayout {
             width: parent.width;
             height: parent.height;
+            TitleBar {
+                frame: root.frame;
+                maximized: root.maximized;
+                show-maximize: true;
+                maximize => { root.maximize-window(); }
+                title: "Yeager";
+                close => { root.close-window(); }
+                minimize => { root.minimize-window(); }
+                drag => { root.drag-window(); }
+            }
             content-row := HorizontalLayout {
-                height: parent.height;
+                height: parent.height - root.frame.caption-height;
                 vertical-stretch: 1;
-                // --- Sidebar --- (full height; its empty areas drag the window)
+                // --- Sidebar --- (its empty areas drag the window)
                 menu := SidebarMenu {
                     drag => { root.drag-window(); }
 
                     // Brand: opens the home page (power button + status).
-                    SidebarBrand {
-                        text: "Yeager";
-                        selected: root.page == 0;
-                        clicked => { root.page = 0; }
-                        BrandMark {
-                            width: 28px;
-                            height: 28px;
+                    home := FocusScope {
+                        height: 44px;
+                        accessible-role: button;
+                        accessible-label: Lang.t("Trang chính", "Home");
+                        accessible-action-default => { root.page = 0; }
+                        key-pressed(event) => {
+                            if (event.text == Key.Space || event.text == Key.Return) {
+                                root.page = 0;
+                                return accept;
+                            }
+                            reject
+                        }
+                        focus-gained(reason) => {
+                            if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+                        }
+                        FocusRing { focused: home.has-focus; }
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            spacing: 10px;
+                            VerticalLayout {
+                                alignment: center;
+                                BrandMark { width: 28px; height: 28px; }
+                            }
+                            Text {
+                                text: "Yeager";
+                                font-size: Theme.fs-title;
+                                font-weight: 700;
+                                color: Theme.label;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                        TouchArea {
+                            clicked => {
+                                InputModality.pointer();
+                                home.focus();
+                                root.page = 0;
+                            }
                         }
                     }
                     Rectangle { height: 10px; }
@@ -329,16 +372,6 @@ export component MainWindow inherits Window {
 
                 // --- Content ---
                 VerticalLayout {
-                    TitleBar {
-                        frame: root.frame;
-                        maximized: root.maximized;
-                        show-maximize: true;
-                        maximize => { root.maximize-window(); }
-                        title: [Lang.t("Trang chính", "Home"), Lang.t("Hệ thống", "General"), "Engine", "TCP", "DNS", Lang.t("Giao diện", "Appearance")][root.page];
-                        close => { root.close-window(); }
-                        minimize => { root.minimize-window(); }
-                        drag => { root.drag-window(); }
-                    }
                     Rectangle {
                         // Page 0: Trang chính (bấm logo)
                         if root.page == 0: Page {
@@ -556,16 +589,26 @@ export component MainWindow inherits Window {
                                         clicked => { root.open-repo(1); }
                                     }
                                     RowSeparator { }
-                                    Row {
+                                    LinkRow {
                                         title: Lang.t("Giấy phép", "License");
-                                        Text {
-                                            text: "MIT";
-                                            color: Theme.label2;
-                                            font-size: Theme.fs-body;
-                                            vertical-alignment: center;
-                                        }
+                                        icon: Icons.file.asset;
+                                        subtitle: root.license-label;
+                                        clicked => { root.page = 6; }
                                     }
                                 }
+                            }
+                        }
+
+                        if root.page == 6: Page {
+                            PillButton {
+                                text: Lang.t("Quay lại", "Back");
+                                clicked => { root.page = 1; }
+                            }
+                            Text {
+                                text: root.license-text;
+                                color: Theme.label;
+                                font-size: Theme.fs-body;
+                                wrap: word-wrap;
                             }
                         }
 

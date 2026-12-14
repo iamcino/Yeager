@@ -3,7 +3,7 @@
 **English** · [Tiếng Việt](#tiếng-việt)
 
 Yeager is free, open-source software provided **"as is", without warranty of
-any kind**, as set out in the [MIT License](LICENSE).
+any kind**, as set out in the [PolyForm Noncommercial 1.0.0](LICENSE).
 
 1. **Purpose.** Yeager is meant to make everyday Internet use smoother and more
    reliable: tuning TCP, encrypting DNS lookups, and keeping HTTPS connections
@@ -32,7 +32,7 @@ If you do not agree with these terms, do not install or use Yeager.
 ## Tiếng Việt
 
 Yeager là phần mềm mã nguồn mở miễn phí, được cung cấp **"nguyên trạng",
-không kèm bất kỳ bảo đảm nào**, theo [Giấy phép MIT](LICENSE).
+không kèm bất kỳ bảo đảm nào**, theo [Giấy phép PolyForm Noncommercial 1.0.0](LICENSE).
 
 1. **Mục đích.** Yeager giúp việc dùng Internet hằng ngày mượt và ổn định hơn:
    tối ưu TCP, mã hóa truy vấn DNS và giữ cho kết nối HTTPS không bị mạng nội bộ

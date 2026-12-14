@@ -224,9 +224,6 @@ fn shown(ui: &MainWindow) -> Shown {
 pub fn bind_frame(ui: &MainWindow) -> slint::Timer {
     let config = cino_ui::windows::FrameConfig {
         radius: ui.global::<Theme>().get_r_window() as i32,
-        // Sidebar is 220 DIP wide; its brand starts at y=14 and is 44 DIP high.
-        // Exclude the whole sidebar slice of the caption so brand clicks work.
-        exclusions: vec![[0, 0, 220, 58]],
         ..Default::default()
     };
     cino_ui::windows::bind_frame(ui, config, |ui, config, state| {
