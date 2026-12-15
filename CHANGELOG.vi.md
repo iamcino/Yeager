@@ -8,6 +8,11 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.3.9] - 2026-12-15
+
+### Thay đổi
+- Thanh bên nay nổi thành một panel bo góc thẳng hàng với thẻ nội dung đầu tiên, với trạng thái di chuột, nhấn, tiêu điểm và đã chọn rõ ràng trên mục Trang chủ.
+
 ## [1.3.8] - 2026-12-14
 
 ### Đã thay đổi
@@ -318,7 +323,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.8...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.9...HEAD
+[1.3.9]: https://github.com/iamcino/Yeager/compare/v1.3.8...v1.3.9
 [1.3.8]: https://github.com/iamcino/Yeager/compare/v1.3.7...v1.3.8
 [1.3.7]: https://github.com/iamcino/Yeager/compare/v1.3.6...v1.3.7
 [1.3.6]: https://github.com/iamcino/Yeager/compare/v1.3.5..v1.3.6

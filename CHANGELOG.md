@@ -8,6 +8,11 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.9] - 2026-12-15
+
+### Changed
+- The sidebar now floats as a rounded panel aligned with the first content card, with clear hover, pressed, focus and selected states on the Home entry.
+
 ## [1.3.8] - 2026-12-14
 
 ### Changed
@@ -318,7 +323,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.8...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.9...HEAD
+[1.3.9]: https://github.com/iamcino/Yeager/compare/v1.3.8...v1.3.9
 [1.3.8]: https://github.com/iamcino/Yeager/compare/v1.3.7...v1.3.8
 [1.3.7]: https://github.com/iamcino/Yeager/compare/v1.3.6...v1.3.7
 [1.3.6]: https://github.com/iamcino/Yeager/compare/v1.3.5..v1.3.6
