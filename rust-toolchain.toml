@@ -1,0 +1,6 @@
+# Single Rust pin for local builds and CI. ci.yml and release.yml read the
+# channel from this file; the daily deps workflow (tools/deps_update.py) moves
+# it to the newest stable Rust.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]

@@ -27,12 +27,16 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Icon thanh bên và Trang chính nay vẽ dạng vector nên mép mượt ở mọi mức thu phóng. Trang chính có icon ngôi nhà tô màu cùng kiểu với các icon khác, thẻ Mạng có icon bộ định tuyến, mục Giấy phép có icon tài liệu kèm ruy băng.
 - Cài mới nay để EDNS Client Subnet tắt. Nếu bạn đang dùng Yeager, thiết lập của bạn giữ nguyên; bạn có thể tắt ở trang DNS. Khi bật, nó chỉ gửi cho Google.
 - Máy chủ DNS thứ hai cấp cho Windows nay là DNS mã hóa của nhà cung cấp đã chọn, nên không còn rơi về DNS thường.
+- Phụ thuộc được làm mới hằng ngày: một tác vụ định kỳ nâng mọi crate lên bản tương thích mới nhất và Rust lên bản stable mới nhất, rồi mở một pull request để duyệt. Bản build nay dùng Rust 1.100.1.
 
 ### Sửa lỗi
 - Khi bật Split DNS, truy vấn có thể lọt ra DNS thường của router, và một tên nội bộ không phân giải được có thể bị hỏi lại qua máy chủ DNS mã hóa công cộng.
 - Máy chủ DNS và thiết lập DNS mã hóa riêng của từng card mạng nay được lưu và ghi lại đúng như cũ, kể cả sau khi app tắt đột ngột hoặc khi có card mạng mới. Card mạng không đọc hoặc không lưu được thiết lập thì được để nguyên.
 - Câu trả lời "không tồn tại" được lưu đúng thời gian máy chủ cho phép, phản hồi không còn kèm tùy chọn app không yêu cầu, và câu trả lời chậm hoặc sai từ DNS nội bộ được xử lý đúng.
 - So sánh và chuyển đổi nhà cung cấp nhanh và chính xác hơn, phát hiện mạng chạy song song.
+
+### Bảo mật
+- Nâng serde_json, url và pulldown-cmark qua các cảnh báo đã biết (RUSTSEC-2026-0649, -0650, -0659, -0592, -0433), thay các bản serde đã bị gỡ, và CI nay báo lỗi khi có lỗ hổng RustSec đã biết.
 
 ## [1.3.9] - 2026-12-15
 
