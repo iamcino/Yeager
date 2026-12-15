@@ -38,14 +38,16 @@ impl Scope {
 #[serde(rename_all = "kebab-case")]
 pub enum TransportProfile {
     /// Auto-detects network environment, defaulting to In-Order 0ms split.
-    #[default]
     Auto,
     /// Fast: 3-way In-Order Multi-Split (0ms added delay, optimal for gaming & VPN tunnels).
     Fast,
     /// Hardened: Out-of-Order Multi-Split with calibrated jitter for enhanced stream stability.
     Hardened,
     /// Observe: passive, counts handshakes and injected resets without
-    /// changing any packet.
+    /// changing any packet. Shipped default: a fresh install (or a config
+    /// missing the key) starts passive and never self-enables an active
+    /// profile; Auto/Fast/Hardened stay user-selectable.
+    #[default]
     Observe,
 }
 
@@ -264,7 +266,8 @@ impl Default for Config {
             accent: "#0a7aff".into(),
             check_updates: true,
             language: None,
-            transport_profile: TransportProfile::default(),
+            // Observer by default: no active engine profile until the user picks one.
+            transport_profile: TransportProfile::Observe,
             window_size: None,
             compatibility_mode_enabled: true,
             custom_excluded_domains: Vec::new(),
@@ -349,5 +352,31 @@ mod tests {
     #[test]
     fn split_dns_default_true() {
         assert!(Config::default().dns_split_enabled);
+    }
+
+    #[test]
+    fn default_transport_profile_is_observe() {
+        // Fresh install must not self-enable an active engine profile.
+        assert_eq!(Config::default().transport_profile, TransportProfile::Observe);
+        assert_ne!(Config::default().transport_profile, TransportProfile::Auto);
+        assert_ne!(Config::default().transport_profile, TransportProfile::Fast);
+        assert_ne!(Config::default().transport_profile, TransportProfile::Hardened);
+        assert_eq!(TransportProfile::default(), TransportProfile::Observe);
+
+        // Old JSON missing the key deserializes to Observe.
+        let cfg: Config = serde_json::from_str("{}").unwrap();
+        assert_eq!(cfg.transport_profile, TransportProfile::Observe);
+
+        // Explicit choices still parse: Auto/Fast/Hardened stay selectable.
+        for (json, want) in [
+            ("auto", TransportProfile::Auto),
+            ("fast", TransportProfile::Fast),
+            ("hardened", TransportProfile::Hardened),
+            ("observe", TransportProfile::Observe),
+        ] {
+            let cfg: Config =
+                serde_json::from_str(&format!(r#"{{"transport_profile":"{json}"}}"#)).unwrap();
+            assert_eq!(cfg.transport_profile, want);
+        }
     }
 }

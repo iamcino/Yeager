@@ -166,6 +166,13 @@ pub const BUILTIN_AI_DOMAINS: &[&str] = &[
     "codeium.com",
     "codeiumdata.com",
     "windsurf.fedstart.com",
+    // CommandCode
+    "commandcode.ai",
+    // Muse Code (Meta) - model API + auth/install only; never broad meta.ai
+    "api.meta.ai",
+    "dev.meta.ai",
+    // OpenCode
+    "opencode.ai",
 ];
 
 /// Remote Desktop and remote support domains in the compatibility list.
@@ -1708,6 +1715,15 @@ mod tests {
             "inference.codeium.com",
             "windsurf-stable.codeiumdata.com",
             "windsurf.fedstart.com",
+            // CommandCode
+            "commandcode.ai",
+            "api.commandcode.ai",
+            // Muse Code (Meta) - narrow hosts only
+            "api.meta.ai",
+            "dev.meta.ai",
+            // OpenCode
+            "opencode.ai",
+            "zen.opencode.ai",
         ];
 
         for host in positive_cases {
@@ -1756,6 +1772,16 @@ mod tests {
             "github.com",
             "gist.github.com",
             "example.com",
+            // CommandCode / OpenCode lookalikes
+            "evilcommandcode.ai",
+            "commandcode.ai.evil.com",
+            "notopencode.ai",
+            "opencode.ai.evil.com",
+            // Muse Code is narrow: bare/other meta.ai hosts are not covered
+            "meta.ai",
+            "facebook.meta.ai",
+            "meta.ai.evil.com",
+            "api.meta.ai.evil.com",
         ];
 
         for host in negative_cases {
@@ -1777,6 +1803,12 @@ mod tests {
         assert!(!is_builtin_compat("register.windsurf.com"));
         assert!(!is_builtin_doh("register.windsurf.com"));
         assert!(!is_builtin_av_update("register.windsurf.com"));
+        assert!(is_builtin_ai_app("api.commandcode.ai"));
+        assert!(is_builtin_ai_app("api.meta.ai"));
+        assert!(is_builtin_ai_app("dev.meta.ai"));
+        assert!(is_builtin_ai_app("zen.opencode.ai"));
+        assert!(!is_builtin_ai_app("facebook.meta.ai"));
+        assert!(!is_builtin_ai_app("evilcommandcode.ai"));
     }
 
     #[test]

@@ -8,6 +8,10 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thay đổi
+- Cài đặt mới nay khởi động ở chế độ Observe (thụ động, không thay đổi gói tin) thay vì Auto; Auto, Fast và Hardened vẫn chọn được.
+- Tên miền của CommandCode, Muse Code (api.meta.ai, dev.meta.ai) và OpenCode nay luôn đi thẳng, như các ứng dụng AI khác.
+
 ## [1.3.9] - 2026-12-15
 
 ### Thay đổi

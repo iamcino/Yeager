@@ -8,6 +8,10 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Fresh installs now start in Observe mode (passive, no packet changes) instead of Auto; Auto, Fast and Hardened remain selectable.
+- CommandCode, Muse Code (api.meta.ai, dev.meta.ai) and OpenCode domains now always pass through raw, like other AI apps.
+
 ## [1.3.9] - 2026-12-15
 
 ### Changed
