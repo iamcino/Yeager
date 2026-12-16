@@ -20,4 +20,5 @@ windows-sys = { version = "0.59", features = [
     "Win32_NetworkManagement_Ndis",
     "Win32_Networking_WinSock",
     "Win32_System_Registry",
+    "Win32_System_SystemInformation",
 ] }
