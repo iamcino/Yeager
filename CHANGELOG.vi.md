@@ -10,6 +10,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ### Thêm
 - Trang Chặn quảng cáo với biểu tượng riêng: chọn mức danh sách chặn HaGeZi, bật thêm chặn trang độc hại và xem lần cập nhật gần nhất. Tính năng chạy qua DNS mã hóa và mặc định tắt.
+- DNS cục bộ trả lời tên bị chặn ngay trên máy theo danh sách HaGeZi, tải mỗi ngày qua HTTPS. Một danh sách tải hoặc nạp lỗi thì danh sách còn lại vẫn chạy, và lỗi hiện trên trang.
+- Thêm ba nhà cung cấp DNS mã hóa: Quad9, Control D và OpenDNS, đủ sáu nhà cung cấp.
 - Trang TCP chấm hạng bufferbloat từ A đến F sau khi chẩn đoán, gợi ý bật SQM hoặc QoS trên router khi từ hạng C trở xuống, và có thể hủy chẩn đoán đang chạy.
 - Mục kiểm tra thiết lập TCP của Windows trên trang TCP tìm các thiết lập mà công cụ "tăng tốc mạng" hay làm sai (tự động điều chỉnh cửa sổ nhận, Receive-Side Scaling, initial RTO), đặt lại về mặc định của Windows và có thể hoàn tác.
 
@@ -23,6 +25,14 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Chẩn đoán TCP nay so sánh CUBIC, CTCP và BBRv2 bằng tải lên (khoảng 40 giây, tối đa ~90 MB), vì thuật toán nghẽn chỉ điều tiết dữ liệu máy này gửi đi. Dòng CTCP nay ghi đúng tác dụng: tăng tốc nhanh trên đường truyền xa, băng thông lớn.
 - Phần Thông tin trong trang Chung mở đầu bằng biểu tượng, tên, phiên bản, một dòng giới thiệu và tác giả, tiếp theo là liên kết GitHub, GitLab và giấy phép. Tiêu đề trang giấy phép dạng "Chung › Giấy phép" như breadcrumb của Windows 11 Settings, nội dung nằm trên một thẻ.
 - Icon thanh bên và Trang chính nay vẽ dạng vector nên mép mượt ở mọi mức thu phóng. Trang chính có icon ngôi nhà tô màu cùng kiểu với các icon khác, thẻ Mạng có icon bộ định tuyến, mục Giấy phép có icon tài liệu kèm ruy băng.
+- Cài mới nay để EDNS Client Subnet tắt. Nếu bạn đang dùng Yeager, thiết lập của bạn giữ nguyên; bạn có thể tắt ở trang DNS. Khi bật, nó chỉ gửi cho Google.
+- Máy chủ DNS thứ hai cấp cho Windows nay là DNS mã hóa của nhà cung cấp đã chọn, nên không còn rơi về DNS thường.
+
+### Sửa lỗi
+- Khi bật Split DNS, truy vấn có thể lọt ra DNS thường của router, và một tên nội bộ không phân giải được có thể bị hỏi lại qua máy chủ DNS mã hóa công cộng.
+- Máy chủ DNS và thiết lập DNS mã hóa riêng của từng card mạng nay được lưu và ghi lại đúng như cũ, kể cả sau khi app tắt đột ngột hoặc khi có card mạng mới. Card mạng không đọc hoặc không lưu được thiết lập thì được để nguyên.
+- Câu trả lời "không tồn tại" được lưu đúng thời gian máy chủ cho phép, phản hồi không còn kèm tùy chọn app không yêu cầu, và câu trả lời chậm hoặc sai từ DNS nội bộ được xử lý đúng.
+- So sánh và chuyển đổi nhà cung cấp nhanh và chính xác hơn, phát hiện mạng chạy song song.
 
 ## [1.3.9] - 2026-12-15
 

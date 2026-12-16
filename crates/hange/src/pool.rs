@@ -45,7 +45,7 @@ pub const AUTO_PROVIDERS: [DohProvider; 2] = [DohProvider::Cloudflare, DohProvid
 fn backup(provider: DohProvider) -> DohProvider {
     match provider {
         DohProvider::Cloudflare => DohProvider::Google,
-        DohProvider::Google | DohProvider::AdGuard => DohProvider::Cloudflare,
+        _ => DohProvider::Cloudflare,
     }
 }
 
@@ -67,6 +67,8 @@ pub struct Pool {
     /// The member answering queries.
     active: AtomicUsize,
     checked_at: Mutex<Option<Instant>>,
+    /// Auto mode has compared the two providers at least once.
+    compared: AtomicBool,
     checking: AtomicBool,
     /// Auto: measurements in a row in which the other provider was faster.
     streak: AtomicU8,
@@ -87,10 +89,6 @@ impl Pool {
         };
         let pool = Self::from_upstreams(members.map(|p| Arc::new(Upstream::new(p))), auto);
         pool.ecs_enabled.store(ecs_enabled, Ordering::Relaxed);
-        if auto && ecs_enabled {
-            // AUTO_PROVIDERS[1] is Google, which supports EDNS Client Subnet (Cloudflare strips it).
-            pool.active.store(1, Ordering::Relaxed);
-        }
         pool
     }
 
@@ -101,6 +99,7 @@ impl Pool {
             ecs_enabled: AtomicBool::new(false),
             active: AtomicUsize::new(0),
             checked_at: Mutex::new(None),
+            compared: AtomicBool::new(false),
             checking: AtomicBool::new(false),
             streak: AtomicU8::new(0),
             used_at: Mutex::new(None),
@@ -109,10 +108,6 @@ impl Pool {
 
     pub fn set_ecs_enabled(&self, enabled: bool) {
         self.ecs_enabled.store(enabled, Ordering::Relaxed);
-        if self.auto && enabled {
-            self.active.store(1, Ordering::Relaxed);
-            self.streak.store(0, Ordering::Relaxed);
-        }
     }
 
     pub fn current_provider(&self) -> DohProvider {
@@ -205,27 +200,24 @@ impl Pool {
         });
     }
 
-    /// Auto mode: measures the provider not in use and switches to it if it
-    /// has been clearly faster. The first measurement switches at once.
+    /// Auto mode: times the same cached probe on both providers, each over
+    /// a warm connection, and switches if the other has been clearly faster.
+    /// The first measurement of both switches at once.
+    ///
+    /// Both sides are measured the same way. Comparing the live average of
+    /// real queries (which includes names the resolver had to look up)
+    /// against a cached probe made the one in use look slower than it is.
     async fn compare(&self) {
         let i = self.active();
-        if self.auto
-            && self.ecs_enabled.load(Ordering::Relaxed)
-            && self.members[i].provider() == DohProvider::Google
-        {
-            // Keep Google as primary while ECS is enabled (Cloudflare strips ECS).
-            // Failover to Cloudflare still happens immediately in `query()` if Google fails.
-            return;
-        }
         let (current, other) = (&self.members[i], &self.members[1 - i]);
-        let first = current.stat().is_none();
-        if first {
-            let _ = current.query(&probe()).await;
-        }
-        let measured = other.query(&probe()).await.ok().and(other.stat());
-        let faster = match (current.stat(), measured) {
-            (Some(now), Some(then)) => {
-                let (a, b) = (now.rtt, then.rtt);
+        let first = !self.compared.load(Ordering::Relaxed);
+        let (a, b) = (probe_rtt(current).await, probe_rtt(other).await);
+        let faster = match (a, b) {
+            (Some(a), Some(b)) => {
+                // Only a measurement of both counts as the first comparison,
+                // so a probe that failed (say, before the network was up)
+                // does not use up the switch the first one is allowed.
+                self.compared.store(true, Ordering::Relaxed);
                 if first {
                     b < a
                 } else {
@@ -245,6 +237,15 @@ impl Pool {
             other.close();
         }
     }
+}
+
+/// Time of one cached probe over an open connection: a first probe opens
+/// (or reuses) the route, a second is timed.
+async fn probe_rtt(upstream: &Arc<Upstream>) -> Option<Duration> {
+    upstream.query(&probe()).await.ok()?;
+    let started = Instant::now();
+    upstream.query(&probe()).await.ok()?;
+    Some(started.elapsed())
 }
 
 /// A small query whose answer every resolver keeps cached.
@@ -283,6 +284,14 @@ mod tests {
         // Within the grace period the chosen provider stays in use.
         assert_eq!(pool.status().provider, DohProvider::AdGuard);
         assert!(!pool.status().on_backup);
+    }
+
+    #[tokio::test]
+    async fn failed_probes_do_not_count_as_a_comparison() {
+        let pool = Pool::from_upstreams([dead(DohProvider::AdGuard), dead(DohProvider::Cloudflare)], true);
+        pool.compare().await;
+        assert!(!pool.compared.load(Ordering::Relaxed));
+        assert_eq!(pool.active(), 0);
     }
 
     /// Needs the Internet: `cargo test -p hange live_routes -- --ignored --nocapture`.

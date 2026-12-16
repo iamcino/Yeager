@@ -29,6 +29,12 @@ const QUERY_TIMEOUT: Duration = Duration::from_millis(1500);
 /// Budget for one query across everything; Windows gives up on a resolver
 /// sooner than this anyway.
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(5);
+/// A connection that answered within [`HEALTHY_FOR`] is not dropped because
+/// one answer is slow: a name whose own servers are slow takes the resolver
+/// a while to look up, and racing new connections would not make that
+/// faster. It gets until [`SLOW_ANSWER`] instead of [`QUERY_TIMEOUT`].
+const SLOW_ANSWER: Duration = Duration::from_millis(3500);
+const HEALTHY_FOR: Duration = Duration::from_secs(10);
 /// After the first answer, how long the other routes get to answer too, so
 /// the quickest of them can be kept.
 const RACE_WINDOW: Duration = Duration::from_secs(1);
@@ -88,6 +94,8 @@ struct Current {
     conn: Conn,
     stat: Stat,
     id: u64,
+    /// When this connection last answered.
+    answered_at: Instant,
 }
 
 pub struct Upstream {
@@ -198,14 +206,21 @@ impl Upstream {
     /// Asks over the connection in use. `None` if there is none or it failed,
     /// in which case it is dropped.
     async fn via_current(self: &Arc<Self>, query: &Message) -> Option<(Message, Transport)> {
-        let (conn, transport, id) = {
+        let (conn, transport, id, healthy) = {
             let current = self.current.lock().unwrap();
             let c = current.as_ref()?;
-            (c.conn.clone(), c.stat.transport, c.id)
+            (c.conn.clone(), c.stat.transport, c.id, c.answered_at.elapsed() < HEALTHY_FOR)
         };
         let started = Instant::now();
-        match tokio::time::timeout(QUERY_TIMEOUT, conn.exchange(query)).await {
-            Ok(Ok(answer)) => {
+        let exchange = conn.exchange(query);
+        tokio::pin!(exchange);
+        let result = match tokio::time::timeout(QUERY_TIMEOUT, &mut exchange).await {
+            Ok(result) => Some(result),
+            Err(_) if healthy => tokio::time::timeout(SLOW_ANSWER - QUERY_TIMEOUT, &mut exchange).await.ok(),
+            Err(_) => None,
+        };
+        match result {
+            Some(Ok(answer)) => {
                 self.observe(id, started.elapsed());
                 self.maybe_rerace(query);
                 Some((answer, transport))
@@ -223,7 +238,12 @@ impl Upstream {
     /// Folds one answer time into the route's smoothed time.
     fn observe(&self, id: u64, took: Duration) {
         if let Some(c) = self.current.lock().unwrap().as_mut().filter(|c| c.id == id) {
-            c.stat.rtt = c.stat.rtt.mul_f64(0.8) + took.mul_f64(0.2);
+            c.answered_at = Instant::now();
+            // A slow lookup says nothing about the route; keep it out of
+            // the route's smoothed time.
+            if took <= QUERY_TIMEOUT {
+                c.stat.rtt = c.stat.rtt.mul_f64(0.8) + took.mul_f64(0.2);
+            }
         }
     }
 
@@ -271,6 +291,7 @@ impl Upstream {
         }
         let tls = hickory_net::tls::client_config().map(Arc::new).ok();
         let name: Arc<str> = self.provider.server_name().into();
+        let provider = self.provider;
 
         let (tx, mut rx) = mpsc::unbounded_channel();
         for &transport in &transports {
@@ -281,17 +302,17 @@ impl Upstream {
                         let connect = async {
                             match transport {
                                 Transport::Http3 => H3ClientStream::builder()
-                                    .request_timeout(QUERY_TIMEOUT)
-                                    .build(addr, name, PATH.into())
+                                    .request_timeout(SLOW_ANSWER)
+                                    .build(addr, name, provider.path().into())
                                     .await
                                     .map(Conn::H3)
                                     .map_err(|e| e.to_string()),
                                 Transport::Http2 => {
                                     let tls = tls.ok_or("TLS")?;
                                     let mut builder = HttpsClientStream::builder(tls, TokioRuntimeProvider::new());
-                                    builder.request_timeout(QUERY_TIMEOUT);
+                                    builder.request_timeout(SLOW_ANSWER);
                                     builder
-                                        .build(addr, name, PATH.into())
+                                        .build(addr, name, provider.path().into())
                                         .await
                                         .map(Conn::H2)
                                         .map_err(|e| e.to_string())
@@ -328,16 +349,16 @@ impl Upstream {
                 Err(e) => errors.push(format!("{} {addr}: {e}", transport.label())),
             }
         }
-        if h3_raced {
-            self.h3_failed();
-        }
+        // Every route failed, HTTP/2 included: the network is down or the
+        // provider unreachable, which says nothing against HTTP/3. Only
+        // `settle` judges HTTP/3, when HTTP/2 answered and it did not.
         Err(errors.join("; "))
     }
 
     fn adopt(&self, conn: Conn, transport: Transport, addr: SocketAddr, took: Duration) -> u64 {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let stat = Stat { transport, addr, rtt: took };
-        *self.current.lock().unwrap() = Some(Current { conn, stat, id });
+        *self.current.lock().unwrap() = Some(Current { conn, stat, id, answered_at: Instant::now() });
         id
     }
 
@@ -377,11 +398,10 @@ impl Upstream {
     }
 }
 
-const PATH: &str = "/dns-query";
 
 async fn exchange(stream: &mut impl DnsRequestSender, query: &Message) -> Result<Message, String> {
     let request = DnsRequest::new(query.clone(), DnsRequestOptions::default());
-    let response = tokio::time::timeout(QUERY_TIMEOUT, stream.send_message(request).next())
+    let response = tokio::time::timeout(SLOW_ANSWER, stream.send_message(request).next())
         .await
         .map_err(|_| timed_out().to_string())?
         .ok_or(common::lang::tr("không có phản hồi", "no answer"))?
