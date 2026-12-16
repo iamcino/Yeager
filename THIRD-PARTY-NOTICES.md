@@ -35,12 +35,13 @@ which remain under their own licenses. Full license texts are in the
   [README.md](README.md) and on the release page.
 - **Source:** <https://github.com/slint-ui/slint>
 
-### Be Vietnam Pro
+### Inter
 
-- **Files:** `assets/fonts/BeVietnamPro-Regular.ttf`,
-  `assets/fonts/BeVietnamPro-SemiBold.ttf` (subset, embedded)
-- **Copyright:** © 2021 The Be Vietnam Pro Project Authors
-  (<https://github.com/bettergui/BeVietnamPro>)
+- **Files:** `Inter-Regular.ttf`, `Inter-Medium.ttf`, `Inter-SemiBold.ttf`,
+  `Inter-Bold.ttf`, shipped in the Cino-UI kit (`ui/fonts/`) and embedded in
+  the app
+- **Copyright:** © 2016 The Inter Project Authors
+  (<https://github.com/rsms/inter>)
 - **License:** SIL Open Font License 1.1. See
   [`licenses/OFL-1.1.txt`](licenses/OFL-1.1.txt).
 
@@ -77,7 +78,10 @@ The names "Yeager", "Levi", "Erwin" and "Hange" are fan references to *Attack on
 Hajime Isayama, published by Kodansha. Yeager is an independent project and is
 not affiliated with or endorsed by the creator, the publisher or any licensee.
 All trademarks belong to their respective owners. The wing logo
-(`assets/logo/yeager.svg`) is original artwork made for Yeager.
+(`assets/logo/yeager.svg`) and the ad-blocking mark (`assets/logo/adblock.svg`)
+are original artwork made for Yeager. DNS providers (Cloudflare, Google Public
+DNS, AdGuard DNS, Quad9, Mullvad DNS) are named in plain text only; Yeager shows
+none of their logos and is not affiliated with or endorsed by them.
 
 ---
 
@@ -113,10 +117,10 @@ phần này giữ nguyên giấy phép riêng. Toàn văn giấy phép nằm tro
   trong [README](README.vi.md) và trên trang phát hành.
 - Mã nguồn: <https://github.com/slint-ui/slint>
 
-**Be Vietnam Pro**
-- File: `assets/fonts/BeVietnamPro-Regular.ttf`,
-  `assets/fonts/BeVietnamPro-SemiBold.ttf` (đã lược bớt ký tự, nhúng trong app).
-- Bản quyền: © 2021 The Be Vietnam Pro Project Authors.
+**Inter**
+- File: `Inter-Regular.ttf`, `Inter-Medium.ttf`, `Inter-SemiBold.ttf`,
+  `Inter-Bold.ttf`, có sẵn trong bộ Cino-UI (`ui/fonts/`) và nhúng trong app.
+- Bản quyền: © 2016 The Inter Project Authors (<https://github.com/rsms/inter>).
 - Giấy phép: SIL Open Font License 1.1. Xem
   [`licenses/OFL-1.1.txt`](licenses/OFL-1.1.txt).
 
@@ -133,4 +137,7 @@ Các tên "Yeager", "Levi", "Erwin" và "Hange" là sự tri ân dành cho *Atta
 giả Hajime Isayama, do Kodansha phát hành. Yeager là dự án độc lập, không liên
 kết và không được tác giả, nhà phát hành hay bên được cấp phép nào bảo trợ. Mọi
 nhãn hiệu thuộc về chủ sở hữu tương ứng. Logo đôi cánh (`assets/logo/yeager.svg`)
-là hình vẽ riêng của Yeager.
+và biểu tượng chặn quảng cáo (`assets/logo/adblock.svg`) là hình vẽ riêng của
+Yeager. Các nhà cung cấp DNS (Cloudflare, Google Public DNS, AdGuard DNS, Quad9,
+Mullvad DNS) chỉ được ghi tên bằng chữ; Yeager không dùng logo của họ và không
+liên kết hay được họ bảo trợ.
