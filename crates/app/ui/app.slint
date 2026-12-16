@@ -1093,6 +1093,8 @@ export component MainWindow inherits Window {
                                 RowSeparator { }
                                 RadioRow {
                                     title: "Cloudflare";
+                                    logo: Theme.dark ? @image-url("../../../assets/dns/cloudflare-dark.svg") : @image-url("../../../assets/dns/cloudflare.svg");
+                                    logo-height: 22px;
                                     subtitle: Lang.t("Nhanh và chú trọng quyền riêng tư", "Fast and privacy-focused");
                                     badge: root.dns-stats[0];
                                     selected: root.doh-provider == 0;
@@ -1109,6 +1111,8 @@ export component MainWindow inherits Window {
                                 RowSeparator { }
                                 RadioRow {
                                     title: "AdGuard DNS";
+                                    logo: Theme.dark ? @image-url("../../../assets/dns/adguard-dns-dark.svg") : @image-url("../../../assets/dns/adguard-dns.svg");
+                                    logo-height: 24px;
                                     subtitle: Lang.t("Chặn sẵn quảng cáo và theo dõi", "Blocks ads and trackers");
                                     badge: root.dns-stats[2];
                                     selected: root.doh-provider == 2;
@@ -1117,6 +1121,8 @@ export component MainWindow inherits Window {
                                 if root.dns-provider-count > 3: RowSeparator { }
                                 if root.dns-provider-count > 3: RadioRow {
                                     title: "Quad9";
+                                    logo: Theme.dark ? @image-url("../../../assets/dns/quad9-dark.svg") : @image-url("../../../assets/dns/quad9.svg");
+                                    logo-height: 22px;
                                     subtitle: Lang.t("Tự chặn tên miền độc hại, tổ chức phi lợi nhuận", "Blocks malicious domains, run by a non-profit");
                                     badge: root.dns-stats[3];
                                     selected: root.doh-provider == 3;
