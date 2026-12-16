@@ -45,20 +45,20 @@ fn derive_split_ui_state_with_lang(
     let Some(st) = status.filter(|_| enabled) else {
         return SplitDnsUiState {
             lan: BadgeDisplay {
-                text: t("Khong co DNS cuc bo", "No local DNS"),
+                text: t("Không có DNS cục bộ", "No local DNS"),
                 tone: BadgeTone::Neutral,
             },
             netbird: BadgeDisplay {
-                text: t("Khong phat hien", "Not detected"),
+                text: t("Không phát hiện", "Not detected"),
                 tone: BadgeTone::Neutral,
             },
             tailscale: BadgeDisplay {
-                text: t("Khong phat hien", "Not detected"),
+                text: t("Không phát hiện", "Not detected"),
                 tone: BadgeTone::Neutral,
             },
             deferral_banner: false,
             stub_less: false,
-            lan_placeholder: t("Tu dong", "Auto"),
+            lan_placeholder: t("Tự động", "Auto"),
         };
     };
 
@@ -67,9 +67,9 @@ fn derive_split_ui_state_with_lang(
             let ip = st.lan.ip.as_deref().unwrap_or("");
             BadgeDisplay {
                 text: if ip.is_empty() {
-                    t("Dang bat", "Active")
+                    t("Đang bật", "Active")
                 } else {
-                    format!("{} - {ip}", t("Dang bat", "Active"))
+                    format!("{} - {ip}", t("Đang bật", "Active"))
                 },
                 tone: BadgeTone::Ok,
             }
@@ -78,22 +78,22 @@ fn derive_split_ui_state_with_lang(
             let ip = st.lan.ip.as_deref().unwrap_or("");
             BadgeDisplay {
                 text: if ip.is_empty() {
-                    t("Canh bao - ISP DNS", "Warning - ISP DNS")
+                    t("Cảnh báo - ISP DNS", "Warning - ISP DNS")
                 } else {
-                    format!("{} - ISP DNS {ip}", t("Canh bao", "Warning"))
+                    format!("{} - ISP DNS {ip}", t("Cảnh báo", "Warning"))
                 },
                 tone: BadgeTone::Warn,
             }
         }
         LanBadgeState::NoLocalDns => BadgeDisplay {
-            text: t("Khong co DNS cuc bo", "No local DNS"),
+            text: t("Không có DNS cục bộ", "No local DNS"),
             tone: BadgeTone::Neutral,
         },
     };
 
     let lan_placeholder = match &st.lan.ip {
-        Some(ip) if !ip.is_empty() => format!("{} ({ip})", t("Tu dong", "Auto")),
-        _ => t("Tu dong", "Auto"),
+        Some(ip) if !ip.is_empty() => format!("{} ({ip})", t("Tự động", "Auto")),
+        _ => t("Tự động", "Auto"),
     };
 
     let netbird = format_mesh_badge(&st.netbird, None, en);
@@ -116,15 +116,15 @@ fn format_mesh_badge(
 ) -> BadgeDisplay {
     if !mesh.active {
         return BadgeDisplay {
-            text: if en { "Not detected" } else { "Khong phat hien" }.to_string(),
+            text: if en { "Not detected" } else { "Không phát hiện" }.to_string(),
             tone: BadgeTone::Neutral,
         };
     }
-    let active_lbl = if en { "Active" } else { "Dang bat" };
+    let active_lbl = if en { "Active" } else { "Đang bật" };
     let dom_lbl = if en {
         if mesh.domains == 1 { "domain" } else { "domains" }
     } else {
-        "ten mien"
+        "tên miền"
     };
     let ip = mesh.ip.as_deref().or(fallback_ip);
     let text = match ip {
@@ -147,11 +147,11 @@ impl CustomServerError {
     pub fn message(self) -> &'static str {
         match self {
             CustomServerError::InvalidSyntaxOrReserved => tr(
-                "Dia chi IP khong hop le (khong dung loopback hoac IP cua stub).",
+                "Địa chỉ IP không hợp lệ (không dùng được loopback, 0.0.0.0 hoặc IP của stub).",
                 "Invalid IP address (loopback, unspecified, and stub listener IPs are rejected).",
             ),
             CustomServerError::ProbeFailed => tr(
-                "May chu DNS tuy chinh khong phan hoi probe. Cau hinh chua duoc luu.",
+                "Máy chủ DNS tùy chỉnh không trả lời khi kiểm tra. Cấu hình chưa được lưu.",
                 "Custom DNS server did not answer probe. Configuration unchanged.",
             ),
         }
@@ -302,6 +302,36 @@ mod tests {
         let ui_off = derive_split_ui_state_with_lang(Some(&st_off), true, true);
         assert_eq!(ui_off.netbird.text, "Not detected");
         assert_eq!(ui_off.tailscale.text, "Not detected");
+    }
+
+    #[test]
+    fn badge_vietnamese_labels_have_diacritics() {
+        let mut st = sample_status();
+        st.lan = LanBadge {
+            state: LanBadgeState::Active,
+            ip: Some("172.16.1.1".to_string()),
+        };
+        st.tailscale = MeshBadge {
+            active: true,
+            ip: Some("100.100.100.100".to_string()),
+            domains: 2,
+        };
+        let ui = derive_split_ui_state_with_lang(Some(&st), true, false);
+        assert_eq!(ui.lan.text, "Đang bật - 172.16.1.1");
+        assert_eq!(ui.lan_placeholder, "Tự động (172.16.1.1)");
+        assert_eq!(ui.netbird.text, "Không phát hiện");
+        assert_eq!(ui.tailscale.text, "Đang bật - 100.100.100.100 (2 tên miền)");
+
+        st.lan = LanBadge {
+            state: LanBadgeState::WarningIspDns,
+            ip: Some("8.8.8.8".to_string()),
+        };
+        let ui_warn = derive_split_ui_state_with_lang(Some(&st), true, false);
+        assert_eq!(ui_warn.lan.text, "Cảnh báo - ISP DNS 8.8.8.8");
+
+        let ui_off = derive_split_ui_state_with_lang(None, false, false);
+        assert_eq!(ui_off.lan.text, "Không có DNS cục bộ");
+        assert_eq!(ui_off.lan_placeholder, "Tự động");
     }
 
     #[test]

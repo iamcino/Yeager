@@ -983,7 +983,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     push_split_config_live(snapshot);
                 }
                 Ok(Some(ip)) => {
-                    ui.set_dns_lan_custom_error(tr("Dang kiem tra may chu DNS...", "Probing DNS server...").into());
+                    ui.set_dns_lan_custom_error(tr("Đang kiểm tra máy chủ DNS…", "Probing DNS server...").into());
                     spawn(
                         w.clone(),
                         move || hange::detect::probe_dns(ip, 800),
