@@ -12,6 +12,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Trang Chặn quảng cáo với biểu tượng riêng: chọn mức danh sách chặn HaGeZi, bật thêm chặn trang độc hại và xem lần cập nhật gần nhất. Tính năng chạy qua DNS mã hóa và mặc định tắt.
 - DNS cục bộ trả lời tên bị chặn ngay trên máy theo danh sách HaGeZi, tải mỗi ngày qua HTTPS. Một danh sách tải hoặc nạp lỗi thì danh sách còn lại vẫn chạy, và lỗi hiện trên trang.
 - Thêm ba nhà cung cấp DNS mã hóa: Quad9, Control D và OpenDNS, đủ sáu nhà cung cấp.
+- Trang TCP chấm hạng bufferbloat từ A đến F sau khi chẩn đoán, gợi ý bật SQM hoặc QoS trên router khi từ hạng C trở xuống, và có thể hủy chẩn đoán đang chạy.
+- Mục kiểm tra thiết lập TCP của Windows trên trang TCP tìm các thiết lập mà công cụ "tăng tốc mạng" hay làm sai (tự động điều chỉnh cửa sổ nhận, Receive-Side Scaling, initial RTO), đặt lại về mặc định của Windows và có thể hoàn tác.
 
 ### Thay đổi
 - Giao diện gọn hơn trên token mới của Cino-UI: font Inter, lưới khoảng cách đều, tiêu đề trang lớn hơn và hàng tiêu đề hợp nhất theo phong cách macOS, vẫn giữ nút caption chuẩn Windows và Snap Layouts. Ghi chú cuối trang Giấy phép nay ghi font Inter.
@@ -20,6 +22,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Chữ trên mọi trang ngắn và dễ hiểu hơn ở cả tiếng Việt và tiếng Anh, trạng thái hiện bằng nhãn màu thay cho chữ thường.
 - Cửa sổ dùng góc bo mịn do Windows 11 vẽ trên máy có card đồ hoạ thật, các máy khác giữ dạng cũ.
 - Trang DNS hiện mỗi nhà cung cấp bằng biểu tượng vuông riêng cạnh tên, cùng một kiểu: Cloudflare, Google Public DNS, AdGuard DNS, Quad9, Control D và OpenDNS. Dòng Control D giờ ghi rõ là không lọc, đúng gói Yeager đang dùng.
+- Chẩn đoán TCP nay so sánh CUBIC, CTCP và BBRv2 bằng tải lên (khoảng 40 giây, tối đa ~90 MB), vì thuật toán nghẽn chỉ điều tiết dữ liệu máy này gửi đi. Dòng CTCP nay ghi đúng tác dụng: tăng tốc nhanh trên đường truyền xa, băng thông lớn.
 - Phần Thông tin trong trang Chung mở đầu bằng biểu tượng, tên, phiên bản, một dòng giới thiệu và tác giả, tiếp theo là liên kết GitHub, GitLab và giấy phép. Tiêu đề trang giấy phép dạng "Chung › Giấy phép" như breadcrumb của Windows 11 Settings, nội dung nằm trên một thẻ.
 - Icon thanh bên và Trang chính nay vẽ dạng vector nên mép mượt ở mọi mức thu phóng. Trang chính có icon ngôi nhà tô màu cùng kiểu với các icon khác, thẻ Mạng có icon bộ định tuyến, mục Giấy phép có icon tài liệu kèm ruy băng.
 - Cài mới nay để EDNS Client Subnet tắt. Nếu bạn đang dùng Yeager, thiết lập của bạn giữ nguyên; bạn có thể tắt ở trang DNS. Khi bật, nó chỉ gửi cho Google.
