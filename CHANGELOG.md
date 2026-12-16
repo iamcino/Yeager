@@ -12,7 +12,7 @@ All notable changes to Yeager are documented here. The format follows
 - An Ad blocking page with its own icon: pick a HaGeZi blocklist level, add malicious-site protection and see when the list was last updated. It works through encrypted DNS and stays off until you turn it on.
 
 ### Changed
-- A cleaner look built on Cino-UI's new tokens: the Inter typeface, a steady spacing grid, larger page titles and a unified title row with macOS-style spacing that keeps standard Windows caption buttons and Snap Layouts.
+- A cleaner look built on Cino-UI's new tokens: the Inter typeface, a steady spacing grid, larger page titles and a unified title row with macOS-style spacing that keeps standard Windows caption buttons and Snap Layouts. The license note at the end of the License page now names Inter.
 - A new app icon: a dark graphite squircle with a larger accent-to-cream wing. The sidebar shows a bigger mark and name, with the version at the foot of the sidebar.
 - Home now opens with a status hero, three stat tiles and summary cards for Engine, DNS, TCP and the network.
 - Shorter, plainer wording on every page in Vietnamese and English, with status badges in place of raw text.
