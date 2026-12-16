@@ -1,8 +1,29 @@
 use std::path::Path;
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::HMODULE;
+#[cfg(windows)]
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 
 pub const INVALID_HANDLE_VALUE: usize = usize::MAX;
+
+/// Win32 error codes Levi reacts to.
+pub const ERROR_INVALID_HANDLE: u32 = 6;
+pub const ERROR_NO_DATA: u32 = 232;
+pub const ERROR_OPERATION_ABORTED: u32 = 995;
+
+/// Last Win32 error of the calling thread (always 0 on non-Windows builds,
+/// which only exist so the pure logic can be unit-tested on any host).
+#[inline]
+pub fn last_error() -> u32 {
+    #[cfg(windows)]
+    unsafe {
+        windows_sys::Win32::Foundation::GetLastError()
+    }
+    #[cfg(not(windows))]
+    {
+        0
+    }
+}
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub struct SafeHandle(pub usize);
@@ -32,6 +53,11 @@ pub const WINDIVERT_FLAG_DROP: u64 = 2;
 pub const WINDIVERT_PARAM_QUEUE_LENGTH: u32 = 0;
 pub const WINDIVERT_PARAM_QUEUE_TIME: u32 = 1;
 pub const WINDIVERT_PARAM_QUEUE_SIZE: u32 = 2;
+
+/// `WINDIVERT_SHUTDOWN` values (WinDivert 2.x).
+pub const WINDIVERT_SHUTDOWN_RECV: u32 = 0x1;
+pub const WINDIVERT_SHUTDOWN_SEND: u32 = 0x2;
+pub const WINDIVERT_SHUTDOWN_BOTH: u32 = 0x3;
 
 /// WinDivert 2.2 Address Structure (80 bytes total).
 /// Must match `WINDIVERT_ADDRESS` in WinDivert 2.2 `windivert.h`.
@@ -128,6 +154,9 @@ type FnWinDivertSend = unsafe extern "system" fn(
 
 type FnWinDivertClose = unsafe extern "system" fn(handle: *mut std::ffi::c_void) -> i32;
 
+type FnWinDivertShutdown =
+    unsafe extern "system" fn(handle: *mut std::ffi::c_void, how: u32) -> i32;
+
 type FnWinDivertSetParam = unsafe extern "system" fn(
     handle: *mut std::ffi::c_void,
     param: u32,
@@ -141,6 +170,19 @@ type FnWinDivertHelperCalcChecksums = unsafe extern "system" fn(
     flags: u64,
 ) -> u32;
 
+type FnWinDivertHelperCompileFilter = unsafe extern "system" fn(
+    filter: *const i8,
+    layer: u32,
+    object: *mut i8,
+    obj_len: u32,
+    error_str: *mut *const i8,
+    error_pos: *mut u32,
+) -> i32;
+
+#[cfg(not(windows))]
+#[allow(clippy::upper_case_acronyms)]
+type HMODULE = *mut std::ffi::c_void;
+
 pub struct WinDivertApi {
     _module: HMODULE,
     pub open: FnWinDivertOpen,
@@ -149,6 +191,17 @@ pub struct WinDivertApi {
     pub close: FnWinDivertClose,
     pub set_param: FnWinDivertSetParam,
     pub calc_checksums: FnWinDivertHelperCalcChecksums,
+    /// `WinDivertShutdown` (WinDivert >= 2.0). Optional so an older DLL still
+    /// loads; Levi then falls back to close-first teardown.
+    pub shutdown: Option<FnWinDivertShutdown>,
+    /// `WinDivertHelperCompileFilter`, used to validate a filter string
+    /// before opening a handle so a syntax error gives a readable message.
+    pub compile_filter: Option<FnWinDivertHelperCompileFilter>,
+    /// Read-only, share-read handles on the verified driver files. Holding
+    /// them prevents anyone from swapping WinDivert.dll / WinDivert64.sys
+    /// between verification and use (the driver service is created lazily
+    /// on the first `WinDivertOpen`).
+    _locks: Vec<std::fs::File>,
 }
 
 unsafe impl Send for WinDivertApi {}
@@ -156,6 +209,15 @@ unsafe impl Sync for WinDivertApi {}
 
 impl WinDivertApi {
     pub fn load(dll_path: &Path) -> Result<Self, String> {
+        Self::load_with_locks(dll_path, Vec::new())
+    }
+
+    /// Like [`WinDivertApi::load`] but keeps `locks` (open handles on the
+    /// verified driver files) alive for as long as the API is loaded.
+    #[cfg(windows)]
+    pub fn load_with_locks(dll_path: &Path, locks: Vec<std::fs::File>) -> Result<Self, String> {
+        use std::os::windows::ffi::OsStrExt;
+
         let wide: Vec<u16> = dll_path
             .as_os_str()
             .encode_wide()
@@ -165,34 +227,109 @@ impl WinDivertApi {
         let hmod = unsafe { LoadLibraryW(wide.as_ptr()) };
         if hmod.is_null() {
             return Err(format!(
-                "Failed to load WinDivert.dll at {:?}",
-                dll_path
+                "Failed to load WinDivert.dll at {:?} (error {})",
+                dll_path,
+                last_error()
             ));
         }
 
         unsafe {
-            let open_sym = GetProcAddress(hmod, b"WinDivertOpen\0".as_ptr());
-            let recv_sym = GetProcAddress(hmod, b"WinDivertRecv\0".as_ptr());
-            let send_sym = GetProcAddress(hmod, b"WinDivertSend\0".as_ptr());
-            let close_sym = GetProcAddress(hmod, b"WinDivertClose\0".as_ptr());
-            let set_param_sym = GetProcAddress(hmod, b"WinDivertSetParam\0".as_ptr());
-            let calc_sym = GetProcAddress(hmod, b"WinDivertHelperCalcChecksums\0".as_ptr());
+            let open_sym = GetProcAddress(hmod, c"WinDivertOpen".as_ptr().cast());
+            let recv_sym = GetProcAddress(hmod, c"WinDivertRecv".as_ptr().cast());
+            let send_sym = GetProcAddress(hmod, c"WinDivertSend".as_ptr().cast());
+            let close_sym = GetProcAddress(hmod, c"WinDivertClose".as_ptr().cast());
+            let set_param_sym = GetProcAddress(hmod, c"WinDivertSetParam".as_ptr().cast());
+            let calc_sym = GetProcAddress(hmod, c"WinDivertHelperCalcChecksums".as_ptr().cast());
+            let shutdown_sym = GetProcAddress(hmod, c"WinDivertShutdown".as_ptr().cast());
+            let compile_sym =
+                GetProcAddress(hmod, c"WinDivertHelperCompileFilter".as_ptr().cast());
 
-            if open_sym.is_none() || recv_sym.is_none() || send_sym.is_none() || close_sym.is_none() || set_param_sym.is_none() {
+            let (Some(open), Some(recv), Some(send), Some(close), Some(set_param), Some(calc)) =
+                (open_sym, recv_sym, send_sym, close_sym, set_param_sym, calc_sym)
+            else {
                 return Err("Failed to resolve WinDivert function symbols".into());
-            }
+            };
 
             Ok(Self {
                 _module: hmod,
-                open: std::mem::transmute(open_sym),
-                recv: std::mem::transmute(recv_sym),
-                send: std::mem::transmute(send_sym),
-                close: std::mem::transmute(close_sym),
-                set_param: std::mem::transmute(set_param_sym),
-                calc_checksums: std::mem::transmute(calc_sym),
+                open: std::mem::transmute::<
+                    unsafe extern "system" fn() -> isize,
+                    FnWinDivertOpen,
+                >(open),
+                recv: std::mem::transmute::<
+                    unsafe extern "system" fn() -> isize,
+                    FnWinDivertRecv,
+                >(recv),
+                send: std::mem::transmute::<
+                    unsafe extern "system" fn() -> isize,
+                    FnWinDivertSend,
+                >(send),
+                close: std::mem::transmute::<
+                    unsafe extern "system" fn() -> isize,
+                    FnWinDivertClose,
+                >(close),
+                set_param: std::mem::transmute::<
+                    unsafe extern "system" fn() -> isize,
+                    FnWinDivertSetParam,
+                >(set_param),
+                calc_checksums: std::mem::transmute::<
+                    unsafe extern "system" fn() -> isize,
+                    FnWinDivertHelperCalcChecksums,
+                >(calc),
+                shutdown: shutdown_sym.map(|f| {
+                    std::mem::transmute::<
+                        unsafe extern "system" fn() -> isize,
+                        FnWinDivertShutdown,
+                    >(f)
+                }),
+                compile_filter: compile_sym.map(|f| {
+                    std::mem::transmute::<
+                        unsafe extern "system" fn() -> isize,
+                        FnWinDivertHelperCompileFilter,
+                    >(f)
+                }),
+                _locks: locks,
             })
         }
     }
-}
 
-use std::os::windows::ffi::OsStrExt;
+    /// Non-Windows builds exist only for unit tests of the pure logic.
+    #[cfg(not(windows))]
+    pub fn load_with_locks(dll_path: &Path, _locks: Vec<std::fs::File>) -> Result<Self, String> {
+        Err(format!(
+            "WinDivert is only available on Windows (requested {:?})",
+            dll_path
+        ))
+    }
+
+    /// Validates `filter` with `WinDivertHelperCompileFilter`. Returns
+    /// `Ok(())` when the helper is unavailable (older DLL).
+    pub fn check_filter(&self, filter: &std::ffi::CStr, layer: u32) -> Result<(), String> {
+        let Some(compile) = self.compile_filter else {
+            return Ok(());
+        };
+        let mut err_str: *const i8 = std::ptr::null();
+        let mut err_pos: u32 = 0;
+        let ok = unsafe {
+            compile(
+                filter.as_ptr(),
+                layer,
+                std::ptr::null_mut(),
+                0,
+                &mut err_str,
+                &mut err_pos,
+            )
+        };
+        if ok != 0 {
+            return Ok(());
+        }
+        let msg = if err_str.is_null() {
+            "unknown error".to_string()
+        } else {
+            unsafe { std::ffi::CStr::from_ptr(err_str) }
+                .to_string_lossy()
+                .into_owned()
+        };
+        Err(format!("Invalid WinDivert filter at {}: {}", err_pos, msg))
+    }
+}

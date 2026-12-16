@@ -80,31 +80,47 @@ yeager/
 - Thư viện Rust gốc liên kết vào `yeager.exe`, cùng bản dòng lệnh `levi.exe`
   độc lập (~486 KB).
 - Nhúng driver WinDivert 2.2 đã ký số và giải nén khi khởi động; không cần cài
-  riêng.
+  riêng. Các file trong `%TEMP%\Yeager_bin` được so từng byte với bản nhúng và
+  được giữ mở chỉ đọc khi engine chạy, nên không thể bị tráo; file sai được
+  thay mới, và nếu thư mục cũ không đáng tin thì dùng thư mục mới `Yeager_bin-*`.
 - Hỗ trợ 4 Cấu hình Truyền tải (`ResilienceProfile`):
-  - `Auto` (Tự động, mặc định của `start`): chọn `Fast`.
+  - `Auto` (Tự động, mặc định của `start`): ClientHello có padding (trình duyệt)
+    dùng cách tách của `Fast`, phần còn lại (như Steam, ứng dụng dùng OpenSSL)
+    dùng cách tách của `Hardened`.
   - `Fast` (Tối ưu tốc độ): Phân mảnh 3 đoạn In-Order, 0ms trễ thêm, tối ưu cho Gaming và WireGuard VPN.
   - `Hardened` (Tăng cường): Phân mảnh chống can thiệp luồng (Disorder + Jitter 3.3ms..3.5ms).
-  - `Observe` (Giám sát): thụ động; đếm handshake và gói reset bị chèn, mọi gói
-    tin gửi đi nguyên vẹn.
+  - `Observe` (Giám sát): thụ động; đếm handshake, không bỏ gói reset nào và
+    gửi mọi gói tin nguyên vẹn.
+- Levi chỉ đổi chỗ bắt đầu và kết thúc của các đoạn TCP, không bao giờ sửa nội
+  dung ClientHello, vì máy chủ băm các byte đó vào bản ghi bắt tay. Mỗi đoạn tự
+  tạo mang tối đa 1200 byte dữ liệu.
 - Phạm vi: `All` (mọi kết nối TCP 443 đi ra) hoặc `HostList` (chỉ tên miền
   trong danh sách và tên miền con).
 - Không chặn: nhóm 4 đến 6 worker threads chuyên trách giao tiếp qua hàng đợi
   `sync_channel(256)`, loại bỏ hoàn toàn chi phí cấp phát luồng của Windows.
-- Chiều đi chỉ bắt các gói mở đầu kết nối, nên ACK và keepalive không lên tới
-  user space; đường xử lý từng gói hoàn toàn không cấp phát bộ nhớ (zero-alloc).
-- Chống can thiệp: cơ chế Inbound RST Silencer tự động triệt tiêu các gói reset
-  giả mạo từ middlebox trên cổng 443 đến trước phản hồi TLS của máy chủ. Chỉ
-  bỏ gói reset khớp với kết nối vừa mở trong 3,5 giây, nên reset thật của máy
-  chủ trên kết nối đã thiết lập vẫn đóng được socket.
-- Không động tới lưu lượng nội bộ: đích riêng và cục bộ (RFC 1918, loopback,
-  link-local, ULA) và đích IPv6 cùng /64 với nguồn đi thẳng.
+- Chiều đi, bộ lọc trong kernel chỉ cho qua gói mở đầu một TLS ClientHello
+  (`tcp.Payload[0] == 0x16`, `[5] == 0x01`), nên dữ liệu HTTPS thường, ACK và
+  keepalive không lên tới user space. Đường xử lý trực tiếp không cấp phát bộ
+  nhớ; chỉ việc giao cho worker mới sao chép gói tin.
+- Chống can thiệp: cơ chế Inbound RST Silencer bỏ các gói reset giả mạo trên
+  cổng 443 trước khi tới socket ứng dụng. Chỉ xét reset của kết nối mà Levi vừa
+  tách ClientHello trong 3,5 giây, và reset có TTL / Hop Limit khớp với SYN-ACK
+  của máy chủ (lệch tối đa 2) vẫn được cho qua, vì đó là reset thật của máy chủ.
+- Không động tới lưu lượng nội bộ: đích riêng và cục bộ (RFC 1918, dải dùng
+  chung 100.64.0.0/10, loopback, link-local, ULA) và đích IPv6 cùng /64 với
+  nguồn đi thẳng.
 - Giám sát thời gian thực: công khai các atomic counters (`STATS_HANDSHAKES`,
-  `STATS_STABILIZED`, `STATS_DROPPED_RSTS`) cho giao diện người dùng.
-- Loại trừ DNS (cổng 53) và các kết nối DoH upstream của chính Yeager, đồng thời
-  bỏ qua gói tin do chính engine gửi ra (`!impostor`).
-- `start(&Config)`, `start_with_profile(&Config, ResilienceProfile)`, `stop()` và
-  `is_running()`; khi dừng, handle driver và worker pool giải phóng trong < 0.1s.
+  `STATS_STABILIZED`, `STATS_DROPPED_RSTS`, `STATS_SERVER_RSTS_PASSED`,
+  `STATS_MULTI_SEGMENT_HELLOS`, `STATS_SNI_BEYOND_FIRST_SEGMENT`,
+  `STATS_QUEUE_FULL`, `STATS_SEND_ERRORS`, `STATS_FAULTS`) cho giao diện người dùng.
+- Máy chủ DNS mã hóa (DoH) và danh sách dịch vụ nhạy cảm dựng sẵn luôn đi
+  nguyên vẹn; Levi cũng bỏ qua gói tin do chính nó gửi ra (`!impostor`). Gói bắt
+  được trả lại đúng như khi nhận.
+- `start(&Config)`, `start_with_profile(&Config, ResilienceProfile)`, `stop()`,
+  `is_running()` và `last_error()`. `stop()` dừng bắt gói mới trước, trả lại mọi
+  gói đang chờ và đợi worker xong việc, rồi mới đóng handle. Nếu luồng bắt gói
+  gặp lỗi, Levi ngừng bắt và cho mọi lưu lượng đi thẳng; `last_error()` cho biết
+  lý do.
 - Do chủ dự án duy trì.
 
 ### erwin — tối ưu TCP và cấu hình

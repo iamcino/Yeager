@@ -14,6 +14,118 @@ pub enum ResilienceMode {
     MultiSplit,
 }
 
+/// Largest TCP payload Levi puts in one crafted segment. Keeps every
+/// crafted packet below common tunnel MTUs (WireGuard 1420, PPPoE 1492)
+/// even when the captured packet was an oversized send-offload packet.
+pub const MAX_SEGMENT_PAYLOAD: usize = 1200;
+
+/// Hard upper bound on segments in one plan (a 64 KiB payload in
+/// 1200-byte chunks needs 55).
+pub const MAX_PLAN_SEGMENTS: usize = 64;
+
+/// One crafted TCP segment: `payload[offset..offset + len]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PlannedSegment {
+    pub offset: usize,
+    pub len: usize,
+    /// Wait 3.3-3.5 ms before sending this segment (out-of-order plans).
+    pub wait_before: bool,
+}
+
+/// Fixed-capacity, allocation-free list of segments in send order.
+#[derive(Debug, Clone)]
+pub struct SegmentPlan {
+    segs: [PlannedSegment; MAX_PLAN_SEGMENTS],
+    len: usize,
+}
+
+impl SegmentPlan {
+    fn new() -> Self {
+        Self {
+            segs: [PlannedSegment::default(); MAX_PLAN_SEGMENTS],
+            len: 0,
+        }
+    }
+
+    /// Appends `[start, end)` cut into chunks of at most [`MAX_SEGMENT_PAYLOAD`]
+    /// bytes, kept in ascending order. Returns false when the plan is full.
+    fn push_range(&mut self, start: usize, end: usize, wait_before: bool) -> bool {
+        let mut off = start;
+        let mut first = true;
+        while off < end {
+            if self.len == MAX_PLAN_SEGMENTS {
+                return false;
+            }
+            let len = (end - off).min(MAX_SEGMENT_PAYLOAD);
+            self.segs[self.len] = PlannedSegment {
+                offset: off,
+                len,
+                wait_before: wait_before && first,
+            };
+            self.len += 1;
+            off += len;
+            first = false;
+        }
+        true
+    }
+
+    pub fn segments(&self) -> &[PlannedSegment] {
+        &self.segs[..self.len]
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
+/// Plans the 3-way ClientHello split used by every profile.
+///
+/// Logical parts: `[0, 2)` (inside the TLS record header), `[2, cut)` and
+/// `[cut, len)` where `cut` is the SNI cut point (or the midpoint when the SNI
+/// is unknown). In-order plans send them front to back with no delay;
+/// out-of-order plans send the tail first, then the middle, then the head,
+/// waiting 3.3-3.5 ms between parts. Parts longer than
+/// [`MAX_SEGMENT_PAYLOAD`] are chunked (chunks stay in ascending order).
+///
+/// Returns `None` when the payload should be sent unchanged.
+pub fn plan_multisplit(
+    payload_len: usize,
+    sni_split: Option<usize>,
+    disorder: bool,
+) -> Option<SegmentPlan> {
+    if payload_len < 10 {
+        return None;
+    }
+    let split1 = 2;
+    let split2 = match sni_split {
+        Some(cut) if cut > split1 && cut < payload_len => cut,
+        _ => payload_len / 2,
+    };
+
+    let mut parts: [(usize, usize); 3] = [(0, split1), (split1, split2), (split2, payload_len)];
+    let mut n = 3;
+    if split2 <= split1 || split2 >= payload_len {
+        parts[1] = (split1, payload_len);
+        n = 2;
+    }
+    let parts = &parts[..n];
+
+    let mut plan = SegmentPlan::new();
+    if disorder {
+        for (i, &(a, b)) in parts.iter().rev().enumerate() {
+            if !plan.push_range(a, b, i > 0) {
+                return None;
+            }
+        }
+    } else {
+        for &(a, b) in parts {
+            if !plan.push_range(a, b, false) {
+                return None;
+            }
+        }
+    }
+    Some(plan)
+}
 
 pub struct ResilienceEngine;
 
@@ -28,56 +140,7 @@ impl ResilienceEngine {
         sni_split: Option<usize>,
         addr: &mut WinDivertAddress,
     ) -> Result<(), String> {
-        let payload = parsed.payload;
-        if payload.len() < 10 {
-            return Self::send_raw(api, handle, packet_buf, addr);
-        }
-
-        // Configure WinDivert 2.2 Address flags correctly for outbound & IP version
-        addr.set_outbound(true);
-        addr.set_ipv6(parsed.ip_version == 6);
-        addr.set_impostor(true);
-
-        // Cut points:
-        // split1 = 2: Splits right in the TLS Record header ([0x16, 0x03])
-        // split2: Splits right into the midpoint of the domain name to preserve transport stream stability
-        let split1 = 2;
-        let split2 = if let Some(cut) = sni_split {
-            if cut > split1 && cut < payload.len() {
-                cut
-            } else {
-                payload.len() / 2
-            }
-        } else {
-            payload.len() / 2
-        };
-
-        if split2 <= split1 || split2 >= payload.len() {
-            return Self::fragment_and_send(api, handle, packet_buf, parsed, split1, addr, true);
-        }
-
-        let part1 = &payload[..split1];
-        let part2 = &payload[split1..split2];
-        let part3 = &payload[split2..];
-
-        // Transmission order: Segment 3 -> [Hybrid-wait 3.3-3.5ms] -> Segment 2 -> [Hybrid-wait 3.3-3.5ms] -> Segment 1
-        // 1. Send Segment 3 (tail of ClientHello: second half of SNI + extensions)
-        Self::send_tcp_segment(api, handle, packet_buf, parsed, split2 as u32, part3, addr)?;
-
-        // High-precision hybrid micro-wait calibrated to sweet spot [3300us .. 3500us]
-        // Combines thread sleep (saves CPU energy/battery) and cycle spin-loop (sub-microsecond precision)
-        Self::hybrid_wait_jitter(3300, 200);
-
-        // 2. Send Segment 2 (middle: Handshake header up to midpoint of SNI)
-        Self::send_tcp_segment(api, handle, packet_buf, parsed, split1 as u32, part2, addr)?;
-
-        // High-precision hybrid micro-wait calibrated to sweet spot [3300us .. 3500us]
-        Self::hybrid_wait_jitter(3300, 200);
-
-        // 3. Send Segment 1 (head: TLS Record Header 0x16 0x03)
-        Self::send_tcp_segment(api, handle, packet_buf, parsed, 0, part1, addr)?;
-
-        Ok(())
+        Self::send_planned(api, handle, packet_buf, parsed, sni_split, addr, true)
     }
 
     /// Splits an outbound TLS ClientHello packet into 3 IN-ORDER segments
@@ -91,120 +154,52 @@ impl ResilienceEngine {
         sni_split: Option<usize>,
         addr: &mut WinDivertAddress,
     ) -> Result<(), String> {
-        let payload = parsed.payload;
-        if payload.len() < 10 {
-            return Self::send_raw(api, handle, packet_buf, addr);
-        }
-
-        // Configure WinDivert 2.2 Address flags correctly for outbound & IP version
-        addr.set_outbound(true);
-        addr.set_ipv6(parsed.ip_version == 6);
-        addr.set_impostor(true);
-
-        // Cut points:
-        // split1 = 2: Splits right in the TLS Record header ([0x16, 0x03])
-        // split2: Splits right into the midpoint of the domain name to preserve transport stream stability
-        let split1 = 2;
-        let split2 = if let Some(cut) = sni_split {
-            if cut > split1 && cut < payload.len() {
-                cut
-            } else {
-                payload.len() / 2
-            }
-        } else {
-            payload.len() / 2
-        };
-
-        if split2 <= split1 || split2 >= payload.len() {
-            return Self::fragment_and_send(api, handle, packet_buf, parsed, split1, addr, false);
-        }
-
-        let part1 = &payload[..split1];
-        let part2 = &payload[split1..split2];
-        let part3 = &payload[split2..];
-
-        // Transmission order: In-Order Segment 1 -> Segment 2 -> Segment 3 (0ms delay)
-        Self::send_tcp_segment(api, handle, packet_buf, parsed, 0, part1, addr)?;
-        Self::send_tcp_segment(api, handle, packet_buf, parsed, split1 as u32, part2, addr)?;
-        Self::send_tcp_segment(api, handle, packet_buf, parsed, split2 as u32, part3, addr)?;
-
-        Ok(())
+        Self::send_planned(api, handle, packet_buf, parsed, sni_split, addr, false)
     }
 
-    /// Attempts zero-delta TLS record-level splitting (two TLS Handshake records)
-    /// when sufficient padding (`0x0015`) is available, transmitting each record
-    /// in its own TCP segment. Falls back to TCP-level 3-way multi-split when
-    /// record-level splitting is not applicable.
-    pub fn fragment_and_send_record_split(
+    fn send_planned(
         api: &WinDivertApi,
         handle: SafeHandle,
         packet_buf: &[u8],
         parsed: &ParsedPacket,
         sni_split: Option<usize>,
         addr: &mut WinDivertAddress,
-        use_disorder: bool,
+        disorder: bool,
     ) -> Result<(), String> {
         let payload = parsed.payload;
-        let mut rec_buf = [0u8; 2048];
-        if payload.len() <= rec_buf.len() {
-            if let Some(rec2_off) =
-                crate::tls::try_build_zero_delta_record_split(payload, &mut rec_buf[..payload.len()])
-            {
-                addr.set_outbound(true);
-                addr.set_ipv6(parsed.ip_version == 6);
-                addr.set_impostor(true);
+        let Some(plan) = plan_multisplit(payload.len(), sni_split, disorder) else {
+            return Self::send_raw(api, handle, packet_buf, addr);
+        };
 
-                let rec1 = &rec_buf[..rec2_off];
-                let rec2 = &rec_buf[rec2_off..payload.len()];
+        // Configure WinDivert 2.2 Address flags correctly for outbound & IP version.
+        // Crafted segments are impostors so the capture filter (`!impostor`)
+        // never re-diverts them.
+        addr.set_outbound(true);
+        addr.set_ipv6(parsed.ip_version == 6);
+        addr.set_impostor(true);
 
-                if use_disorder {
-                    Self::send_tcp_segment(
-                        api,
-                        handle,
-                        packet_buf,
-                        parsed,
-                        rec2_off as u32,
-                        rec2,
-                        addr,
-                    )?;
-                    Self::hybrid_wait_jitter(3300, 200);
-                    Self::send_tcp_segment(api, handle, packet_buf, parsed, 0, rec1, addr)?;
-                } else {
-                    Self::send_tcp_segment(api, handle, packet_buf, parsed, 0, rec1, addr)?;
-                    Self::send_tcp_segment(
-                        api,
-                        handle,
-                        packet_buf,
-                        parsed,
-                        rec2_off as u32,
-                        rec2,
-                        addr,
-                    )?;
-                }
-                return Ok(());
+        for seg in plan.segments() {
+            if seg.wait_before {
+                Self::hybrid_wait_jitter(3300, 200);
             }
-        }
-
-        if use_disorder {
-            Self::fragment_and_send_multisplit(api, handle, packet_buf, parsed, sni_split, addr)
-        } else {
-            Self::fragment_and_send_multisplit_inorder(
+            Self::send_tcp_segment(
                 api,
                 handle,
                 packet_buf,
                 parsed,
-                sni_split,
+                seg.offset as u32,
+                &payload[seg.offset..seg.offset + seg.len],
                 addr,
-            )
+            )?;
         }
+        Ok(())
     }
 
     /// Hybrid micro-second wait combining thread sleep (for CPU power saving) and spin-loop (for sub-millisecond precision).
     #[inline]
     fn hybrid_wait_jitter(base_micros: u64, max_jitter_micros: u64) {
         let jitter = if max_jitter_micros > 0 {
-            let nanos = std::time::Instant::now().elapsed().subsec_nanos() as u64;
-            nanos % (max_jitter_micros + 1)
+            random_u64() % (max_jitter_micros + 1)
         } else {
             0
         };
@@ -393,14 +388,19 @@ impl ResilienceEngine {
         }
     }
 
+    /// Reinjects `packet_buf` with `addr` exactly as given.
+    ///
+    /// A captured packet is reinjected with the address WinDivert returned, so
+    /// it continues through the stack as the same packet (no TTL/Hop Limit
+    /// decrement, no re-diversion by this handle). Only crafted segments carry
+    /// the impostor flag, which their callers set.
     pub fn send_raw(
         api: &WinDivertApi,
         handle: SafeHandle,
         packet_buf: &[u8],
         addr: &WinDivertAddress,
     ) -> Result<(), String> {
-        let mut send_addr = *addr;
-        send_addr.set_impostor(true);
+        let send_addr = *addr;
 
         let mut sent_len: u32 = 0;
         let res = unsafe {
@@ -413,10 +413,129 @@ impl ResilienceEngine {
             )
         };
         if res == 0 {
-            let err = unsafe { windows_sys::Win32::Foundation::GetLastError() };
-            Err(format!("WinDivertSend failed with code {}", err))
+            Err(format!("WinDivertSend failed with code {}", crate::raw::last_error()))
         } else {
             Ok(())
         }
+    }
+}
+
+/// Unpredictable 64-bit value for timing jitter (not cryptographic).
+fn random_u64() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    h.write_u64(nanos);
+    h.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every byte of the payload is sent exactly once, unchanged, and every
+    /// segment fits under the size cap.
+    fn assert_covers_exactly(plan: &SegmentPlan, len: usize) {
+        let mut seen = vec![0u8; len];
+        for seg in plan.segments() {
+            assert!(seg.len > 0 && seg.len <= MAX_SEGMENT_PAYLOAD, "{:?}", seg);
+            for b in &mut seen[seg.offset..seg.offset + seg.len] {
+                *b += 1;
+            }
+        }
+        assert!(seen.iter().all(|&c| c == 1), "payload not covered exactly once");
+    }
+
+    #[test]
+    fn inorder_plan_is_contiguous_and_ascending() {
+        for len in [10usize, 64, 517, 1200, 1201, 1786, 2400, 4000, 65000] {
+            for cut in [None, Some(1), Some(2), Some(3), Some(len / 3), Some(len - 1), Some(len)] {
+                let plan = plan_multisplit(len, cut, false).unwrap();
+                assert_covers_exactly(&plan, len);
+                let mut next = 0;
+                for seg in plan.segments() {
+                    assert_eq!(seg.offset, next);
+                    assert!(!seg.wait_before);
+                    next += seg.len;
+                }
+                assert_eq!(next, len);
+            }
+        }
+    }
+
+    #[test]
+    fn disorder_plan_sends_tail_middle_head_with_two_waits() {
+        let len = 517;
+        let plan = plan_multisplit(len, Some(130), true).unwrap();
+        assert_covers_exactly(&plan, len);
+        let segs = plan.segments();
+        assert_eq!(segs.len(), 3);
+        assert_eq!((segs[0].offset, segs[0].len, segs[0].wait_before), (130, 387, false));
+        assert_eq!((segs[1].offset, segs[1].len, segs[1].wait_before), (2, 128, true));
+        assert_eq!((segs[2].offset, segs[2].len, segs[2].wait_before), (0, 2, true));
+    }
+
+    #[test]
+    fn oversized_parts_are_chunked_under_the_cap() {
+        let len = 1786; // typical ML-KEM ClientHello captured as one LSO packet
+        let plan = plan_multisplit(len, Some(300), true).unwrap();
+        assert_covers_exactly(&plan, len);
+        // Tail [300, 1786) needs two chunks, kept ascending, then middle, then head.
+        let segs = plan.segments();
+        assert_eq!(segs.len(), 4);
+        assert_eq!((segs[0].offset, segs[0].len), (300, 1200));
+        assert_eq!((segs[1].offset, segs[1].len), (1500, 286));
+        assert!(!segs[1].wait_before);
+        assert!(segs[2].wait_before && segs[3].wait_before);
+    }
+
+    #[test]
+    fn tiny_payload_is_left_alone() {
+        assert!(plan_multisplit(9, Some(4), false).is_none());
+        assert!(plan_multisplit(0, None, true).is_none());
+    }
+
+    #[test]
+    fn construct_segment_keeps_payload_bytes_and_offsets_sequence() {
+        // IPv4 + TCP header (20 + 20) + 50-byte payload
+        let mut pkt = vec![0u8; 90];
+        pkt[0] = 0x45;
+        pkt[2..4].copy_from_slice(&90u16.to_be_bytes());
+        pkt[8] = 64;
+        pkt[9] = 6;
+        pkt[16..20].copy_from_slice(&[1, 1, 1, 1]);
+        pkt[24..28].copy_from_slice(&1000u32.to_be_bytes());
+        pkt[32] = 0x50;
+        for (i, b) in pkt[40..].iter_mut().enumerate() {
+            *b = i as u8;
+        }
+        let parsed = ParsedPacket::parse(&pkt).unwrap();
+        let plan = plan_multisplit(parsed.payload.len(), Some(20), true).unwrap();
+        let mut rebuilt = vec![0u8; parsed.payload.len()];
+        for seg in plan.segments() {
+            let mut out = [0u8; 2048];
+            let part = &parsed.payload[seg.offset..seg.offset + seg.len];
+            let n = ResilienceEngine::construct_tcp_segment(
+                &pkt,
+                &parsed,
+                seg.offset as u32,
+                part,
+                &mut out,
+            );
+            let seg_parsed = ParsedPacket::parse(&out[..n]).unwrap();
+            assert_eq!(seg_parsed.tcp_seq, 1000 + seg.offset as u32);
+            assert_eq!(seg_parsed.ttl, 64);
+            rebuilt[seg.offset..seg.offset + seg.len].copy_from_slice(seg_parsed.payload);
+        }
+        assert_eq!(rebuilt, parsed.payload);
+    }
+
+    #[test]
+    fn jitter_source_varies() {
+        let samples: std::collections::HashSet<u64> = (0..32).map(|_| random_u64() % 201).collect();
+        assert!(samples.len() > 4, "jitter must not be constant: {:?}", samples);
     }
 }

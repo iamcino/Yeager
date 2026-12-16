@@ -80,32 +80,48 @@ yeager/
 - Native Rust library linked into `yeager.exe`, plus a standalone `levi.exe`
   command-line build (~486 KB).
 - Embeds the signed WinDivert 2.2 driver and unpacks it on start; no separate
-  install.
+  install. The files in `%TEMP%\Yeager_bin` are checked byte-for-byte against
+  the embedded copies and kept open read-only while the engine runs, so they
+  cannot be swapped; a mismatch is replaced, and a fresh `Yeager_bin-*` folder
+  is used if the old one cannot be trusted.
 - Supports 4 Transport Profiles (`ResilienceProfile`):
-  - `Auto` (default, used by `start`): selects `Fast`.
+  - `Auto` (default, used by `start`): padded ClientHellos (browsers) get the
+    `Fast` split, the rest (e.g. Steam, OpenSSL clients) get the `Hardened` split.
   - `Fast`: 3-way In-Order Multi-Split (0ms added delay, optimal for gaming & WireGuard VPN tunnels).
   - `Hardened`: Stream Anti-Tampering Multi-Split (Disorder + Calibrated Jitter 3.3ms..3.5ms).
-  - `Observe`: passive; counts handshakes and injected resets, sends every
+  - `Observe`: passive; counts handshakes, drops no reset and sends every
     packet unchanged.
+- Levi only changes where TCP segments begin and end. It never rewrites the
+  ClientHello bytes, because the server hashes them into the handshake
+  transcript. Crafted segments carry at most 1200 bytes of payload.
 - Scope: `All` (every outgoing TCP 443 connection) or `HostList` (listed
   domains and their subdomains only).
 - Non-blocking: bounded pool of 4 to 6 worker threads communicating via `sync_channel(256)`,
   completely eliminating Windows thread allocation churn.
-- Only connection-opening payloads are captured outbound, so ACKs and
-  keepalives never reach user space; the per-packet path is 100% allocation-free (zero-alloc).
+- Outbound, the kernel filter only passes packets that start a TLS
+  ClientHello (`tcp.Payload[0] == 0x16`, `[5] == 0x01`), so ordinary HTTPS data,
+  ACKs and keepalives never reach user space. Inline paths do not allocate;
+  only a job for the worker pool copies its packet.
 - Anti-tampering: Inbound Middlebox RST Silencer drops spoofed reset packets
-  on port 443 in kernel space before they reach application sockets. Only
-  resets matching a connection opened in the last 3.5 s are dropped, so a real
-  server's reset on an established connection still closes the socket.
+  on port 443 before they reach application sockets. Only resets on a
+  connection whose ClientHello Levi split in the last 3.5 s are considered,
+  and a reset whose TTL / Hop Limit matches the server's SYN-ACK (within 2) is
+  let through, since it comes from the server itself.
 - Local traffic is never touched: private and local destinations (RFC 1918,
-  loopback, link-local, ULA) and IPv6 destinations on the same /64 as the
-  source pass straight through.
+  100.64.0.0/10 shared address space, loopback, link-local, ULA) and IPv6
+  destinations on the same /64 as the source pass straight through.
 - Real-time telemetry: exposes atomic counters (`STATS_HANDSHAKES`,
-  `STATS_STABILIZED`, `STATS_DROPPED_RSTS`) for UI and telemetry dashboards.
-- Excludes DNS (port 53) and Yeager's own DoH upstream connections, and ignores
-  packets it has itself sent (`!impostor`).
-- `start(&Config)`, `start_with_profile(&Config, ResilienceProfile)`, `stop()` and
-  `is_running()`; stopping releases driver handle and worker pool in < 0.1s.
+  `STATS_STABILIZED`, `STATS_DROPPED_RSTS`, `STATS_SERVER_RSTS_PASSED`,
+  `STATS_MULTI_SEGMENT_HELLOS`, `STATS_SNI_BEYOND_FIRST_SEGMENT`,
+  `STATS_QUEUE_FULL`, `STATS_SEND_ERRORS`, `STATS_FAULTS`) for UI and telemetry dashboards.
+- Encrypted DNS resolvers (DoH) and a built-in list of sensitive services
+  always pass through untouched; Levi also ignores packets it has itself sent
+  (`!impostor`). Captured packets are reinjected exactly as received.
+- `start(&Config)`, `start_with_profile(&Config, ResilienceProfile)`, `stop()`,
+  `is_running()` and `last_error()`. `stop()` first stops new capture, reinjects
+  every queued packet and lets the workers finish, then closes the handle. If
+  the capture thread ever crashes, Levi stops capturing and passes all traffic
+  through (fail open); `last_error()` says why.
 - Maintained by the project owner.
 
 ### erwin — TCP tuning and configuration

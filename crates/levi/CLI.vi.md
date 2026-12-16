@@ -51,7 +51,7 @@ File thực thi dòng lệnh độc lập nằm tại `dist/levi.exe` hoặc có
 
 ### Dừng an toàn & Báo cáo Giám sát Truyền tải (Telemetry Report)
 
-Bấm phím <kbd>Enter</kbd> bất kỳ lúc nào để dừng engine. Levi sẽ ngay lập tức đóng handle WinDivert, gỡ hook tầng nhân, khôi phục luồng truyền dữ liệu sạch và xuất **Báo cáo Giám sát Truyền tải**:
+Bấm phím <kbd>Enter</kbd> bất kỳ lúc nào để dừng engine. Levi ngừng bắt gói mới, trả lại mọi gói đang chờ, đợi các worker xong việc, đóng handle WinDivert rồi xuất **Báo cáo Giám sát Truyền tải**:
 
 ```text
 ==================================================
@@ -60,6 +60,9 @@ Bấm phím <kbd>Enter</kbd> bất kỳ lúc nào để dừng engine. Levi sẽ
   Total TLS Handshakes Intercepted : 142
   Sessions Stabilized (Multi-Split): 142
   Inbound Middlebox RSTs Silenced  : 38
+  Server RSTs Let Through (TTL)    : 2
+  Multi-Segment ClientHellos       : 57
+    of which SNI not in 1st segment: 4
   Stabilization Coverage Rate      : 100.0%
 ==================================================
 ```
@@ -74,10 +77,10 @@ Levi cung cấp 4 cấu hình truyền tải chuẩn hóa qua enum `ResiliencePr
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ResilienceProfile {
     #[default]
-    Auto,      // Tự động tối ưu 0ms trễ; thích ứng cả mạng trực tiếp lẫn đường hầm VPN
+    Auto,      // ClientHello có padding (trình duyệt) tách như Fast, còn lại tách như Hardened
     Fast,      // In-Order 3-Way Multi-Split (0ms trễ; tối ưu Gaming, Streaming & WireGuard)
     Hardened,  // Alternative-Sequence Multi-Split + Timing chuẩn hóa 3.3ms–3.5ms (cho đường truyền nhiều can thiệp)
-    Observe,   // Chế độ Giám sát thụ động (0% sửa đổi gói tin; đếm bắt tay và phát hiện reset bất thường)
+    Observe,   // Chế độ Giám sát thụ động (0% sửa đổi gói tin; đếm bắt tay, không bỏ gói reset nào)
 }
 ```
 
@@ -97,10 +100,12 @@ pub enum ResilienceProfile {
 
 ### 2.3. Profile `Observe` (Giám sát Thụ động & Đo kiểm)
 - **Cơ chế:** Không sửa đổi bất kỳ gói tin nào. 100% bắt tay TLS đi qua nguyên bản.
-- **Ứng dụng:** Đo đạc và chẩn đoán mạng an toàn. Giúp kiểm tra xem mạng có xuất hiện các gói TCP RST ngắt kết nối bất thường hay không mà không làm thay đổi cấu trúc gói tin.
+- **Ứng dụng:** Đo đạc và chẩn đoán mạng an toàn. Đếm số lần bắt tay, kể cả ClientHello trải trên nhiều đoạn TCP, mà không sửa hay bỏ gói nào (chế độ này không lọc gói reset).
 
 ### 2.4. Profile `Auto` (Mặc định)
-- Tự động ưu tiên chiến lược `Fast` (In-Order) để đem lại sự bảo vệ tức thì với 0ms trễ, tự động thích ứng mượt mà khi người dùng bật/tắt VPN hoặc thay đổi kết nối mạng.
+- ClientHello có phần mở rộng TLS padding (trình duyệt tương tác) được tách như `Fast`: đúng thứ tự, không thêm độ trễ.
+- ClientHello khác (như Steam, ứng dụng dùng OpenSSL) được tách như `Hardened`: đảo thứ tự với jitter 3,3–3,5 ms, chạy trên nhóm worker.
+- Ở mọi profile, Levi không bao giờ sửa nội dung ClientHello: máy chủ băm các byte đó vào bản ghi bắt tay, nên chỉ cần đổi một byte là bắt tay thất bại. Levi chỉ đổi ranh giới các đoạn TCP, mỗi đoạn tự tạo mang tối đa 1200 byte.
 
 ---
 
@@ -109,12 +114,16 @@ pub enum ResilienceProfile {
 Một số thiết bị mạng trung gian thường gửi gói tin `TCP RST` bất thường (`SrcPort == 443`) về phía client trước khi máy chủ đích kịp phản hồi. Levi triển khai bộ lọc chặn bắt ở tầng nhân:
 
 ```text
-(inbound and tcp.SrcPort == 443 and tcp.Rst)
+(!impostor and outbound and tcp.DstPort == 443 and tcp.PayloadLength >= 40
+  and tcp.Payload[0] == 0x16 and tcp.Payload[1] == 0x03 and tcp.Payload[5] == 0x01)
+or (inbound and tcp.SrcPort == 443 and (tcp.Rst or (tcp.Syn and tcp.Ack)))
 ```
 
-- Mọi gói RST bất thường xuất hiện trong giai đoạn thiết lập bắt tay (khoảng 3.5 giây đầu) đều bị âm thầm triệt tiêu (silenced) ngay tại tầng driver, bảo vệ trọn vẹn socket cho đến khi dữ liệu hợp lệ từ máy chủ phản hồi.
+- Chiều đi, chỉ gói mở đầu một TLS ClientHello mới rời kernel.
+- Gói SYN-ACK chiều về được trả lại ngay; Levi chỉ ghi nhận TTL / Hop Limit của nó.
+- Gói reset chỉ bị bỏ khi tới trong vòng 3,5 giây sau một ClientHello mà Levi đã tách, và TTL / Hop Limit lệch quá 2 so với SYN-ACK của máy chủ (hoặc không thấy SYN-ACK). Reset khớp với SYN-ACK là của chính máy chủ nên được cho qua, để ứng dụng biết ngay khi máy chủ từ chối kết nối.
 - Các gói đóng kết nối bình thường từ máy chủ sau khi phiên đã thiết lập thành công luôn được cho qua bình thường.
-- Số lượng gói RST bất thường bị triệt tiêu được thống kê theo thời gian thực tại `STATS_DROPPED_RSTS`.
+- Bộ đếm: `STATS_DROPPED_RSTS` (đã bỏ) và `STATS_SERVER_RSTS_PASSED` (cho qua vì TTL khớp).
 
 ---
 
@@ -125,6 +134,11 @@ Các atomic counter toàn cục cho phép CLI và UI đọc đồng thời mà k
 - `levi::STATS_HANDSHAKES`: Tổng số phiên bắt tay TLS được tiếp nhận.
 - `levi::STATS_STABILIZED`: Tổng số phiên TLS đã được ổn định thành công.
 - `levi::STATS_DROPPED_RSTS`: Tổng số gói tin RST bất thường đã triệt tiêu.
+- `levi::STATS_SERVER_RSTS_PASSED`: Reset trong cửa sổ bắt tay được cho qua vì TTL khớp với máy chủ.
+- `levi::STATS_MULTI_SEGMENT_HELLOS`: ClientHello lớn hơn một đoạn TCP (khóa hậu lượng tử).
+- `levi::STATS_SNI_BEYOND_FIRST_SEGMENT`: Trong số đó, số ClientHello không có SNI ở đoạn đầu (hiện được cho đi nguyên vẹn).
+- `levi::STATS_QUEUE_FULL`, `levi::STATS_SEND_ERRORS`: Gói gửi nguyên vẹn vì hàng đợi worker đầy; lần gửi đoạn tự tạo thất bại.
+- `levi::STATS_FAULTS` và `levi::last_error()`: Lỗi nội bộ. Sau lỗi ở luồng bắt gói, Levi ngừng bắt và cho mọi lưu lượng đi thẳng; `is_running()` chuyển sang false và `last_error()` cho biết lý do.
 
 ---
 
@@ -148,8 +162,15 @@ let handshakes = levi::STATS_HANDSHAKES.load(Ordering::Relaxed);
 let stabilized = levi::STATS_STABILIZED.load(Ordering::Relaxed);
 let rst_dropped = levi::STATS_DROPPED_RSTS.load(Ordering::Relaxed);
 
-// 4. Dừng engine an toàn (giải phóng driver handle và worker pool trong < 0.1s)
+// 4. Dừng engine an toàn: ngừng bắt gói, trả lại gói đang chờ, đợi worker, đóng handle
 levi::stop();
+
+// 5. Nếu engine tự dừng, cho biết lý do
+if !levi::is_running() {
+    if let Some(reason) = levi::last_error() {
+        eprintln!("Levi đã dừng: {reason}");
+    }
+}
 ```
 
 ---

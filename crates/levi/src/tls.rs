@@ -95,152 +95,57 @@ pub fn parse_client_hello(payload: &[u8]) -> Option<ClientHelloInfo<'_>> {
     })
 }
 
-/// Rebuilds a single-record TLS ClientHello into two valid TLS Handshake records
-/// while preserving the exact total TCP payload length (`out_buf[..payload.len()]`).
+/// Total length (record header included) of the TLS record that starts at
+/// `payload[0]`. A value larger than `payload.len()` means the ClientHello
+/// continues in later TCP segments (common with post-quantum key shares).
+pub fn client_hello_record_len(payload: &[u8]) -> Option<usize> {
+    if !is_client_hello(payload) {
+        return None;
+    }
+    Some(5 + u16::from_be_bytes([payload[3], payload[4]]) as usize)
+}
+
+/// Returns true when the ClientHello carries a TLS Padding extension
+/// (`0x0015`) in the part of the handshake contained in `payload`.
+/// Browsers that pad (RFC 7685) are latency-sensitive interactive clients,
+/// which Auto sends in order without added delay.
 ///
-/// This is possible without introducing a TCP sequence-number delta whenever the
-/// ClientHello carries a TLS Padding extension (`0x0015`) of at least 5 bytes,
-/// freeing the exact 5 bytes required for the second TLS record header.
-///
-/// Returns `Some(record2_offset)` on success, or `None` if the ClientHello is not
-/// a single complete record, lacks >= 5 bytes of padding, or exceeds `out_buf`.
-pub fn try_build_zero_delta_record_split(payload: &[u8], out_buf: &mut [u8]) -> Option<usize> {
-    if !is_client_hello(payload) || payload.len() < 48 || out_buf.len() < payload.len() {
-        return None;
+/// Note: Levi never rewrites the ClientHello itself. Any change to the
+/// handshake bytes (for example shrinking the padding to fit a second TLS
+/// record header) changes the handshake transcript that the server hashes,
+/// and the connection then fails at `Finished` with a bad record MAC.
+pub fn has_padding_extension(payload: &[u8]) -> bool {
+    if !is_client_hello(payload) {
+        return false;
     }
-
-    let rec_len = u16::from_be_bytes([payload[3], payload[4]]) as usize;
-    if 5 + rec_len != payload.len() || rec_len < 43 {
-        return None;
-    }
-
-    let hs_len =
-        ((payload[6] as usize) << 16) | ((payload[7] as usize) << 8) | (payload[8] as usize);
-    if 4 + hs_len != rec_len || hs_len < 5 {
-        return None;
-    }
-
     let mut cursor = 43;
     if payload.len() < cursor + 1 {
-        return None;
+        return false;
     }
-    let session_id_len = payload[cursor] as usize;
-    cursor += 1 + session_id_len;
+    cursor += 1 + payload[cursor] as usize;
     if payload.len() < cursor + 2 {
-        return None;
+        return false;
     }
-
-    let cipher_suites_len = u16::from_be_bytes([payload[cursor], payload[cursor + 1]]) as usize;
-    cursor += 2 + cipher_suites_len;
+    cursor += 2 + u16::from_be_bytes([payload[cursor], payload[cursor + 1]]) as usize;
     if payload.len() < cursor + 1 {
-        return None;
+        return false;
     }
-
-    let comp_len = payload[cursor] as usize;
-    cursor += 1 + comp_len;
+    cursor += 1 + payload[cursor] as usize;
     if payload.len() < cursor + 2 {
-        return None;
+        return false;
     }
-
-    let extensions_len_off = cursor;
     let extensions_len = u16::from_be_bytes([payload[cursor], payload[cursor + 1]]) as usize;
     cursor += 2;
-    if cursor + extensions_len != payload.len() || extensions_len < 5 {
-        return None;
-    }
-
-    let mut sni_split_in_payload: Option<usize> = None;
-    let mut pad_ext: Option<(usize, usize)> = None;
-
-    while cursor + 4 <= payload.len() {
+    let extensions_end = std::cmp::min(cursor + extensions_len, payload.len());
+    while cursor + 4 <= extensions_end {
         let ext_type = u16::from_be_bytes([payload[cursor], payload[cursor + 1]]);
+        if ext_type == 0x0015 {
+            return true;
+        }
         let ext_len = u16::from_be_bytes([payload[cursor + 2], payload[cursor + 3]]) as usize;
-        let ext_data_off = cursor + 4;
-        if ext_data_off + ext_len > payload.len() {
-            return None;
-        }
-
-        if ext_type == 0x0000 && ext_len >= 5 {
-            let name_len =
-                u16::from_be_bytes([payload[ext_data_off + 3], payload[ext_data_off + 4]]) as usize;
-            let name_start = ext_data_off + 5;
-            if name_start + name_len <= ext_data_off + ext_len && name_len > 0 {
-                sni_split_in_payload = Some(name_start + (name_len / 2).max(1));
-            }
-        } else if ext_type == 0x0015 && ext_len >= 5 && pad_ext.is_none() {
-            pad_ext = Some((cursor, ext_len));
-        }
-
-        cursor = ext_data_off + ext_len;
+        cursor += 4 + ext_len;
     }
-
-    if cursor != payload.len() {
-        return None;
-    }
-
-    let (pad_off, pad_len) = pad_ext?;
-    let new_hs_total = rec_len - 5;
-    if new_hs_total < 2 || new_hs_total > u16::MAX as usize {
-        return None;
-    }
-
-    // Build the shrunk Handshake message directly on stack (no heap allocation).
-    if new_hs_total > 2048 {
-        return None;
-    }
-    let mut hs_buf = [0u8; 2048];
-    let prefix_end = pad_off + 4;
-    let prefix_len = prefix_end - 5;
-    hs_buf[..prefix_len].copy_from_slice(&payload[5..prefix_end]);
-    let suffix_start = prefix_end + 5;
-    let suffix_len = payload.len() - suffix_start;
-    hs_buf[prefix_len..prefix_len + suffix_len].copy_from_slice(&payload[suffix_start..]);
-
-    // Update Handshake length (-5)
-    let new_hs_len = hs_len - 5;
-    hs_buf[1] = ((new_hs_len >> 16) & 0xff) as u8;
-    hs_buf[2] = ((new_hs_len >> 8) & 0xff) as u8;
-    hs_buf[3] = (new_hs_len & 0xff) as u8;
-
-    // Update Extensions total length (-5)
-    let new_ext_len = (extensions_len - 5) as u16;
-    let ext_len_hs_off = extensions_len_off - 5;
-    hs_buf[ext_len_hs_off..ext_len_hs_off + 2].copy_from_slice(&new_ext_len.to_be_bytes());
-
-    // Update Padding extension length (-5)
-    let new_pad_len = (pad_len - 5) as u16;
-    let pad_len_hs_off = (pad_off + 2) - 5;
-    hs_buf[pad_len_hs_off..pad_len_hs_off + 2].copy_from_slice(&new_pad_len.to_be_bytes());
-
-    // Determine split point inside the shrunk Handshake message.
-    let mut split_in_hs = match sni_split_in_payload {
-        Some(off) if off > pad_off + 4 => off.saturating_sub(10),
-        Some(off) => off.saturating_sub(5),
-        None => new_hs_total / 2,
-    };
-    if split_in_hs == 0 || split_in_hs >= new_hs_total {
-        split_in_hs = new_hs_total / 2;
-    }
-
-    let rec1_len = split_in_hs as u16;
-    let rec2_len = (new_hs_total - split_in_hs) as u16;
-
-    // Record 1
-    out_buf[0] = TLS_RECORD_HANDSHAKE;
-    out_buf[1] = payload[1];
-    out_buf[2] = payload[2];
-    out_buf[3..5].copy_from_slice(&rec1_len.to_be_bytes());
-    out_buf[5..5 + split_in_hs].copy_from_slice(&hs_buf[..split_in_hs]);
-
-    // Record 2
-    let rec2_off = 5 + split_in_hs;
-    out_buf[rec2_off] = TLS_RECORD_HANDSHAKE;
-    out_buf[rec2_off + 1] = payload[1];
-    out_buf[rec2_off + 2] = payload[2];
-    out_buf[rec2_off + 3..rec2_off + 5].copy_from_slice(&rec2_len.to_be_bytes());
-    out_buf[rec2_off + 5..payload.len()].copy_from_slice(&hs_buf[split_in_hs..new_hs_total]);
-
-    Some(rec2_off)
+    false
 }
 
 #[cfg(test)]
@@ -294,49 +199,39 @@ mod tests {
     }
 
     #[test]
-    fn zero_delta_record_split_preserves_length_and_reassembles_valid_hello() {
-        let pkt = build_sample_client_hello("app.example.com", Some(64));
-        let mut out = vec![0u8; pkt.len()];
-        let rec2_off = try_build_zero_delta_record_split(&pkt, &mut out)
-            .expect("padded ClientHello must split into two TLS records");
-
-        // Record 1 header
-        assert_eq!(out[0], TLS_RECORD_HANDSHAKE);
-        assert_eq!(&out[1..3], &[0x03, 0x01]);
-        let r1_len = u16::from_be_bytes([out[3], out[4]]) as usize;
-        assert_eq!(5 + r1_len, rec2_off);
-
-        // Record 2 header
-        assert_eq!(out[rec2_off], TLS_RECORD_HANDSHAKE);
-        assert_eq!(&out[rec2_off + 1..rec2_off + 3], &[0x03, 0x01]);
-        let r2_len = u16::from_be_bytes([out[rec2_off + 3], out[rec2_off + 4]]) as usize;
-        assert_eq!(rec2_off + 5 + r2_len, pkt.len());
-
-        // Reassemble Handshake stream from both records and verify parse_client_hello succeeds
-        let mut reassembled = Vec::new();
-        reassembled.push(TLS_RECORD_HANDSHAKE);
-        reassembled.extend_from_slice(&[0x03, 0x01]);
-        reassembled.extend_from_slice(&((r1_len + r2_len) as u16).to_be_bytes());
-        reassembled.extend_from_slice(&out[5..rec2_off]);
-        reassembled.extend_from_slice(&out[rec2_off + 5..]);
-
-        let info = parse_client_hello(&reassembled).expect("reassembled hello must parse");
-        assert_eq!(info.sni, Some("app.example.com"));
-        // Record 1 must NOT contain the full SNI string
-        assert!(
-            !out[5..rec2_off].windows("app.example.com".len()).any(|w| w == b"app.example.com"),
-            "Record 1 must split before the end of SNI"
-        );
+    fn padding_detection() {
+        assert!(has_padding_extension(&build_sample_client_hello("app.example.com", Some(64))));
+        assert!(has_padding_extension(&build_sample_client_hello("app.example.com", Some(0))));
+        assert!(!has_padding_extension(&build_sample_client_hello("app.example.com", None)));
+        assert!(!has_padding_extension(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n"));
     }
 
     #[test]
-    fn zero_delta_record_split_returns_none_without_sufficient_padding() {
-        let no_pad = build_sample_client_hello("app.example.com", None);
-        let mut out = vec![0u8; no_pad.len()];
-        assert_eq!(try_build_zero_delta_record_split(&no_pad, &mut out), None);
+    fn padding_detection_handles_truncated_hello() {
+        let full = build_sample_client_hello("app.example.com", Some(64));
+        for cut in 0..full.len() {
+            // Must never panic on a ClientHello cut at any byte.
+            let _ = has_padding_extension(&full[..cut]);
+            let _ = parse_client_hello(&full[..cut]);
+        }
+    }
 
-        let small_pad = build_sample_client_hello("app.example.com", Some(4));
-        let mut out2 = vec![0u8; small_pad.len()];
-        assert_eq!(try_build_zero_delta_record_split(&small_pad, &mut out2), None);
+    #[test]
+    fn record_len_reports_multi_segment_hello() {
+        let full = build_sample_client_hello("app.example.com", Some(600));
+        assert_eq!(client_hello_record_len(&full), Some(full.len()));
+        let first = &full[..300];
+        assert_eq!(client_hello_record_len(first), Some(full.len()));
+        assert!(client_hello_record_len(first).unwrap() > first.len());
+        assert_eq!(client_hello_record_len(b"\x17\x03\x03\x00\x10abcdefgh"), None);
+    }
+
+    #[test]
+    fn sni_parsing() {
+        let hello = build_sample_client_hello("app.example.com", Some(16));
+        let info = parse_client_hello(&hello).unwrap();
+        assert_eq!(info.sni, Some("app.example.com"));
+        let off = info.sni_offset.unwrap();
+        assert_eq!(&hello[off..off + 15], b"app.example.com");
     }
 }
