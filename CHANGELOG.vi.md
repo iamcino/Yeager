@@ -17,7 +17,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Trang chính mở đầu bằng khối trạng thái, ba ô số liệu và các thẻ tóm tắt Engine, DNS, TCP và mạng.
 - Chữ trên mọi trang ngắn và dễ hiểu hơn ở cả tiếng Việt và tiếng Anh, trạng thái hiện bằng nhãn màu thay cho chữ thường.
 - Cửa sổ dùng góc bo mịn do Windows 11 vẽ trên máy có card đồ hoạ thật, các máy khác giữ dạng cũ.
-- Nhà cung cấp DNS chỉ hiện bằng tên; logo được gỡ để tôn trọng quy định thương hiệu của từng bên.
+- Trang DNS hiện logo chính thức của Cloudflare, AdGuard DNS và Quad9, lấy nguyên từ file do chính các bên công bố, có bản sáng và bản tối; Google Public DNS, Control D và OpenDNS hiện bằng tên.
 
 ## [1.3.9] - 2026-12-15
 
