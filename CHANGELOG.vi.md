@@ -29,6 +29,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Máy chủ DNS thứ hai cấp cho Windows nay là DNS mã hóa của nhà cung cấp đã chọn, nên không còn rơi về DNS thường.
 - Phụ thuộc được làm mới hằng ngày: một tác vụ định kỳ nâng mọi crate lên bản tương thích mới nhất và Rust lên bản stable mới nhất, rồi mở một pull request để duyệt. Bản build nay dùng Rust 1.100.1.
 - Biểu tượng khay và menu của nó dùng bản mới tray-icon 0.28 và muda 0.22, phần gọi API Windows chuyển lên windows-sys 0.101.
+- Cino-UI lên bản main đã hợp nhất 84f74b7, phần gọi API Windows của nó dùng windows-sys 0.101.
 
 ### Sửa lỗi
 - Khi bật Split DNS, truy vấn có thể lọt ra DNS thường của router, và một tên nội bộ không phân giải được có thể bị hỏi lại qua máy chủ DNS mã hóa công cộng.

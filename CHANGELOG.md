@@ -29,6 +29,7 @@ All notable changes to Yeager are documented here. The format follows
 - The second DNS server Windows is given is now the chosen provider's encrypted DNS, so lookups no longer fall back to plain DNS.
 - Dependencies refresh daily: a scheduled job moves every crate to its newest compatible release and the Rust pin to the newest stable, then opens one pull request for review. The build now uses Rust 1.100.1.
 - The tray icon and its menu use the current tray-icon 0.28 and muda 0.22, and the Windows API bindings move to windows-sys 0.101.
+- Cino-UI moves to the landed main 84f74b7, whose Windows API bindings use windows-sys 0.101.
 
 ### Fixed
 - With Split DNS on, lookups could leak to the router's plain DNS, and a local name that failed to resolve could be retried over the public encrypted DNS server.
