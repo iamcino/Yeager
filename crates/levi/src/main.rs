@@ -142,6 +142,10 @@ fn main() {
             let hs = levi::STATS_HANDSHAKES.load(std::sync::atomic::Ordering::Relaxed);
             let bp = levi::STATS_STABILIZED.load(std::sync::atomic::Ordering::Relaxed);
             let rst = levi::STATS_DROPPED_RSTS.load(std::sync::atomic::Ordering::Relaxed);
+            let server_rst = levi::STATS_SERVER_RSTS_PASSED.load(std::sync::atomic::Ordering::Relaxed);
+            let multi = levi::STATS_MULTI_SEGMENT_HELLOS.load(std::sync::atomic::Ordering::Relaxed);
+            let sni_late =
+                levi::STATS_SNI_BEYOND_FIRST_SEGMENT.load(std::sync::atomic::Ordering::Relaxed);
 
             println!("==================================================");
             println!("   LEVI ENGINE TRANSPORT TELEMETRY REPORT        ");
@@ -149,11 +153,17 @@ fn main() {
             println!("  Total TLS Handshakes Intercepted : {}", hs);
             println!("  Sessions Stabilized (Multi-Split): {}", bp);
             println!("  Inbound Middlebox RSTs Silenced  : {}", rst);
+            println!("  Server RSTs Let Through (TTL)    : {}", server_rst);
+            println!("  Multi-Segment ClientHellos       : {}", multi);
+            println!("    of which SNI not in 1st segment: {}", sni_late);
             if hs > 0 {
                 let ratio = (bp as f64 / hs as f64) * 100.0;
                 println!("  Stabilization Coverage Rate      : {:.1}%", ratio);
             }
             println!("==================================================");
+            if let Some(err) = levi::last_error() {
+                println!("[!] Engine fault during this run: {}", err);
+            }
         }
         Err(e) => {
             eprintln!("[-] Error starting Levi Engine: {}", e);

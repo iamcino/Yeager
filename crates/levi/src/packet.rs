@@ -14,6 +14,8 @@ pub struct ParsedPacket<'a> {
     pub tcp_seq: u32,
     pub tcp_ack: u32,
     pub tcp_flags: u8,
+    /// IPv4 TTL or IPv6 Hop Limit as received.
+    pub ttl: u8,
     pub payload: &'a [u8],
 }
 
@@ -39,6 +41,7 @@ pub struct PacketMetadata {
     pub tcp_seq: u32,
     pub tcp_ack: u32,
     pub tcp_flags: u8,
+    pub ttl: u8,
 }
 
 impl PacketMetadata {
@@ -65,6 +68,7 @@ impl PacketMetadata {
             tcp_seq: self.tcp_seq,
             tcp_ack: self.tcp_ack,
             tcp_flags: self.tcp_flags,
+            ttl: self.ttl,
             payload,
         }
     }
@@ -80,12 +84,15 @@ impl<'a> ParsedPacket<'a> {
         let mut src_ip = [0u8; 16];
         let mut dst_ip = [0u8; 16];
 
-        let (ip_header_len, ip_total_len, next_proto) = match version {
+        let (ip_header_len, ip_total_len, next_proto, ttl) = match version {
             4 => {
                 if buf.len() < 20 {
                     return None;
                 }
                 let ihl = ((buf[0] & 0x0F) * 4) as usize;
+                if ihl < 20 {
+                    return None;
+                }
                 let total_len = u16::from_be_bytes([buf[2], buf[3]]) as usize;
                 let proto = buf[9];
 
@@ -98,7 +105,7 @@ impl<'a> ParsedPacket<'a> {
                 dst_ip[11] = 0xff;
                 dst_ip[12..16].copy_from_slice(&buf[16..20]);
 
-                (ihl, total_len, proto)
+                (ihl, total_len, proto, buf[8])
             }
             6 => {
                 if buf.len() < 40 {
@@ -110,7 +117,7 @@ impl<'a> ParsedPacket<'a> {
                 src_ip.copy_from_slice(&buf[8..24]);
                 dst_ip.copy_from_slice(&buf[24..40]);
 
-                (40, 40 + payload_len, next_header)
+                (40, 40 + payload_len, next_header, buf[7])
             }
             _ => return None,
         };
@@ -157,6 +164,7 @@ impl<'a> ParsedPacket<'a> {
             tcp_seq,
             tcp_ack,
             tcp_flags,
+            ttl,
             payload,
         })
     }
@@ -177,6 +185,7 @@ impl<'a> ParsedPacket<'a> {
             tcp_seq: self.tcp_seq,
             tcp_ack: self.tcp_ack,
             tcp_flags: self.tcp_flags,
+            ttl: self.ttl,
         }
     }
 
@@ -188,8 +197,10 @@ impl<'a> ParsedPacket<'a> {
             4 => {
                 let b0 = self.dst_ip[12];
                 let b1 = self.dst_ip[13];
+                // 0.0.0.0/8 ("this network")
+                b0 == 0
                 // 127.0.0.0/8 (Loopback)
-                b0 == 127
+                || b0 == 127
                 // 10.0.0.0/8 (Private RFC 1918)
                 || b0 == 10
                 // 172.16.0.0/12 (Private RFC 1918)
@@ -198,6 +209,9 @@ impl<'a> ParsedPacket<'a> {
                 || (b0 == 192 && b1 == 168)
                 // 169.254.0.0/16 (Link-Local)
                 || (b0 == 169 && b1 == 254)
+                // 100.64.0.0/10 (Shared Address Space / carrier-grade NAT,
+                // also used by Tailscale and similar overlay networks)
+                || (b0 == 100 && (64..=127).contains(&b1))
                 // 224.0.0.0/4 (Multicast) or 240.0.0.0/4 (Reserved)
                 || b0 >= 224
             }
@@ -263,6 +277,39 @@ mod tests {
 
         let b6 = build_ipv4_packet([66, 254, 114, 41]);
         assert!(!ParsedPacket::parse(&b6).unwrap().is_private_or_local_dst());
+
+        // 100.64.0.0/10 shared address space (CGNAT, Tailscale)
+        for dst in [[100, 64, 0, 1], [100, 100, 100, 100], [100, 127, 255, 254]] {
+            let b = build_ipv4_packet(dst);
+            assert!(ParsedPacket::parse(&b).unwrap().is_private_or_local_dst(), "{:?}", dst);
+        }
+        for dst in [[100, 63, 255, 255], [100, 128, 0, 1]] {
+            let b = build_ipv4_packet(dst);
+            assert!(!ParsedPacket::parse(&b).unwrap().is_private_or_local_dst(), "{:?}", dst);
+        }
+
+        let b7 = build_ipv4_packet([0, 0, 0, 0]);
+        assert!(ParsedPacket::parse(&b7).unwrap().is_private_or_local_dst());
+    }
+
+    #[test]
+    fn parses_ttl_and_hop_limit() {
+        let mut v4 = build_ipv4_packet([1, 1, 1, 1]);
+        v4[8] = 57;
+        assert_eq!(ParsedPacket::parse(&v4).unwrap().ttl, 57);
+
+        let mut v6 = build_ipv6_packet([0x20, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+        v6[7] = 52;
+        let parsed = ParsedPacket::parse(&v6).unwrap();
+        assert_eq!(parsed.ttl, 52);
+        assert_eq!(parsed.metadata().to_parsed(&v6).ttl, 52);
+    }
+
+    #[test]
+    fn rejects_ipv4_header_shorter_than_minimum() {
+        let mut v4 = build_ipv4_packet([1, 1, 1, 1]);
+        v4[0] = 0x44; // IHL = 4 (16 bytes) is invalid
+        assert!(ParsedPacket::parse(&v4).is_none());
     }
 
     #[test]
@@ -301,6 +348,7 @@ mod tests {
         assert_eq!(reconstructed.tcp_seq, parsed.tcp_seq);
         assert_eq!(reconstructed.tcp_ack, parsed.tcp_ack);
         assert_eq!(reconstructed.tcp_flags, parsed.tcp_flags);
+        assert_eq!(reconstructed.ttl, parsed.ttl);
         assert_eq!(reconstructed.payload, parsed.payload);
     }
 }
