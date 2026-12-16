@@ -20,6 +20,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 pub mod config;
+pub mod health;
 pub mod latency;
 pub mod probe;
 
@@ -235,9 +236,95 @@ pub struct Trial {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
     pub trials: Vec<Trial>,
+    /// The recommendation. Its reason ends with the bufferbloat grade.
     pub best: Pick,
     /// The network the test ran over, if Cloudflare could tell.
     pub isp: Option<probe::Isp>,
+    /// How much latency rose while uploading with the recommended controller.
+    pub bufferbloat: Option<Bufferbloat>,
+}
+
+/// A grade for how much latency rises while the link is busy, on the scale
+/// common bufferbloat tests use. A or B: calls and games stay smooth during
+/// a big upload; D or F: they stutter, and only the router can fix it (SQM,
+/// or QoS that limits the upload a little below the line speed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Grade {
+    A,
+    B,
+    C,
+    D,
+    F,
+}
+
+impl Grade {
+    /// The grade for a rise of `ms` over the idle round trip.
+    pub fn from_rise(ms: u32) -> Grade {
+        match ms {
+            0..=30 => Grade::A,
+            31..=60 => Grade::B,
+            61..=200 => Grade::C,
+            201..=400 => Grade::D,
+            _ => Grade::F,
+        }
+    }
+
+    pub fn letter(self) -> &'static str {
+        match self {
+            Grade::A => "A",
+            Grade::B => "B",
+            Grade::C => "C",
+            Grade::D => "D",
+            Grade::F => "F",
+        }
+    }
+}
+
+/// Latency idle and under load, and the grade for the difference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bufferbloat {
+    pub grade: Grade,
+    pub idle_ms: u32,
+    /// `None` when the pings during the upload mostly got no answer, which
+    /// grades F: the queue was so full that echoes were dropped.
+    pub loaded_ms: Option<u32>,
+}
+
+impl Bufferbloat {
+    /// From one trial's idle and loaded pings; `None` without idle answers.
+    pub fn of(trial: &Trial) -> Option<Bufferbloat> {
+        let idle_ms = trial.idle.median_ms()?;
+        let loaded = &trial.loaded;
+        let loaded_ms = loaded.median_ms().filter(|_| loaded.loss() < 0.5);
+        let grade = match loaded_ms {
+            Some(ms) => Grade::from_rise(ms.saturating_sub(idle_ms)),
+            None if loaded.sent >= 4 => Grade::F,
+            None => return None,
+        };
+        Some(Bufferbloat { grade, idle_ms, loaded_ms })
+    }
+
+    /// One sentence for the user.
+    pub fn describe(&self) -> String {
+        let rise = match self.loaded_ms {
+            Some(ms) => t!(
+                "trễ tăng {} ms khi tải lên ({} → {ms} ms)",
+                "latency rises {} ms while uploading ({} → {ms} ms)",
+                ms.saturating_sub(self.idle_ms),
+                self.idle_ms
+            ),
+            None => tr("gần như mất hết ping khi tải lên", "pings were mostly lost while uploading").into(),
+        };
+        let advice = if self.grade >= Grade::C {
+            tr(
+                "; bật SQM hoặc QoS trên router (giới hạn tải lên thấp hơn tốc độ gói cước một chút) sẽ giảm giật",
+                "; turning on SQM or QoS on the router (upload capped a little below the plan's speed) reduces the lag",
+            )
+        } else {
+            ""
+        };
+        t!("Bufferbloat hạng {}: {rise}{advice}", "Bufferbloat grade {}: {rise}{advice}", self.grade.letter())
+    }
 }
 
 /// Each test upload aims at about this long.
@@ -325,7 +412,7 @@ fn run_trials(progress: &impl Fn(String)) -> Result<Report> {
             let stop = AtomicBool::new(false);
             let (upload, loaded) = std::thread::scope(|s| {
                 let pings = s.spawn(|| {
-                    probe::ping(probe::PING_TARGETS[0], u32::MAX, Duration::from_millis(200), &stop)
+                    probe::ping(probe::PING_TARGETS[0].into(), u32::MAX, Duration::from_millis(200), &stop)
                 });
                 let upload = probe::upload(size, TEST_TIME, &CANCEL);
                 stop.store(true, Ordering::Relaxed);
@@ -362,10 +449,15 @@ fn run_trials(progress: &impl Fn(String)) -> Result<Report> {
             loaded,
         })
         .collect();
-    let best = pick_best(&trials).ok_or_else(|| {
+    let mut best = pick_best(&trials).ok_or_else(|| {
         last_error.unwrap_or_else(|| Error::new(tr("Không đo được thuật toán nào.", "No algorithm could be measured.")))
     })?;
-    Ok(Report { trials, best, isp })
+    let bufferbloat = trials.iter().find(|t| t.choice == best.choice).and_then(Bufferbloat::of);
+    if let Some(b) = &bufferbloat {
+        // Shown as is today; a grade badge in the window can use `bufferbloat`.
+        best.reason = format!("{}. {}.", best.reason, b.describe());
+    }
+    Ok(Report { trials, best, isp, bufferbloat })
 }
 
 /// Bytes for one test upload: about [`TEST_TIME`] at the warm-up speed.
@@ -627,6 +719,26 @@ Pacing Profile                      : off
         let far_and_near = [LinkStats { sent: 8, rtts: vec![5; 8] }, LinkStats { sent: 8, rtts: vec![40; 8] }];
         assert_eq!(pick_from_targets(&far_and_near).unwrap().choice, Congestion::Cubic);
         assert_eq!(pick_from_targets(&[]), None);
+    }
+
+    #[test]
+    fn grades_bufferbloat() {
+        assert_eq!(Grade::from_rise(5), Grade::A);
+        assert_eq!(Grade::from_rise(45), Grade::B);
+        assert_eq!(Grade::from_rise(150), Grade::C);
+        assert_eq!(Grade::from_rise(300), Grade::D);
+        assert_eq!(Grade::from_rise(900), Grade::F);
+
+        let mut t = trial(Congestion::Bbr2, 50, 65);
+        t.idle = LinkStats { sent: 10, rtts: vec![20; 10] };
+        let b = Bufferbloat::of(&t).unwrap();
+        assert_eq!((b.grade, b.idle_ms, b.loaded_ms), (Grade::B, 20, Some(65)));
+        // Echoes swallowed by a full queue are the worst case, not unknown.
+        t.loaded = LinkStats { sent: 20, rtts: vec![300; 3] };
+        assert_eq!(Bufferbloat::of(&t).unwrap().grade, Grade::F);
+        // Nothing to compare with.
+        t.idle = LinkStats::default();
+        assert_eq!(Bufferbloat::of(&t), None);
     }
 
     #[test]

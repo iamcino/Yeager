@@ -13,6 +13,9 @@
 //! - power saving on the network adapter: Energy Efficient Ethernet and its
 //!   vendor variants, and Wi-Fi power saving in the active power plan.
 //!
+//! Ethernet, Wi-Fi and mobile broadband (WWAN) adapters are tuned; a phone
+//! or 4G dongle shared over USB shows up as Ethernet.
+//!
 //! Registry writes go through Win32, Wi-Fi power through `powercfg`, and the
 //! adapters are restarted through SetupAPI the way Device Manager does it, so
 //! the drivers re-read their settings. No PowerShell.
@@ -27,7 +30,7 @@ use crate::{config, probe, system_tool};
 use common::lang::tr;
 use common::{process, t, Error, Result};
 use serde::{Deserialize, Serialize};
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -36,6 +39,8 @@ const TCPIP_IFACES: &str = r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\
 const MULTIMEDIA: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
 /// Label of the default gateway in [`check`].
 const ROUTER: &str = "Router";
+/// Label of the IPv6 target in [`check`].
+const IPV6: &str = "IPv6";
 const NET_CLASS: &str = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}";
 
 /// Adapter properties that save power at the cost of latency, where `"0"`
@@ -261,9 +266,18 @@ fn set_wifi_power(scheme: &str, [ac, dc]: [u32; 2]) -> Result<()> {
     process::run(&powercfg, &["/setactive", "SCHEME_CURRENT"]).map(|_| ())
 }
 
-/// The default gateway of the first online adapter, for [`check`].
+/// The default gateway of the adapter Windows routes Internet traffic
+/// through, for [`check`]; with a VPN or a second adapter up, the first one
+/// listed is not always that one.
 pub fn gateway() -> Option<Ipv4Addr> {
-    sys::adapters().ok()?.into_iter().filter(|a| a.online).find_map(|a| a.gateway)
+    pick_gateway(&sys::adapters().ok()?, sys::best_interface(probe::PING_TARGETS[0]))
+}
+
+/// The gateway of the online adapter with interface index `best`, or of the
+/// first online adapter that has one.
+fn pick_gateway(adapters: &[sys::Adapter], best: Option<u32>) -> Option<Ipv4Addr> {
+    let online = || adapters.iter().filter(|a| a.online);
+    best.and_then(|i| online().find(|a| a.index == i)?.gateway).or_else(|| online().find_map(|a| a.gateway))
 }
 
 fn backup_path() -> PathBuf {
@@ -339,42 +353,61 @@ impl Hop {
 }
 
 /// Pings the router and two public resolvers side by side for about ten
-/// seconds, so a laggy Wi-Fi or home network can be told apart from the ISP.
+/// seconds, plus Cloudflare over IPv6 if this PC has an IPv6 route, so a
+/// laggy Wi-Fi or home network can be told apart from the ISP. Meanwhile it
+/// finds the path MTU and reads the TCP settings [`crate::health`] checks.
 /// Returns the readings and a verdict, in words for the user.
 pub fn check() -> Result<(Vec<Hop>, String)> {
-    let mut targets = vec![];
+    // (label, target, whether a failure to ping it sinks the check)
+    let mut targets: Vec<(&'static str, IpAddr, bool)> = vec![];
     if let Some(gw) = gateway() {
-        targets.push((ROUTER, gw));
+        targets.push((ROUTER, gw.into(), true));
     }
-    targets.push(("1.1.1.1", probe::PING_TARGETS[0]));
-    targets.push(("8.8.8.8", probe::PING_TARGETS[1]));
+    targets.push(("1.1.1.1", probe::PING_TARGETS[0].into(), true));
+    targets.push(("8.8.8.8", probe::PING_TARGETS[1].into(), true));
+    if probe::local_ip(true).is_some() {
+        targets.push((IPV6, probe::PING_TARGETS_V6[0].into(), false));
+    }
 
     let stop = AtomicBool::new(false);
-    let hops = std::thread::scope(|s| {
+    let (hops, mtu) = std::thread::scope(|s| {
+        let mtu = s.spawn(|| probe::path_mtu(probe::PING_TARGETS[0], &stop));
         let handles: Vec<_> = targets
             .iter()
-            .map(|&(label, ip)| {
+            .map(|&(label, ip, needed)| {
                 let stop = &stop;
-                (label, s.spawn(move || probe::ping(ip, 50, Duration::from_millis(200), stop)))
+                (label, needed, s.spawn(move || probe::ping(ip, 50, Duration::from_millis(200), stop)))
             })
             .collect();
-        handles
-            .into_iter()
-            .map(|(label, h)| {
-                let stats = h.join().unwrap_or_else(|_| Err(Error::new(tr("ping lỗi", "ping failed"))))?;
-                Ok(Hop { label, stats })
-            })
-            .collect::<Result<Vec<_>>>()
+        let mut hops = Vec::new();
+        let mut failed = None;
+        for (label, needed, h) in handles {
+            match h.join().unwrap_or_else(|_| Err(Error::new(tr("ping lỗi", "ping failed")))) {
+                Ok(stats) => hops.push(Hop { label, stats }),
+                Err(e) if needed => {
+                    failed.get_or_insert(e);
+                }
+                Err(_) => {}
+            }
+        }
+        // The MTU search ends on its own; it is not stopped early here.
+        let mtu = mtu.join().ok().and_then(|r| r.ok()).flatten();
+        match failed {
+            Some(e) => Err(e),
+            None => Ok((hops, mtu)),
+        }
     })?;
-    let verdict = verdict(&hops);
+    let verdict = verdict(&hops, mtu, &crate::health::problems());
     Ok((hops, verdict))
 }
 
-fn verdict(hops: &[Hop]) -> String {
+fn verdict(hops: &[Hop], mtu: Option<u16>, tcp_problems: &[String]) -> String {
     let readings = hops.iter().map(Hop::summary).collect::<Vec<_>>().join("; ");
     let router = hops.iter().find(|h| h.label == ROUTER && h.stats.median_ms().is_some());
-    let internet: Vec<&Hop> = hops.iter().filter(|h| h.label != ROUTER).collect();
-    let why = if internet.iter().all(|h| h.stats.median_ms().is_none()) {
+    let internet: Vec<&Hop> = hops.iter().filter(|h| h.label != ROUTER && h.label != IPV6).collect();
+    let ipv6 = hops.iter().find(|h| h.label == IPV6);
+    let ipv4_answers = internet.iter().any(|h| h.stats.median_ms().is_some());
+    let why = if !ipv4_answers {
         tr("Không đo được ping ra Internet (ICMP bị chặn?)", "No ping answers from the Internet (ICMP blocked?)")
     } else if router.is_some_and(|h| h.unsteady(5.0)) {
         tr(
@@ -392,7 +425,47 @@ fn verdict(hops: &[Hop]) -> String {
             "The link is steady; the base ping is distance to the server, which client settings cannot lower",
         )
     };
-    format!("{why}. {readings}.")
+    let mut sentences = vec![why.to_string()];
+
+    let ipv4_best = internet.iter().filter_map(|h| h.stats.median_ms()).min();
+    let ipv4_steady = internet.iter().filter(|h| h.stats.median_ms().is_some()).all(|h| !h.unsteady(10.0));
+    match (ipv6, ipv4_best) {
+        (Some(v6), Some(_)) if v6.stats.median_ms().is_none() => sentences.push(
+            tr(
+                "Máy có IPv6 nhưng ping IPv6 không qua được: trang web và game chọn IPv6 có thể kết nối chậm hoặc lỗi",
+                "This PC has IPv6 but IPv6 pings get no answer: sites and games that pick IPv6 may connect slowly or fail",
+            )
+            .into(),
+        ),
+        (Some(v6), Some(_)) if v6.unsteady(10.0) && ipv4_steady => sentences.push(
+            tr(
+                "IPv6 kém ổn định hơn IPv4: ứng dụng ưu tiên IPv6 có thể bị giật",
+                "IPv6 is less steady than IPv4: apps that prefer IPv6 may lag",
+            )
+            .into(),
+        ),
+        (Some(v6), Some(v4)) => {
+            if let Some(slower) = v6.stats.median_ms().map(|ms| ms.saturating_sub(v4)).filter(|&d| d >= 30) {
+                sentences.push(t!(
+                    "IPv6 chậm hơn IPv4 {slower} ms: nhà mạng đi tuyến IPv6 vòng hơn",
+                    "IPv6 is {slower} ms slower than IPv4: the ISP routes IPv6 a longer way"
+                ));
+            }
+        }
+        _ => {}
+    }
+
+    if let Some(mtu) = mtu.filter(|&m| m < probe::FULL_MTU) {
+        sentences.push(t!(
+            "Gói lớn nhất đi qua được là {mtu} byte, nhỏ hơn 1500 (thường do PPPoE hoặc VPN); nếu vài trang web hoặc game bị treo khi tải, đặt MTU của card mạng bằng {mtu}",
+            "The largest packet that gets through is {mtu} bytes, under 1500 (usually PPPoE or a VPN); if some sites or games stall while loading, set the adapter's MTU to {mtu}"
+        ));
+    }
+    sentences.extend(tcp_problems.iter().cloned());
+    sentences.push(readings);
+    let mut text = sentences.join(". ");
+    text.push('.');
+    text
 }
 
 #[cfg(windows)]
@@ -411,11 +484,21 @@ mod sys {
     pub struct Adapter {
         /// `{XXXXXXXX-…}`, as in the registry.
         pub guid: String,
+        /// The IPv4 interface index, as routes name it.
+        pub index: u32,
         pub name: String,
         pub wifi: bool,
-        /// Up, Ethernet or Wi-Fi, and with a default gateway.
+        /// Up, Ethernet, Wi-Fi or mobile broadband, and with a default gateway.
         pub online: bool,
         pub gateway: Option<Ipv4Addr>,
+    }
+
+    /// The interface Windows would send traffic for `dest` through.
+    pub fn best_interface(dest: Ipv4Addr) -> Option<u32> {
+        let mut index = 0;
+        // SAFETY: plain call with an out parameter.
+        let status = unsafe { GetBestInterface(u32::from_ne_bytes(dest.octets()), &mut index) };
+        (status == NO_ERROR).then_some(index)
     }
 
     pub fn adapters() -> Result<Vec<Adapter>> {
@@ -445,7 +528,8 @@ mod sys {
         while let Some(a) = unsafe { next.as_ref() } {
             next = a.Next;
             let wifi = a.IfType == IF_TYPE_IEEE80211;
-            if a.IfType != IF_TYPE_ETHERNET_CSMACD && !wifi {
+            let wwan = a.IfType == IF_TYPE_WWANPP || a.IfType == IF_TYPE_WWANPP2;
+            if a.IfType != IF_TYPE_ETHERNET_CSMACD && !wifi && !wwan {
                 continue;
             }
             let mut gateway = None;
@@ -469,7 +553,9 @@ mod sys {
             // SAFETY: NUL-terminated strings owned by `buf`.
             let guid = unsafe { std::ffi::CStr::from_ptr(a.AdapterName.cast()) }.to_string_lossy().into_owned();
             let name = unsafe { wstr(a.FriendlyName) };
-            list.push(Adapter { guid, name, wifi, online: a.OperStatus == IfOperStatusUp && has_gateway, gateway });
+            // SAFETY: the union's IfIndex view is the one Windows fills.
+            let index = unsafe { a.Anonymous1.Anonymous.IfIndex };
+            list.push(Adapter { guid, index, name, wifi, online: a.OperStatus == IfOperStatusUp && has_gateway, gateway });
         }
         Ok(list)
     }
@@ -677,10 +763,15 @@ mod sys {
 
     pub struct Adapter {
         pub guid: String,
+        pub index: u32,
         pub name: String,
         pub wifi: bool,
         pub online: bool,
         pub gateway: Option<Ipv4Addr>,
+    }
+
+    pub fn best_interface(_: Ipv4Addr) -> Option<u32> {
+        None
     }
 
     fn unsupported<T>() -> Result<T> {
@@ -817,14 +908,52 @@ Current DC Power Setting Index: 0x00000002
         common::lang::set(common::Language::En);
         let steady = |label| hop(label, vec![60; 50]);
         let wifi = hop("Router", vec![2, 40, 3, 2, 80, 2, 2, 3]);
-        let v = verdict(&[wifi, steady("1.1.1.1"), steady("8.8.8.8")]);
+        let v = verdict(&[wifi, steady("1.1.1.1"), steady("8.8.8.8")], Some(1500), &[]);
         assert!(v.starts_with("The lag starts at home"), "{v}");
 
         let isp = hop("1.1.1.1", vec![60, 140, 60, 61, 160, 60]);
-        let v = verdict(&[hop("Router", vec![1; 50]), isp, steady("8.8.8.8")]);
+        let v = verdict(&[hop("Router", vec![1; 50]), isp, steady("8.8.8.8")], None, &[]);
         assert!(v.starts_with("The home network is fine"), "{v}");
 
-        let v = verdict(&[hop("Router", vec![1; 50]), steady("1.1.1.1"), steady("8.8.8.8")]);
+        let v = verdict(&[hop("Router", vec![1; 50]), steady("1.1.1.1"), steady("8.8.8.8")], None, &[]);
         assert!(v.starts_with("The link is steady"), "{v}");
+        assert!(v.ends_with("spikes)."), "{v}");
+        assert!(!v.contains("IPv6") && !v.contains("MTU"), "{v}");
+    }
+
+    #[test]
+    fn notes_ipv6_mtu_and_tcp_settings() {
+        common::lang::set(common::Language::En);
+        let steady = |label| hop(label, vec![60; 50]);
+        let base = || vec![hop("Router", vec![1; 50]), steady("1.1.1.1"), steady("8.8.8.8")];
+
+        // A broken IPv6 route does not turn the IPv4 verdict around.
+        let mut hops = base();
+        hops.push(Hop { label: IPV6, stats: probe::LinkStats { sent: 50, rtts: vec![] } });
+        let v = verdict(&hops, None, &[]);
+        assert!(v.starts_with("The link is steady"), "{v}");
+        assert!(v.contains("IPv6 pings get no answer"), "{v}");
+
+        let mut hops = base();
+        hops.push(hop(IPV6, vec![120; 50]));
+        assert!(verdict(&hops, None, &[]).contains("IPv6 is 60 ms slower"));
+
+        let v = verdict(&base(), Some(1492), &["Receive window auto-tuning is \"disabled\"".into()]);
+        assert!(v.contains("1492 bytes") && v.contains("auto-tuning"), "{v}");
+    }
+
+    fn adapter(index: u32, online: bool, gateway: [u8; 4]) -> sys::Adapter {
+        sys::Adapter { guid: String::new(), index, name: String::new(), wifi: false, online, gateway: Some(gateway.into()) }
+    }
+
+    #[test]
+    fn picks_the_router_on_the_internet_route() {
+        let adapters = [adapter(7, false, [10, 0, 0, 1]), adapter(12, true, [192, 168, 1, 1]), adapter(20, true, [10, 8, 0, 1])];
+        assert_eq!(pick_gateway(&adapters, Some(20)), Some(Ipv4Addr::new(10, 8, 0, 1)));
+        // No route known, or it points at an adapter that is not listed.
+        assert_eq!(pick_gateway(&adapters, None), Some(Ipv4Addr::new(192, 168, 1, 1)));
+        assert_eq!(pick_gateway(&adapters, Some(99)), Some(Ipv4Addr::new(192, 168, 1, 1)));
+        assert_eq!(pick_gateway(&adapters, Some(7)), Some(Ipv4Addr::new(192, 168, 1, 1)));
+        assert_eq!(pick_gateway(&[], Some(7)), None);
     }
 }

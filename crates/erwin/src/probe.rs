@@ -1,5 +1,6 @@
 //! Measuring the link so Erwin can pick a congestion controller: ICMP pings
-//! for latency, jitter and loss, and a timed HTTPS download for throughput.
+//! (IPv4 and IPv6) for latency, jitter and loss, a timed HTTPS upload for
+//! throughput, and pings that may not be fragmented for the path MTU.
 
 use common::{Error, Result};
 use std::io::{Read, Write};
@@ -10,6 +11,9 @@ use std::time::{Duration, Instant};
 
 /// Anycast resolvers with nearby points of presence, used as ping targets.
 pub const PING_TARGETS: [Ipv4Addr; 2] = [Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8)];
+/// The same resolvers over IPv6.
+pub const PING_TARGETS_V6: [Ipv6Addr; 2] =
+    [Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111), Ipv6Addr::new(0x2001, 0x4860, 0x4860, 0, 0, 0, 0, 0x8888)];
 
 const SPEED_HOST: &str = "speed.cloudflare.com";
 /// Connect and read timeout for [`public_ip`]; Cloudflare answers well within it.
@@ -53,15 +57,15 @@ impl LinkStats {
     }
 }
 
-/// Pings `target` every `interval` until `count` echoes are sent or `stop` is
-/// set, whichever comes first.
-pub fn ping(target: Ipv4Addr, count: u32, interval: Duration, stop: &AtomicBool) -> Result<LinkStats> {
-    let pinger = Pinger::new()?;
+/// Pings `target` (IPv4 or IPv6) every `interval` until `count` echoes are
+/// sent or `stop` is set, whichever comes first.
+pub fn ping(target: IpAddr, count: u32, interval: Duration, stop: &AtomicBool) -> Result<LinkStats> {
+    let pinger = Pinger::new(target.is_ipv6())?;
     let mut stats = LinkStats::default();
     while stats.sent < count && !stop.load(Ordering::Relaxed) {
         let started = Instant::now();
         stats.sent += 1;
-        if let Some(rtt) = pinger.echo(target, 1000) {
+        if let Echo::Reply(rtt) = pinger.echo(target, PING_SIZE, false, 1000) {
             stats.rtts.push(rtt);
         }
         if let Some(rest) = interval.checked_sub(started.elapsed()) {
@@ -85,7 +89,7 @@ pub fn ping_each(count: u32, interval: Duration) -> Result<Vec<LinkStats>> {
             .iter()
             .map(|&t| {
                 let stop = &stop;
-                s.spawn(move || ping(t, count, interval, stop))
+                s.spawn(move || ping(t.into(), count, interval, stop))
             })
             .collect();
         handles
@@ -93,6 +97,61 @@ pub fn ping_each(count: u32, interval: Duration) -> Result<Vec<LinkStats>> {
             .map(|h| h.join().unwrap_or_else(|_| Err(Error::new(common::lang::tr("ping lỗi", "ping failed")))))
             .collect()
     })
+}
+
+/// The packet size an Ethernet path carries whole.
+pub const FULL_MTU: u16 = 1500;
+/// The smallest packet every IPv4 path must carry.
+const MIN_MTU: u16 = 576;
+/// IPv4 and ICMP headers around a ping's payload.
+const IPV4_ICMP_HEADERS: u16 = 28;
+/// Payload of an ordinary ping.
+const PING_SIZE: u16 = 32;
+
+/// The largest IPv4 packet that gets to `target` and back whole, found with
+/// pings that routers may not fragment. Below [`FULL_MTU`] usually means
+/// PPPoE (1492) or a VPN on the way; if a router there drops big packets
+/// without saying so, pages and games can stall while loading. `None` when
+/// even small unfragmented pings get no answer, so nothing can be told.
+/// Takes a second or two, longer on a lossy link; `stop` ends it early.
+pub fn path_mtu(target: Ipv4Addr, stop: &AtomicBool) -> Result<Option<u16>> {
+    let pinger = Pinger::new(false)?;
+    let fits = |mtu: u16| {
+        // A lost echo may be chance, so a size only fails after two.
+        for _ in 0..2 {
+            if stop.load(Ordering::Relaxed) {
+                return None;
+            }
+            match pinger.echo(target.into(), mtu - IPV4_ICMP_HEADERS, true, 800) {
+                Echo::Reply(_) => return Some(true),
+                Echo::TooBig => return Some(false),
+                Echo::Lost => {}
+            }
+        }
+        Some(false)
+    };
+    Ok(search_mtu(fits))
+}
+
+/// Binary search for the largest MTU `fits` accepts, between [`MIN_MTU`]
+/// and [`FULL_MTU`]. `fits` answers `None` to stop.
+fn search_mtu(mut fits: impl FnMut(u16) -> Option<bool>) -> Option<u16> {
+    if !fits(MIN_MTU)? {
+        return None;
+    }
+    if fits(FULL_MTU)? {
+        return Some(FULL_MTU);
+    }
+    let (mut lo, mut hi) = (MIN_MTU, FULL_MTU);
+    while hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        if fits(mid)? {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    Some(lo)
 }
 
 /// Bytes moved one way and how long it took.
@@ -433,54 +492,122 @@ fn short_isp_name(organization: &str) -> String {
     name
 }
 
+/// How one echo ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Echo {
+    /// Answered, round trip in ms.
+    Reply(u32),
+    /// Too big to pass without fragmenting, as the PC or a router said.
+    TooBig,
+    /// No answer in time, or any other failure.
+    Lost,
+}
+
+/// `size` bytes of recognisable payload.
+fn payload(size: u16) -> Vec<u8> {
+    b"yeager-erwin-probe-".iter().copied().cycle().take(size as usize).collect()
+}
+
 #[cfg(windows)]
-struct Pinger(windows_sys::Win32::Foundation::HANDLE);
+struct Pinger {
+    handle: windows_sys::Win32::Foundation::HANDLE,
+    ipv6: bool,
+}
 
 #[cfg(windows)]
 impl Pinger {
-    fn new() -> Result<Self> {
+    fn new(ipv6: bool) -> Result<Self> {
         use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
-        use windows_sys::Win32::NetworkManagement::IpHelper::IcmpCreateFile;
-        // SAFETY: plain call; the handle is closed in Drop.
-        let handle = unsafe { IcmpCreateFile() };
+        use windows_sys::Win32::NetworkManagement::IpHelper::{Icmp6CreateFile, IcmpCreateFile};
+        // SAFETY: plain calls; the handle is closed in Drop.
+        let handle = unsafe { if ipv6 { Icmp6CreateFile() } else { IcmpCreateFile() } };
         if handle == INVALID_HANDLE_VALUE {
             return Err(Error::new(common::lang::tr("Không mở được ICMP.", "Could not open ICMP.")));
         }
-        Ok(Self(handle))
+        Ok(Self { handle, ipv6 })
     }
 
-    /// One echo; the round trip in ms, or `None` if it timed out or failed.
-    fn echo(&self, target: Ipv4Addr, timeout_ms: u32) -> Option<u32> {
-        use windows_sys::Win32::NetworkManagement::IpHelper::{IcmpSendEcho, ICMP_ECHO_REPLY};
-        const PAYLOAD: [u8; 32] = *b"yeager-erwin-probe-yeager-erwin!";
-        let mut reply = [0u8; std::mem::size_of::<ICMP_ECHO_REPLY>() + PAYLOAD.len() + 8];
-        // SAFETY: the buffers outlive the call and their sizes are passed in.
-        let n = unsafe {
-            IcmpSendEcho(
-                self.0,
-                u32::from_ne_bytes(target.octets()),
-                PAYLOAD.as_ptr().cast(),
-                PAYLOAD.len() as u16,
-                std::ptr::null(),
-                reply.as_mut_ptr().cast(),
-                reply.len() as u32,
-                timeout_ms,
-            )
+    /// One echo with `size` bytes of payload, marked as not to be fragmented
+    /// if `dont_fragment` (IPv6 is never fragmented on the way anyway).
+    fn echo(&self, target: IpAddr, size: u16, dont_fragment: bool, timeout_ms: u32) -> Echo {
+        use windows_sys::Win32::Foundation::GetLastError;
+        use windows_sys::Win32::NetworkManagement::IpHelper::*;
+        use windows_sys::Win32::Networking::WinSock::{AF_INET6, SOCKADDR_IN6};
+
+        let data = payload(size);
+        // Room for the reply header, the echoed payload and an
+        // IO_STATUS_BLOCK; u64 keeps the reply aligned.
+        let mut reply = vec![0u64; (size as usize + 128).div_ceil(8)];
+        let reply_len = (reply.len() * 8) as u32;
+        let options = IP_OPTION_INFORMATION {
+            Ttl: 128,
+            Tos: 0,
+            Flags: if dont_fragment { IP_FLAG_DF as u8 } else { 0 },
+            OptionsSize: 0,
+            OptionsData: std::ptr::null_mut(),
         };
-        if n == 0 {
-            return None;
+        let outcome = |status: u32, rtt: u32| match status {
+            0 => Echo::Reply(rtt),
+            IP_PACKET_TOO_BIG => Echo::TooBig,
+            _ => Echo::Lost,
+        };
+        // SAFETY: every buffer outlives its call and its size is passed in; a
+        // non-zero return means `reply` starts with that many replies.
+        unsafe {
+            let n = match target {
+                IpAddr::V4(ip) if !self.ipv6 => IcmpSendEcho(
+                    self.handle,
+                    u32::from_ne_bytes(ip.octets()),
+                    data.as_ptr().cast(),
+                    size,
+                    &options,
+                    reply.as_mut_ptr().cast(),
+                    reply_len,
+                    timeout_ms,
+                ),
+                IpAddr::V6(ip) if self.ipv6 => {
+                    let mut source: SOCKADDR_IN6 = std::mem::zeroed();
+                    source.sin6_family = AF_INET6;
+                    let mut dest: SOCKADDR_IN6 = std::mem::zeroed();
+                    dest.sin6_family = AF_INET6;
+                    dest.sin6_addr.u.Byte = ip.octets();
+                    Icmp6SendEcho2(
+                        self.handle,
+                        std::ptr::null_mut(),
+                        None,
+                        std::ptr::null(),
+                        &source,
+                        &dest,
+                        data.as_ptr().cast(),
+                        size,
+                        &options,
+                        reply.as_mut_ptr().cast(),
+                        reply_len,
+                        timeout_ms,
+                    )
+                }
+                _ => return Echo::Lost,
+            };
+            if n == 0 {
+                return if GetLastError() == IP_PACKET_TOO_BIG { Echo::TooBig } else { Echo::Lost };
+            }
+            if self.ipv6 {
+                let r = std::ptr::read_unaligned(reply.as_ptr() as *const ICMPV6_ECHO_REPLY_LH);
+                outcome(r.Status, r.RoundTripTime)
+            } else {
+                let r = std::ptr::read_unaligned(reply.as_ptr() as *const ICMP_ECHO_REPLY);
+                outcome(r.Status, r.RoundTripTime)
+            }
         }
-        // SAFETY: a non-zero return means the buffer starts with a reply.
-        let reply = unsafe { std::ptr::read_unaligned(reply.as_ptr() as *const ICMP_ECHO_REPLY) };
-        (reply.Status == 0).then_some(reply.RoundTripTime)
     }
 }
 
 #[cfg(windows)]
 impl Drop for Pinger {
     fn drop(&mut self) {
-        // SAFETY: the handle came from IcmpCreateFile.
-        unsafe { windows_sys::Win32::NetworkManagement::IpHelper::IcmpCloseHandle(self.0) };
+        // SAFETY: the handle came from IcmpCreateFile or Icmp6CreateFile,
+        // which IcmpCloseHandle both closes.
+        unsafe { windows_sys::Win32::NetworkManagement::IpHelper::IcmpCloseHandle(self.handle) };
     }
 }
 
@@ -489,12 +616,12 @@ struct Pinger;
 
 #[cfg(not(windows))]
 impl Pinger {
-    fn new() -> Result<Self> {
+    fn new(_ipv6: bool) -> Result<Self> {
         Err(Error::new(common::lang::tr("Đo ping chỉ có trên Windows.", "Ping is Windows only.")))
     }
 
-    fn echo(&self, _target: Ipv4Addr, _timeout_ms: u32) -> Option<u32> {
-        None
+    fn echo(&self, _target: IpAddr, _size: u16, _dont_fragment: bool, _timeout_ms: u32) -> Echo {
+        Echo::Lost
     }
 }
 
@@ -545,6 +672,20 @@ mod tests {
         assert_eq!(short_isp_name("FPT Telecom Company"), "FPT Telecom");
         assert_eq!(short_isp_name("Cloudflare, Inc."), "Cloudflare");
         assert_eq!(short_isp_name("Comcast Cable Communications, LLC"), "Comcast Cable Communications");
+    }
+
+    #[test]
+    fn finds_the_path_mtu() {
+        let path = |mtu: u16| move |size: u16| Some(size <= mtu);
+        assert_eq!(search_mtu(path(1500)), Some(1500));
+        assert_eq!(search_mtu(path(1492)), Some(1492)); // PPPoE
+        assert_eq!(search_mtu(path(1420)), Some(1420)); // WireGuard
+        assert_eq!(search_mtu(path(576)), Some(576));
+        assert_eq!(search_mtu(path(0)), None); // no answers at all
+        // Stopped part way.
+        let mut asked = 0;
+        assert_eq!(search_mtu(|size| { asked += 1; (asked < 3).then_some(size <= 1400) }), None);
+        assert_eq!(payload(40).len(), 40);
     }
 
     #[test]
