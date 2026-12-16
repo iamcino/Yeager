@@ -13,11 +13,12 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ### Thay đổi
 - Giao diện gọn hơn trên token mới của Cino-UI: font Inter, lưới khoảng cách đều, tiêu đề trang lớn hơn và hàng tiêu đề hợp nhất theo phong cách macOS, vẫn giữ nút caption chuẩn Windows và Snap Layouts.
-- Biểu tượng mới: khối squircle màu graphite tối với cánh lớn hơn, chuyển từ màu nhấn sang màu kem. Thanh bên hiện logo và tên lớn hơn, phiên bản và tác giả ở cuối thanh bên.
+- Biểu tượng mới: khối squircle màu graphite tối với cánh lớn hơn, chuyển từ màu nhấn sang màu kem. Thanh bên hiện logo và tên lớn hơn, số phiên bản ở cuối thanh bên.
 - Trang chính mở đầu bằng khối trạng thái, ba ô số liệu và các thẻ tóm tắt Engine, DNS, TCP và mạng.
 - Chữ trên mọi trang ngắn và dễ hiểu hơn ở cả tiếng Việt và tiếng Anh, trạng thái hiện bằng nhãn màu thay cho chữ thường.
 - Cửa sổ dùng góc bo mịn do Windows 11 vẽ trên máy có card đồ hoạ thật, các máy khác giữ dạng cũ.
 - Trang DNS hiện logo chính thức của Cloudflare, AdGuard DNS và Quad9, lấy nguyên từ file do chính các bên công bố, có bản sáng và bản tối; Google Public DNS, Control D và OpenDNS hiện bằng tên.
+- Phần Thông tin trong trang Chung mở đầu bằng biểu tượng, tên, phiên bản, một dòng giới thiệu và tác giả, tiếp theo là liên kết GitHub, GitLab và giấy phép. Trang giấy phép có nút quay lại và hiện nội dung trên một thẻ.
 
 ## [1.3.9] - 2026-12-15
 

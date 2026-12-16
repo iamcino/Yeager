@@ -13,11 +13,12 @@ All notable changes to Yeager are documented here. The format follows
 
 ### Changed
 - A cleaner look built on Cino-UI's new tokens: the Inter typeface, a steady spacing grid, larger page titles and a unified title row with macOS-style spacing that keeps standard Windows caption buttons and Snap Layouts.
-- A new app icon: a dark graphite squircle with a larger accent-to-cream wing. The sidebar shows a bigger mark and name, with the version and author at the foot of the sidebar.
+- A new app icon: a dark graphite squircle with a larger accent-to-cream wing. The sidebar shows a bigger mark and name, with the version at the foot of the sidebar.
 - Home now opens with a status hero, three stat tiles and summary cards for Engine, DNS, TCP and the network.
 - Shorter, plainer wording on every page in Vietnamese and English, with status badges in place of raw text.
 - The window uses rounded corners drawn by Windows 11 on machines with a real graphics card, and keeps the classic shape elsewhere.
 - The DNS page shows the official logos of Cloudflare, AdGuard DNS and Quad9, taken unaltered from each provider's own published files, with a light and a dark version; Google Public DNS, Control D and OpenDNS are shown by name.
+- The About section on the General page now opens with the app icon, name, version, a one-line description and the author, followed by links to GitHub, GitLab and the license. The license page has a back button and shows the text on a card.
 
 ## [1.3.9] - 2026-12-15
 
