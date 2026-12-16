@@ -54,6 +54,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Nâng serde_json, url và pulldown-cmark qua các cảnh báo đã biết (RUSTSEC-2026-0649, -0650, -0659, -0592, -0433), thay các bản serde đã bị gỡ, và CI nay báo lỗi khi có lỗ hổng RustSec đã biết.
 - Tệp driver mạng của engine được so từng byte với bản đóng gói trong Yeager trước khi nạp, và được giữ ở chế độ chỉ đọc khi engine chạy.
 - Các công cụ Windows mà Yeager gọi (netsh, powercfg, schtasks) được chạy từ System32 bằng đường dẫn đầy đủ.
+- Bộ cài nay được ký bằng cùng chứng chỉ với yeager.exe và có trong SHA256SUMS.txt.
 
 ## [1.3.9] - 2026-12-15
 

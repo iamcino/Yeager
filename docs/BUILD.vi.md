@@ -83,13 +83,14 @@ Job mirror bên GitLab (`.gitlab-ci.yml`, quyết định của owner 2026-12-10
 2. Viết mục mới ở cả `CHANGELOG.md` và `CHANGELOG.vi.md` dưới tiêu đề
    `## [x.y.z] - YYYY-MM-DD`. Ghi chú phát hành được lấy từ đây.
 3. Merge vào `master` trên GitHub và chờ workflow `CI` chạy qua: các job `check`, junk guard và author guard (author guard chỉ chạy khi đẩy lên `master`).
-4. Đẩy tag `v<phiên bản>` lên GitHub, hoặc chạy thủ công workflow `Release` với tag đó. `.github/workflows/release.yml` build, ký và đăng bản phát hành GitHub, với ghi chú lấy từ cả hai changelog.
+4. Đẩy tag `v<phiên bản>` lên GitHub, hoặc chạy thủ công workflow `Release` với tag đó. `.github/workflows/release.yml` build `yeager.exe` và bộ cài, ký cả hai, rồi đăng bản phát hành GitHub với ghi chú lấy từ cả hai changelog.
 5. Trên lane Garen-PC chạy `python tools\mirror-to-gitlab.py -Push`. Script fast-forward `master` của GitLab, đẩy tag `v*` mới, mirror file phát hành, rồi khẳng định hai đầu nhánh bằng nhau. Chạy thử trước bằng lệnh không có `-Push`. Workflow `VirusTotal reference` quét bản phát hành GitHub và đính kèm báo cáo; báo cáo tham chiếu này chỉ có trên GitHub và không nằm trong bộ file mirror.
 
 Mỗi bản phát hành có cùng bộ file ở cả hai nơi: `Yeager-Setup-<phiên bản>.exe`,
 `Yeager-<phiên bản>-portable-x64.zip`, file `yeager.exe` riêng mà trình cập nhật
-trong ứng dụng tải về, `SHA256SUMS.txt`, các báo cáo `*-signature.json`,
-`Yeager-codesign.cer`, `LICENSE` và `THIRD-PARTY-NOTICES.md`. Trên GitHub còn
+trong ứng dụng tải về, `SHA256SUMS.txt` (gồm exe, zip và bộ cài), `LICENSE` và
+`THIRD-PARTY-NOTICES.md`. Chứng chỉ công khai nằm trong repo ở
+`docs/signing/Yeager-codesign.cer`. Trên GitHub còn
 có thêm báo cáo VirusTotal (`virustotal-v<phiên bản>.json`) được đính kèm sau.
 
 > **Script cũ đã nghỉ.** Luồng thủ công thời GitLab-first dùng

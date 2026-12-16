@@ -54,6 +54,7 @@ All notable changes to Yeager are documented here. The format follows
 - Updated serde_json, url and pulldown-cmark past known advisories (RUSTSEC-2026-0649, -0650, -0659, -0592, -0433), replaced yanked serde releases, and CI now fails on any known RustSec vulnerability.
 - The engine's network driver files are checked byte for byte against the copies built into Yeager before they load, and are held read-only while the engine runs.
 - The Windows tools Yeager runs (netsh, powercfg, schtasks) are started from System32 by full path.
+- The installer is now signed with the same certificate as yeager.exe and listed in SHA256SUMS.txt.
 
 ## [1.3.9] - 2026-12-15
 
