@@ -63,8 +63,11 @@ component Chip inherits Rectangle {
     in property <string> text;
     in property <bool> live: false;
     in property <bool> muted: false;
+    // Full width of the chip; a parent may set a narrower `width`, and the
+    // text then ends in "…".
+    out property <length> natural: row.preferred-width;
     height: 26px;
-    width: row.preferred-width;
+    width: root.natural;
     border-radius: self.height / 2;
     background: Theme.group-alt;
     row := HorizontalLayout {
@@ -81,7 +84,78 @@ component Chip inherits Rectangle {
             font-weight: 500;
             color: root.muted ? Theme.label2 : Theme.label;
             vertical-alignment: center;
+            overflow: elide;
         }
+    }
+}
+
+// The home hero's chips, in reading order, flowing onto a new line when the
+// next one does not fit (a long ISP name used to push the rest past the
+// card's edge). An empty `isp`, `ping` or `block` hides that chip. A chip
+// wider than the whole row ends in "…". The height follows the lines used.
+component HeroChips {
+    in property <string> isp;
+    in property <bool> live;
+    in property <string> dns;
+    in property <bool> dns-muted;
+    in property <string> ping;
+    in property <string> block;
+    property <length> gap: 6px;
+    property <length> line-h: 26px;
+    // Width of each chip, 0 when hidden.
+    property <length> w1: root.isp != "" ? min(c1.natural, root.width) : 0;
+    property <length> w2: min(c2.natural, root.width);
+    property <length> w3: root.ping != "" ? min(c3.natural, root.width) : 0;
+    property <length> w4: root.block != "" ? min(c4.natural, root.width) : 0;
+    // Flow: for each chip, where it starts (x, line) and where its line ends.
+    // A chip goes on a new line when the line already holds one and the chip
+    // would cross the right edge.
+    property <length> x1: 0;
+    property <int> l1: 0;
+    property <length> e1: root.w1;
+    property <bool> b2: root.e1 > 0 && root.e1 + root.gap + root.w2 > root.width;
+    property <length> x2: root.e1 == 0 || root.b2 ? 0 : root.e1 + root.gap;
+    property <int> l2: root.b2 ? root.l1 + 1 : root.l1;
+    property <length> e2: root.x2 + root.w2;
+    property <bool> b3: root.w3 > 0 && root.e2 + root.gap + root.w3 > root.width;
+    property <length> x3: root.b3 ? 0 : root.e2 + root.gap;
+    property <int> l3: root.b3 ? root.l2 + 1 : root.l2;
+    property <length> e3: root.w3 > 0 ? root.x3 + root.w3 : root.e2;
+    property <bool> b4: root.w4 > 0 && root.e3 + root.gap + root.w4 > root.width;
+    property <length> x4: root.b4 ? 0 : root.e3 + root.gap;
+    property <int> l4: root.b4 ? root.l3 + 1 : root.l3;
+    property <int> lines: (root.w4 > 0 ? root.l4 : root.w3 > 0 ? root.l3 : root.l2) + 1;
+    min-width: 0;
+    horizontal-stretch: 1;
+    height: root.lines * root.line-h + (root.lines - 1) * root.gap;
+    c1 := Chip {
+        visible: root.isp != "";
+        text: root.isp;
+        live: root.live;
+        x: root.x1;
+        y: root.l1 * (root.line-h + root.gap);
+        width: root.w1;
+    }
+    c2 := Chip {
+        text: root.dns;
+        muted: root.dns-muted;
+        x: root.x2;
+        y: root.l2 * (root.line-h + root.gap);
+        width: root.w2;
+    }
+    c3 := Chip {
+        visible: root.ping != "";
+        text: root.ping;
+        x: root.x3;
+        y: root.l3 * (root.line-h + root.gap);
+        width: root.w3;
+    }
+    c4 := Chip {
+        visible: root.block != "";
+        text: root.block;
+        x: root.x4;
+        y: root.l4 * (root.line-h + root.gap);
+        width: root.w4;
     }
 }
 
@@ -124,12 +198,25 @@ export component MainWindow inherits Window {
     no-frame: true;
     default-font-family: Theme.font;
     background: Theme.window-bg;
-    preferred-width: 920px;
+    preferred-width: max(920px, root.min-width-px * 1px);
     preferred-height: 640px;
     min-width: root.min-width-px * 1px;
     min-height: root.min-height-px * 1px;
-    out property <float> min-width-px: 760;
+    // Narrowest window that keeps a full IPv6 address on one line in the
+    // Home Network card: sidebar, page gutters, the left card column at
+    // `home-left-min`, the gap, and the right column at `net-card-min`.
+    out property <float> min-width-px: max(760px, root.side-w + 2 * Theme.sp-6 + root.home-left-min + Theme.sp-3 + root.net-card-min) / 1px;
     out property <float> min-height-px: 540;
+    // Measured, not fixed, so it follows the font: the widest IPv6 the card
+    // can show is a global address (2000::/3) with eight four-digit groups of
+    // the widest hex glyphs, plus the card's padding, icon, gaps and the
+    // refresh glyph (SummaryCard layout), plus 2px for rounding.
+    property <length> home-left-min: 240px;
+    property <length> net-card-min: max(net6-digits.preferred-width, net6-letters.preferred-width)
+        + 2 * Theme.sp-4 + 20px + 2 * Theme.sp-3 + net-refresh.preferred-width + 2px;
+    net6-digits := Text { visible: false; text: "IPv6 2444:4444:4444:4444:4444:4444:4444:4444"; font-size: Theme.fs-sub; }
+    net6-letters := Text { visible: false; text: "IPv6 2ddd:dddd:dddd:dddd:dddd:dddd:dddd:dddd"; font-size: Theme.fs-sub; }
+    net-refresh := Text { visible: false; text: "↻"; font-size: Theme.fs-title; }
 
     // One frame value drives all kit surfaces, including the non-native fallback.
     in property <WindowFrame> frame: {
@@ -486,16 +573,13 @@ export component MainWindow inherits Window {
                                                 color: Theme.label2;
                                                 wrap: word-wrap;
                                             }
-                                            HorizontalLayout {
-                                                alignment: start;
-                                                spacing: 6px;
-                                                if root.isp != "": Chip { text: root.isp; live: root.engine-active; }
-                                                Chip {
-                                                    text: root.doh-enabled ? root.doh-name : Lang.t("DNS mã hóa đang tắt", "Encrypted DNS is off");
-                                                    muted: !root.doh-enabled;
-                                                }
-                                                if root.doh-enabled && root.dns-ping != "…" && root.dns-ping != "": Chip { text: "DNS " + root.dns-ping; }
-                                                if root.doh-enabled && root.blocklist-enabled: Chip { text: Lang.t("Chặn quảng cáo · ", "Ad blocking · ") + root.blocklist-options[root.blocklist-index]; }
+                                            HeroChips {
+                                                isp: root.isp;
+                                                live: root.engine-active;
+                                                dns: root.doh-enabled ? root.doh-name : Lang.t("DNS mã hóa đang tắt", "Encrypted DNS is off");
+                                                dns-muted: !root.doh-enabled;
+                                                ping: root.doh-enabled && root.dns-ping != "…" && root.dns-ping != "" ? "DNS " + root.dns-ping : "";
+                                                block: root.doh-enabled && root.blocklist-enabled ? Lang.t("Chặn quảng cáo · ", "Ad blocking · ") + root.blocklist-options[root.blocklist-index] : "";
                                             }
                                         }
                                     }
@@ -527,11 +611,15 @@ export component MainWindow inherits Window {
                                 GroupHeading { text: Lang.t("Tổng quan", "Overview"); }
                                 cards := VerticalLayout {
                                     spacing: Theme.sp-3;
-                                    property <length> cell: (self.width - Theme.sp-3) / 2;
+                                    // The right column is at least as wide as the
+                                    // Network card needs for a full IPv6 on one
+                                    // line; the left column takes the rest.
+                                    property <length> right: max(root.net-card-min, (self.width - Theme.sp-3) / 2);
+                                    property <length> left: self.width - Theme.sp-3 - self.right;
                                     HorizontalLayout {
                                         spacing: Theme.sp-3;
                                         SummaryCard {
-                                            width: cards.cell;
+                                            width: cards.left;
                                             icon: Icons.pack-shield;
                                             title: "Engine";
                                             detail: (root.scope == 0 ? Lang.t("Tất cả kết nối", "All connections") : Lang.t(root.hosts.length + " tên miền", root.hosts.length + (root.hosts.length == 1 ? " domain" : " domains"))) + " · " + root.profile-name;
@@ -540,7 +628,7 @@ export component MainWindow inherits Window {
                                             clicked => { root.page = 2; }
                                         }
                                         SummaryCard {
-                                            width: cards.cell;
+                                            width: cards.right;
                                             icon: Icons.pack-globe;
                                             title: "DNS";
                                             detail: root.doh-enabled
@@ -554,7 +642,7 @@ export component MainWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: Theme.sp-3;
                                         SummaryCard {
-                                            width: cards.cell;
+                                            width: cards.left;
                                             icon: Icons.pack-bolt;
                                             title: "TCP";
                                             detail: root.congestion.to-uppercase() + " · " + (root.low-latency ? Lang.t("Độ trễ thấp bật", "Low latency on") : Lang.t("Độ trễ thấp tắt", "Low latency off"));
@@ -563,7 +651,7 @@ export component MainWindow inherits Window {
                                             clicked => { root.page = 3; }
                                         }
                                         SummaryCard {
-                                            width: cards.cell;
+                                            width: cards.right;
                                             icon: Icons.pack-network;
                                             title: Lang.t("Mạng", "Network");
                                             detail: "IPv4 " + root.net-public4 + "\nIPv6 " + root.net-public6;

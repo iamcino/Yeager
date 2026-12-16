@@ -8,6 +8,14 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Cino-UI 0.6.0: the dark theme now uses the Windows 11 charcoal greys instead of a cool near-black, and the light theme uses the Windows 11 base grey.
+- The window can no longer be made narrower than the Home page needs, so the public IPv6 address on the Network card always stays on one line, even in its widest form. The Network column on Home is sized to fit it, and the minimum width is about 960 px.
+
+### Fixed
+- The tags under the Home status (provider, DNS, ad blocking) no longer spill out of their box when the name is long: they wrap to a new line and the box grows to fit.
+- Split DNS labels now show proper Vietnamese accents.
+
 ## [1.4.0] - 2026-12-16
 
 ### Added
