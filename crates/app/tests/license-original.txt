@@ -134,6 +134,6 @@ of your licenses.
 
 -------------------------------------------------------------------------------
 This license covers the Yeager source code only. Yeager ships third-party
-components (the WinDivert driver, the Slint UI toolkit, the Be Vietnam Pro
+components (the WinDivert driver, the Slint UI toolkit, the Inter
 font and Rust crates) under their own licenses; see THIRD-PARTY-NOTICES.md and
 the licenses/ folder.

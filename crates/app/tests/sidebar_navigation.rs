@@ -11,7 +11,8 @@ mod license;
 
 #[test]
 fn license_preserves_original_word_sequence() {
-    // Frozen LICENSE from 18738d7. Strip only presentation and local link targets.
+    // Frozen LICENSE from 18738d7 (footer font name later set to Inter). Strip only
+    // presentation and local link targets.
     let original = include_str!("license-original.txt")
         .replace("](#distribution-license)", "")
         .replace("](#changes-and-new-works-license)", "")
