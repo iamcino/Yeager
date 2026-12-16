@@ -25,6 +25,16 @@ fn license_preserves_original_word_sequence() {
     );
 }
 
+/// Sidebar rows below Home in visual order: (page, row top y).
+const ROWS: [(i32, f32); 6] = [
+    (2, 152.), // Engine
+    (3, 192.), // TCP
+    (4, 232.), // DNS
+    (7, 272.), // Ad blocking
+    (1, 342.), // General
+    (5, 382.), // Appearance
+];
+
 struct Backend(Rc<MinimalSoftwareWindow>, Rc<Cell<u64>>);
 impl Platform for Backend {
     fn duration_since_start(&self) -> std::time::Duration {
@@ -105,14 +115,16 @@ fn sidebar_edges_select_without_starting_window_drag() {
             position: LogicalPosition::new(500., 300.),
         });
         render(&mut pixels);
-        // Panel top edge y=68 aligns the first content card top edge:
-        // window tone above, panel/card tone below, in both columns.
-        assert_ne!(px(&pixels, 110, 66), px(&pixels, 110, 70), "panel top dark={dark}");
-        assert_ne!(px(&pixels, 400, 66), px(&pixels, 400, 70), "card top dark={dark}");
-        // Panel floats: window tone left of x=12, panel tone inside, and
+        // Unified title row: the panel floats 10px from every window edge
+        // (top edge y=10, under the 52px caption band), and the first
+        // content card starts below the page title at y=64. Window tone
+        // above each edge, panel/card tone below, in both columns.
+        assert_ne!(px(&pixels, 110, 8), px(&pixels, 110, 14), "panel top dark={dark}");
+        assert_ne!(px(&pixels, 400, 62), px(&pixels, 400, 67), "card top dark={dark}");
+        // Panel floats: window tone left of x=10, panel tone inside, and
         // the rounded corner leaves window tone at the panel corner point.
         assert_ne!(px(&pixels, 6, 300), px(&pixels, 110, 300), "panel float dark={dark}");
-        assert_eq!(px(&pixels, 12, 68), px(&pixels, 6, 300), "panel corner dark={dark}");
+        assert_eq!(px(&pixels, 12, 12), px(&pixels, 6, 300), "panel corner dark={dark}");
         // Home selected (page 0, pointer away) vs normal (page 1).
         let home_selected = px(&pixels, 218, 98);
         ui.set_page(1);
@@ -164,7 +176,7 @@ fn sidebar_edges_select_without_starting_window_drag() {
             assert!(ratio(comp, bg) >= 4.5, "label2 contrast {state} dark={dark} {}", ratio(comp, bg));
         }
         // Keyboard focus ring reaches Home by Tab and clears 3:1 against
-        // the panel tone at the row top edge.
+        // the panel tone just above the row top edge (y=82, ring at -4px).
         let panel_tone = px(&pixels, 110, 300);
         let mut ring_found = false;
         for _ in 0..64 {
@@ -174,7 +186,7 @@ fn sidebar_edges_select_without_starting_window_drag() {
                 text: slint::platform::Key::Tab.into(),
             });
             render(&mut pixels);
-            let ring = px(&pixels, 122, 76);
+            let ring = px(&pixels, 122, 79);
             if ring != home_selected && ratio(ring, panel_tone) >= 3.0 {
                 ring_found = true;
                 break;
@@ -186,7 +198,7 @@ fn sidebar_edges_select_without_starting_window_drag() {
         assert_eq!(ui.get_page(), 1, "caption must not activate Home");
         drags.set(0);
         click(40., 98.);
-        assert_eq!(ui.get_page(), 0, "brand must activate Home");
+        assert_eq!(ui.get_page(), 0, "Home row must activate Home");
         ui.set_page(1);
         window.request_redraw();
         window.draw_if_needed(|renderer| {
@@ -209,21 +221,21 @@ fn sidebar_edges_select_without_starting_window_drag() {
         }
         click(500., 520.);
         assert_eq!(ui.get_page(), 6, "About must open the offline license");
-        for page in 1..=5 {
-            // Floating panel layout: caption 44px, panel top inset 24px
-            // (y=68, level with the first content card), panel x=12..232,
-            // 8px panel padding; brand y=76..120, 8px gap, 10px spacer,
-            // 8px gap; rows begin at y=146 with 48px pitch. Each kit row
-            // owns its full x=20..224, 40px-high target.
+        for (page, top) in ROWS {
+            // Floating panel layout: caption band 52px, panel x=10..238,
+            // y=10..590; brand above the Home row (y=82). Rows are 38px
+            // high on a 40px pitch, with a 32px section label before the
+            // Protection and App groups. Each kit row owns its full
+            // x=20..228, 38px-high target.
             for (x, dy) in [
                 (20.5, 0.5),
-                (223.5, 0.5),
-                (20.5, 39.5),
-                (223.5, 39.5),
-                (122., 20.),
+                (227.5, 0.5),
+                (20.5, 37.5),
+                (227.5, 37.5),
+                (124., 19.),
             ] {
                 ui.set_page(0);
-                click(x, 146. + (page - 1) as f32 * 48. + dy);
+                click(x, top + dy);
                 assert_eq!(ui.get_page(), page, "dark={dark} page={page} x={x} dy={dy}");
                 assert_eq!(drags.get(), 0, "sidebar row started native drag");
             }
@@ -232,18 +244,21 @@ fn sidebar_edges_select_without_starting_window_drag() {
     // The surrounding sidebar strip looks like part of the menu row, but
     // the stock Sidebar's 12px layout padding sends it to window dragging.
     ui.set_page(0);
-    click(20., 166.);
+    click(20., 361.);
     assert_eq!(
         ui.get_page(),
         1,
         "row edge must select General; drag callbacks={}",
         drags.get()
     );
-    // A pointer-selected kit row takes focus; Tab then follows visual order.
-    // Activate all five rows using both supported keys with no mouse input.
-    for page in 1..=5 {
+    // A pointer-selected kit row takes focus; Tab then follows visual order
+    // and skips the section labels. Start on Engine and activate every row
+    // below it using both supported keys with no mouse input.
+    click(20., 171.);
+    assert_eq!(ui.get_page(), 2, "row edge must select Engine");
+    for (i, (page, _)) in ROWS.into_iter().enumerate() {
         ui.set_page(0);
-        let text: slint::SharedString = if page % 2 == 1 {
+        let text: slint::SharedString = if i % 2 == 0 {
             " ".into()
         } else {
             slint::platform::Key::Return.into()

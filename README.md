@@ -120,7 +120,7 @@ shows a warning, see [Windows and antivirus warnings](#windows-and-antivirus-war
 
 | To… | Do this |
 |---|---|
-| Turn everything on or off | The power button on the home page (click the logo to get there) |
+| Turn everything on or off | The power button on Home (first item in the sidebar) |
 | Use the engine only for some sites | **Engine** › **Apply to** › *Domain list*, then add the domains |
 | Get the best TCP setting for your link | **TCP** › **Diagnose** › **Apply suggestion** |
 | Confirm DNS is encrypted | **DNS** › **Check** |
@@ -261,8 +261,8 @@ Copyright (C) 2026 Cino and the Yeager contributors
 
 Yeager is available under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for noncommercial use; commercial use requires separate permission. It
 includes third-party components under their own licenses: the WinDivert
-driver (LGPL v3), the Slint toolkit (Slint Royalty-free License 2.0), the Be
-Vietnam Pro font (SIL OFL 1.1) and Rust crates, mostly MIT or Apache-2.0.
+driver (LGPL v3), the Slint toolkit (Slint Royalty-free License 2.0), the Inter
+font (SIL OFL 1.1) and Rust crates, mostly MIT or Apache-2.0.
 Details are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Yeager is provided "as is", without warranty. You are responsible for using it

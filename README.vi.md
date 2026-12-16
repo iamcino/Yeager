@@ -118,7 +118,7 @@ cảnh báo, xem [Cảnh báo của Windows và phần mềm diệt virus](#cả
 
 | Để… | Làm thế này |
 |---|---|
-| Bật hoặc tắt tất cả | Nút nguồn ở trang chính (bấm vào logo để về đó) |
+| Bật hoặc tắt tất cả | Nút nguồn ở Trang chính (mục đầu tiên trong sidebar) |
 | Chỉ dùng engine cho vài trang | **Engine** › **Áp dụng cho** › *Theo tên miền*, rồi thêm tên miền |
 | Chọn thiết lập TCP tốt nhất cho mạng | **TCP** › **Chẩn đoán** › **Áp dụng đề xuất** |
 | Xác nhận DNS đã mã hóa | **DNS** › **Kiểm tra** |
@@ -258,7 +258,7 @@ Copyright (C) 2026 Cino and the Yeager contributors
 
 Yeager được cấp phép theo [Giấy phép PolyForm Noncommercial 1.0.0](LICENSE): miễn phí cho mục đích phi thương mại; dùng thương mại cần được cấp quyền riêng. Ứng dụng
 có kèm thành phần bên thứ ba theo giấy phép riêng: driver WinDivert (LGPL v3),
-bộ công cụ Slint (Slint Royalty-free License 2.0), font Be Vietnam Pro (SIL OFL
+bộ công cụ Slint (Slint Royalty-free License 2.0), font Inter (SIL OFL
 1.1) và các crate Rust, phần lớn là MIT hoặc Apache-2.0. Chi tiết ở
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
