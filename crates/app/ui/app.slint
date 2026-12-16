@@ -1134,8 +1134,7 @@ export component MainWindow inherits Window {
                                 RowSeparator { }
                                 RadioRow {
                                     title: "Cloudflare";
-                                    logo: Theme.dark ? @image-url("../../../assets/dns/cloudflare-dark.svg") : @image-url("../../../assets/dns/cloudflare.svg");
-                                    logo-height: 22px;
+                                    icon: @image-url("../../../assets/dns/cloudflare.svg");
                                     subtitle: Lang.t("Nhanh và chú trọng quyền riêng tư", "Fast and privacy-focused");
                                     badge: root.dns-stats[0];
                                     selected: root.doh-provider == 0;
@@ -1144,8 +1143,7 @@ export component MainWindow inherits Window {
                                 RowSeparator { }
                                 RadioRow {
                                     title: "Google Public DNS";
-                                    logo: Theme.dark ? @image-url("../../../assets/dns/google-public-dns-dark.svg") : @image-url("../../../assets/dns/google-public-dns.svg");
-                                    logo-height: 20px;
+                                    icon: @image-url("../../../assets/dns/google-public-dns.svg");
                                     subtitle: Lang.t("Ổn định, được dùng rộng rãi", "Reliable and widely used");
                                     badge: root.dns-stats[1];
                                     selected: root.doh-provider == 1;
@@ -1154,8 +1152,7 @@ export component MainWindow inherits Window {
                                 RowSeparator { }
                                 RadioRow {
                                     title: "AdGuard DNS";
-                                    logo: Theme.dark ? @image-url("../../../assets/dns/adguard-dns-dark.svg") : @image-url("../../../assets/dns/adguard-dns.svg");
-                                    logo-height: 24px;
+                                    icon: @image-url("../../../assets/dns/adguard-dns.svg");
                                     subtitle: Lang.t("Chặn sẵn quảng cáo và theo dõi", "Blocks ads and trackers");
                                     badge: root.dns-stats[2];
                                     selected: root.doh-provider == 2;
@@ -1164,8 +1161,7 @@ export component MainWindow inherits Window {
                                 if root.dns-provider-count > 3: RowSeparator { }
                                 if root.dns-provider-count > 3: RadioRow {
                                     title: "Quad9";
-                                    logo: Theme.dark ? @image-url("../../../assets/dns/quad9-dark.svg") : @image-url("../../../assets/dns/quad9.svg");
-                                    logo-height: 22px;
+                                    icon: @image-url("../../../assets/dns/quad9.svg");
                                     subtitle: Lang.t("Tự chặn tên miền độc hại, tổ chức phi lợi nhuận", "Blocks malicious domains, run by a non-profit");
                                     badge: root.dns-stats[3];
                                     selected: root.doh-provider == 3;
@@ -1174,9 +1170,8 @@ export component MainWindow inherits Window {
                                 if root.dns-provider-count > 4: RowSeparator { }
                                 if root.dns-provider-count > 4: RadioRow {
                                     title: "Control D";
-                                    logo: Theme.dark ? @image-url("../../../assets/dns/controld-dark.svg") : @image-url("../../../assets/dns/controld.svg");
-                                    logo-height: 20px;
-                                    subtitle: Lang.t("Có nhiều bộ lọc để chọn thêm", "Optional filter profiles");
+                                    icon: Theme.dark ? @image-url("../../../assets/dns/controld-dark.svg") : @image-url("../../../assets/dns/controld.svg");
+                                    subtitle: Lang.t("Không lọc, trả đúng kết quả gốc", "No filtering, nothing is blocked");
                                     badge: root.dns-stats[4];
                                     selected: root.doh-provider == 4;
                                     clicked => { root.doh-provider = 4; root.set-doh-provider(4); }
@@ -1184,8 +1179,7 @@ export component MainWindow inherits Window {
                                 if root.dns-provider-count > 5: RowSeparator { }
                                 if root.dns-provider-count > 5: RadioRow {
                                     title: "OpenDNS";
-                                    logo: @image-url("../../../assets/dns/opendns.svg");
-                                    logo-height: 24px;
+                                    icon: @image-url("../../../assets/dns/opendns.svg");
                                     subtitle: Lang.t("Của Cisco, ổn định lâu năm", "By Cisco, long-running and stable");
                                     badge: root.dns-stats[5];
                                     selected: root.doh-provider == 5;
