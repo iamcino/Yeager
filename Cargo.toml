@@ -20,8 +20,8 @@ serde_json = "1"
 # the workspace entry keeps (crates/app sets its own feature list).
 slint = { version = "=1.19.1", default-features = false }
 slint-build = "=1.19.1"
-tray-icon = "0.21"
-muda = "0.17"
+tray-icon = "0.28"
+muda = "0.22"
 
 [profile.release]
 opt-level = "z"
