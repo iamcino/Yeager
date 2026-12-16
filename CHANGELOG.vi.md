@@ -13,7 +13,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ### Thay đổi
 - Giao diện gọn hơn trên token mới của Cino-UI: font Inter, lưới khoảng cách đều, tiêu đề trang lớn hơn và hàng tiêu đề hợp nhất theo phong cách macOS, vẫn giữ nút caption chuẩn Windows và Snap Layouts.
-- Biểu tượng mới: khối squircle màu graphite tối với cánh lớn hơn, chuyển từ màu nhấn sang màu kem. Thanh bên hiện logo và tên lớn hơn, phiên bản và tác giả ở dòng dưới.
+- Biểu tượng mới: khối squircle màu graphite tối với cánh lớn hơn, chuyển từ màu nhấn sang màu kem. Thanh bên hiện logo và tên lớn hơn, phiên bản và tác giả ở cuối thanh bên.
 - Trang chính mở đầu bằng khối trạng thái, ba ô số liệu và các thẻ tóm tắt Engine, DNS, TCP và mạng.
 - Chữ trên mọi trang ngắn và dễ hiểu hơn ở cả tiếng Việt và tiếng Anh, trạng thái hiện bằng nhãn màu thay cho chữ thường.
 - Cửa sổ dùng góc bo mịn do Windows 11 vẽ trên máy có card đồ hoạ thật, các máy khác giữ dạng cũ.
