@@ -122,6 +122,8 @@ cảnh báo, xem [Cảnh báo của Windows và phần mềm diệt virus](#cả
 | Engine (Levi) | Tối ưu TCP (Erwin) | DNS mã hóa (Hange) |
 |:---:|:---:|:---:|
 | <img src="assets/screenshots/engine.png" width="260" alt="Trang Engine"> | <img src="assets/screenshots/tcp.png" width="260" alt="Trang TCP"> | <img src="assets/screenshots/dns.png" width="260" alt="Trang DNS"> |
+| **Chặn quảng cáo (HaGeZi)** | **Chung** | **Giao diện** |
+| <img src="assets/screenshots/adblock.png" width="260" alt="Trang Chặn quảng cáo"> | <img src="assets/screenshots/general.png" width="260" alt="Trang Chung"> | <img src="assets/screenshots/appearance.png" width="260" alt="Trang Giao diện"> |
 
 ## Mẹo nhanh
 

@@ -1,29 +1,22 @@
 {
   "schema": 1,
-  "source_commit": "def01655cc2779edfd1290e406182dd7e2c6ac28",
-  "executable": "C:/Program Files/Yeager/yeager.exe (released v1.3.6 asset)",
-  "executable_sha256": "9600660c0dffce87b3c8737d671c46d8d49977044a729d90ac4f927dc7f16515",
-  "image_sha256": "f4d108803bd5568b2bee40d6114837db1514e409e73b1fe7fc8509d467681e31",
+  "source_commit": "e7cb02e7b7b43b22c6cfdf5768f526c4b660e8e2",
+  "executable": "none (rendered from the Slint source, not a running yeager.exe)",
+  "image_sha256": "f6ffc5da701e55d05373486d369646c99109069b40b3661f8321d5eb8e511aa8",
   "image_format": "JPEG",
-  "capture_method": "snapper window-targeted (--pid) PrintWindow, resized 1290x900 to 860x600",
+  "capture_method": "Slint software renderer (MinimalSoftwareWindow) from crates/app/ui at scale 1.5, 1380x960 resized to 920x640; Slint-drawn title bar, no Windows frame or shadow",
+  "sample_data": "made-up figures for the shot (ISP VNPT, 318/7/42 engine counts, DNS 18 ms Cloudflare over HTTP/3, CUBIC); version label 1.4.0",
   "theme": "light",
   "locale": "en",
   "window_logical_size": [
-    860,
-    600
+    920,
+    640
   ],
   "image_pixel_size": [
-    860,
-    600
+    920,
+    640
   ],
-  "dpi": 144,
   "dpi_scale": 1.5,
-  "text_scale": "100% (no per-user TextScaleFactor override)",
-  "captured_at": "2026-12-12T04:26:11Z",
-  "rules": [
-    "UX-NATIVE-01",
-    "UX-COLOR-01",
-    "UX-TEXT-01"
-  ],
-  "behavior": "Screenshot proves appearance only; interactive behavior separately recorded"
+  "captured_at": "2026-12-16T09:50:08Z",
+  "behavior": "Screenshot proves appearance only; it is not a capture of the app running on Windows"
 }

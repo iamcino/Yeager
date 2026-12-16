@@ -125,6 +125,8 @@ shows a warning, see [Windows and antivirus warnings](#windows-and-antivirus-war
 | Engine (Levi) | TCP tuning (Erwin) | Encrypted DNS (Hange) |
 |:---:|:---:|:---:|
 | <img src="assets/screenshots/engine.png" width="260" alt="Engine page"> | <img src="assets/screenshots/tcp.png" width="260" alt="TCP page"> | <img src="assets/screenshots/dns.png" width="260" alt="DNS page"> |
+| **Ad blocking (HaGeZi)** | **General** | **Appearance** |
+| <img src="assets/screenshots/adblock.png" width="260" alt="Ad blocking page"> | <img src="assets/screenshots/general.png" width="260" alt="General page"> | <img src="assets/screenshots/appearance.png" width="260" alt="Appearance page"> |
 
 ## Quick tips
 
