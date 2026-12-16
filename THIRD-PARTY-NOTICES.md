@@ -82,7 +82,7 @@ All trademarks belong to their respective owners. The wing logo
 are original artwork made for Yeager. Yeager is not affiliated with or endorsed
 by any DNS provider it lists (Cloudflare, Google Public DNS, AdGuard DNS, Quad9,
 Control D, OpenDNS). Each logo in `assets/dns/` only names that provider's
-server, and is used as published by its owner:
+server, and keeps the design its owner publishes:
 
 - Cloudflare: `cloudflare.svg` is Cloudflare's color logo from its own repository
   `cloudflare/workerd` (`site/public/brand/cloudflare-logo-color.svg`, commit
@@ -97,7 +97,14 @@ server, and is used as published by its owner:
   from Quad9's repository `Quad9DNS/documentation` (`docs/images/quad9_logo_dark.svg`
   and `quad9_logo_light.svg`, commit 66107219). Quad9 is a trademark of the Quad9
   Foundation.
-- Google Public DNS, Control D and OpenDNS are shown by name only.
+- Google Public DNS: `google-public-dns.svg` and `google-public-dns-dark.svg` show
+  the Google Public DNS server icon, redrawn as vector shapes, beside the name set in
+  Inter. Google is a trademark of Google LLC.
+- Control D: `controld.svg` and `controld-dark.svg` show the Control D mark, redrawn as
+  vector shapes from the published icon (light blue on dark, navy on light), beside the
+  name set in Inter. Control D is a trademark of Control D Inc.
+- OpenDNS: `opendns.svg` is the OpenDNS logo, traced to vector shapes from the
+  published logo. OpenDNS is a trademark of Cisco Systems, Inc.
 
 ---
 
@@ -156,8 +163,8 @@ nhãn hiệu thuộc về chủ sở hữu tương ứng. Logo đôi cánh (`ass
 và biểu tượng chặn quảng cáo (`assets/logo/adblock.svg`) là hình vẽ riêng của
 Yeager. Yeager không liên kết và không được nhà cung cấp DNS nào trong danh sách
 bảo trợ (Cloudflare, Google Public DNS, AdGuard DNS, Quad9, Control D, OpenDNS).
-Mỗi logo trong `assets/dns/` chỉ để gọi tên máy chủ của bên đó, và được dùng
-đúng như chủ sở hữu công bố:
+Mỗi logo trong `assets/dns/` chỉ để gọi tên máy chủ của bên đó, và giữ đúng
+thiết kế chủ sở hữu công bố:
 
 - Cloudflare: `cloudflare.svg` là logo màu của Cloudflare lấy từ kho
   `cloudflare/workerd` của chính Cloudflare (`site/public/brand/cloudflare-logo-color.svg`,
@@ -170,4 +177,11 @@ Mỗi logo trong `assets/dns/` chỉ để gọi tên máy chủ của bên đó
 - Quad9: `quad9.svg` và `quad9-dark.svg` là bản sao nguyên vẹn logo Quad9 từ kho
   `Quad9DNS/documentation` của Quad9 (`docs/images/quad9_logo_dark.svg` và
   `quad9_logo_light.svg`, commit 66107219). Quad9 là nhãn hiệu của Quad9 Foundation.
-- Google Public DNS, Control D và OpenDNS chỉ hiện bằng tên.
+- Google Public DNS: `google-public-dns.svg` và `google-public-dns-dark.svg` là biểu
+  tượng máy chủ của Google Public DNS, vẽ lại thành hình vector, đặt cạnh tên viết
+  bằng font Inter. Google là nhãn hiệu của Google LLC.
+- Control D: `controld.svg` và `controld-dark.svg` là biểu tượng Control D, vẽ lại thành
+  hình vector từ biểu tượng công bố (xanh nhạt trên nền tối, xanh đậm trên nền sáng),
+  đặt cạnh tên viết bằng font Inter. Control D là nhãn hiệu của Control D Inc.
+- OpenDNS: `opendns.svg` là logo OpenDNS, dò lại thành hình vector từ logo công bố.
+  OpenDNS là nhãn hiệu của Cisco Systems, Inc.
