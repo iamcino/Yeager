@@ -348,7 +348,7 @@ export component MainWindow inherits Window {
                 SidebarMenuItem { text: "DNS"; icon: Icons.pack-globe; selected: root.page == 4; clicked => { root.page = 4; } }
                 SidebarMenuItem {
                     text: Lang.t("Chặn quảng cáo", "Ad blocking");
-                    icon: { asset: @image-url("../../../assets/icons/adblock-glyph.png"), uses-asset: true };
+                    icon: Icons.pack-block;
                     selected: root.page == 7;
                     dot: root.blocklist-enabled && root.doh-enabled ? Theme.success : transparent;
                     clicked => { root.page = 7; }
