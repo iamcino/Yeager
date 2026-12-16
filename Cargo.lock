@@ -771,7 +771,7 @@ dependencies = [
 [[package]]
 name = "cino-ui"
 version = "0.4.9"
-source = "git+https://github.com/iamcino/Cino-UI.git?rev=95c45953937f2f8c0bd2511bbd268e045dc04f3a#95c45953937f2f8c0bd2511bbd268e045dc04f3a"
+source = "git+https://github.com/iamcino/Cino-UI.git?rev=9dd06ebbe759278b9a12ca12b76eb4138c42c5f2#9dd06ebbe759278b9a12ca12b76eb4138c42c5f2"
 dependencies = [
  "raw-window-handle",
  "slint",
