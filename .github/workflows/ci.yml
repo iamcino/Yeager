@@ -20,7 +20,7 @@ jobs:
     name: Junk guard
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: No tracked junk files
         run: python3 tools/junk-guard.py
       - name: Retired release tools stay retired
@@ -29,6 +29,8 @@ jobs:
         run: python3 tools/test_retired_guard.py
       - name: Mirror lane fixture tests
         run: python3 tools/test_mirror_to_gitlab.py
+      - name: Deps updater selftest
+        run: python3 tools/deps_update.py --selftest
 
   # --------------------------------------------------------------- author guard
   # Master pushes only: Agent-branch pipelines must never run this job.
@@ -38,7 +40,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Fail closed on empty/all-zero before SHA
@@ -59,18 +61,29 @@ jobs:
     name: Check
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+
+      # The Rust pin lives in rust-toolchain.toml (moved daily by deps.yml).
+      - name: Read Rust pin
+        id: rust
+        shell: pwsh
+        run: |
+          $m = Select-String -Path rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if (-not $m) { throw 'rust-toolchain.toml has no channel' }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value ("channel=" + $m.Matches[0].Groups[1].Value)
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.99.1
+          toolchain: ${{ steps.rust.outputs.channel }}
 
       - name: Verify Rust toolchain
         shell: powershell
+        env:
+          RUST_PIN: ${{ steps.rust.outputs.channel }}
         run: |
           $rustcVer = (rustc --version)
-          if ($rustcVer -notmatch '1\.99\.1') {
-            throw "toolchain pin mismatch: expected rustc 1.99.1, found '$rustcVer'"
+          if ($rustcVer -notmatch ('^rustc ' + [regex]::Escape($env:RUST_PIN) + ' ')) {
+            throw "toolchain pin mismatch: expected rustc $env:RUST_PIN, found '$rustcVer'"
           }
           rustc --version
           cargo --version
@@ -86,8 +99,23 @@ jobs:
         run: cargo build --locked --release -p yeager
 
       - name: Upload yeager.exe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: yeager-${{ github.sha }}
           path: target/release/yeager.exe
           retention-days: 7
+
+  # --------------------------------------------------------------- audit
+  # RustSec advisories against Cargo.lock (Cino 2026-12-16). Fails on known
+  # vulnerabilities; unmaintained, unsound and yanked notices stay warnings
+  # because they sit in Slint's own tree. Runs on the daily deps PR too.
+  audit:
+    name: RustSec audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: cargo audit
+        run: cargo-audit audit

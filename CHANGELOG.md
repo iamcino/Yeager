@@ -27,12 +27,16 @@ All notable changes to Yeager are documented here. The format follows
 - Sidebar and Home icons are now drawn as vectors, so their edges stay smooth at every display scale. Home gets a filled house in the same style as the other sidebar icons, the Network card a router icon and the License row a document with a ribbon.
 - New installs now start with EDNS Client Subnet off. If you already use Yeager, your setting stays as it was; you can turn it off on the DNS page. When on, it is only sent to Google.
 - The second DNS server Windows is given is now the chosen provider's encrypted DNS, so lookups no longer fall back to plain DNS.
+- Dependencies refresh daily: a scheduled job moves every crate to its newest compatible release and the Rust pin to the newest stable, then opens one pull request for review. The build now uses Rust 1.100.1.
 
 ### Fixed
 - With Split DNS on, lookups could leak to the router's plain DNS, and a local name that failed to resolve could be retried over the public encrypted DNS server.
 - Each adapter's own DNS servers and encrypted DNS settings are now saved and written back exactly, including after a crash or when a new adapter appears. An adapter whose settings cannot be read or saved is left alone.
 - Negative answers are cached for the time the server allows, replies no longer carry options the app did not ask for, and slow or mismatched answers from local resolvers are handled correctly.
 - Provider comparison and failover are faster and more accurate, and network detection runs in parallel.
+
+### Security
+- Updated serde_json, url and pulldown-cmark past known advisories (RUSTSEC-2026-0649, -0650, -0659, -0592, -0433), replaced yanked serde releases, and CI now fails on any known RustSec vulnerability.
 
 ## [1.3.9] - 2026-12-15
 

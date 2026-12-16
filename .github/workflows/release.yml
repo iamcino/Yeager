@@ -35,20 +35,31 @@ jobs:
       DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
+      # The Rust pin lives in rust-toolchain.toml (moved daily by deps.yml).
+      - name: Read Rust pin
+        id: rust
+        shell: pwsh
+        run: |
+          $m = Select-String -Path rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if (-not $m) { throw 'rust-toolchain.toml has no channel' }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value ("channel=" + $m.Matches[0].Groups[1].Value)
+
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.99.1
+          toolchain: ${{ steps.rust.outputs.channel }}
 
       - name: Verify Rust toolchain
         shell: powershell
+        env:
+          RUST_PIN: ${{ steps.rust.outputs.channel }}
         run: |
           $rustcVer = (rustc --version)
-          if ($rustcVer -notmatch '1\.99\.1') {
-            throw "toolchain pin mismatch: expected rustc 1.99.1, found '$rustcVer'"
+          if ($rustcVer -notmatch ('^rustc ' + [regex]::Escape($env:RUST_PIN) + ' ')) {
+            throw "toolchain pin mismatch: expected rustc $env:RUST_PIN, found '$rustcVer'"
           }
           rustc --version
           cargo --version
@@ -136,7 +147,7 @@ jobs:
             --title "Yeager $env:VERSION" --notes-file dist/release-notes.md
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ env.DRY_RUN == 'true' }}
         with:
           name: yeager-release-dry-run
