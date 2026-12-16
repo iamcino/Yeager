@@ -2,7 +2,7 @@
   "schema": 1,
   "source_commit": "release-1.4.0 (master e7cb02e plus the DNS chip fix)",
   "executable": "none (rendered from the Slint source, not a running yeager.exe)",
-  "image_sha256": "d965123a2ab41471fc30986ac545e1979fccceb981ee5129a2f6932fbf6b3560",
+  "image_sha256": "2be22753dbcd96808c3ba88a81d57af59d868f48f88dba87fef6bb6c8f38cd58",
   "image_format": "JPEG",
   "capture_method": "Slint software renderer (MinimalSoftwareWindow) from crates/app/ui at scale 1.5, 1380x960 resized to 920x640; Slint-drawn title bar, no Windows frame or shadow",
   "sample_data": "made-up figures for the shot (ISP VNPT, 318/7/42 engine counts, Cloudflare at 18 ms over HTTP/3, ad blocking Pro, CUBIC); version label 1.4.0",
@@ -18,5 +18,6 @@
   ],
   "dpi_scale": 1.5,
   "captured_at": "2026-12-16T10:20:46Z",
-  "behavior": "Screenshot proves appearance only; it is not a capture of the app running on Windows"
+  "behavior": "Screenshot proves appearance only; it is not a capture of the app running on Windows",
+  "ip_masked": true
 }
