@@ -129,14 +129,29 @@ yeager/
   `netsh int tcp set supplemental`, cùng với pacing profile.
 - **Tự động:** ping 1.1.1.1 và 8.8.8.8; đường truyền sạch, ổn định dùng CUBIC;
   mất gói, dao động hoặc đường xa dùng BBRv2.
-- **Chẩn đoán:** tải có giới hạn thời gian từ `speed.cloudflare.com` với từng
-  thuật toán, so sánh băng thông và độ trễ khi tải, rồi đề xuất thuật toán tốt
-  nhất.
+- **Tự động** chỉ tính là mất gói khi mất từ hai phản hồi trở lên, bỏ qua máy
+  đích chặn ICMP và lấy độ dao động từ máy đích ổn định nhất.
+- **Chẩn đoán:** tải lên có giới hạn thời gian (`POST /__up`) tới
+  `speed.cloudflare.com` với từng thuật toán, hai vòng với vòng sau đảo thứ tự,
+  so sánh băng thông và độ trễ khi tải, rồi đề xuất thuật toán tốt nhất (thuật
+  toán nghẽn chỉ điều tiết dữ liệu máy này gửi đi). Chấm hạng mức tăng độ trễ
+  khi tải từ A đến F (bufferbloat) và có thể hủy; ứng dụng hủy nó khi thoát.
+- **Kiểm tra độ trễ:** ping router của card mạng trên tuyến ra Internet
+  (`GetBestInterface`), 1.1.1.1 và 8.8.8.8, và Cloudflare qua IPv6 khi có tuyến
+  IPv6; tìm path MTU bằng ping không phân mảnh.
+- **Sức khoẻ TCP** (`health.rs`): đọc tự động điều chỉnh cửa sổ nhận, RSS và
+  initial RTO từ `netsh`, đặt về mặc định của Windows sau khi lưu
+  `tcp-health-backup.json`, và có thể trả bản lưu đó lại. Các giá trị này không
+  được hoàn tác khi thoát hay gỡ cài đặt, vì chúng là mặc định của Windows.
+- Áp dụng, khôi phục và đặt lại mang số thế hệ, nên bật tắt nhanh sẽ dừng ở
+  trạng thái được yêu cầu sau cùng. `netsh`, `powercfg` và `schtasks` chạy từ
+  System32 bằng đường dẫn đầy đủ.
 - Sao lưu thuật toán và pacing gốc vào `tcp-backup.json` trước lần thay đổi đầu
   tiên; `restore()` trả lại; *Khôi phục mặc định Windows* khôi phục bản sao lưu,
   hoặc nếu không có thì đặt CUBIC và tắt pacing.
 - Quản lý `Config` (`%LOCALAPPDATA%\Yeager\config.json`, ghi nguyên tử) và tác
-  vụ đăng nhập có quyền quản trị dùng cho khởi động cùng Windows.
+  vụ đăng nhập có quyền quản trị dùng cho khởi động cùng Windows, chỉ tạo cho
+  exe nằm trong Program Files.
 
 ### hange — DNS mã hóa
 

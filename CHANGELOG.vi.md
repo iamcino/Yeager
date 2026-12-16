@@ -8,12 +8,16 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-16
+
 ### Thêm
 - Trang Chặn quảng cáo với biểu tượng riêng: chọn mức danh sách chặn HaGeZi, bật thêm chặn trang độc hại và xem lần cập nhật gần nhất. Tính năng chạy qua DNS mã hóa và mặc định tắt.
 - DNS cục bộ trả lời tên bị chặn ngay trên máy theo danh sách HaGeZi, tải mỗi ngày qua HTTPS. Một danh sách tải hoặc nạp lỗi thì danh sách còn lại vẫn chạy, và lỗi hiện trên trang.
 - Thêm ba nhà cung cấp DNS mã hóa: Quad9, Control D và OpenDNS, đủ sáu nhà cung cấp.
 - Trang TCP chấm hạng bufferbloat từ A đến F sau khi chẩn đoán, gợi ý bật SQM hoặc QoS trên router khi từ hạng C trở xuống, và có thể hủy chẩn đoán đang chạy.
 - Mục kiểm tra thiết lập TCP của Windows trên trang TCP tìm các thiết lập mà công cụ "tăng tốc mạng" hay làm sai (tự động điều chỉnh cửa sổ nhận, Receive-Side Scaling, initial RTO), đặt lại về mặc định của Windows và có thể hoàn tác.
+- Kiểm tra độ trễ trên trang TCP nay ping thêm qua IPv6 khi kết nối có tuyến IPv6, tìm gói lớn nhất kết nối chuyển được (path MTU) và ping router của đúng card mạng bạn dùng ra Internet.
+- Chế độ độ trễ thấp nay chỉnh cả card mạng di động (WWAN).
 
 ### Thay đổi
 - Giao diện gọn hơn trên token mới của Cino-UI: font Inter, lưới khoảng cách đều, tiêu đề trang lớn hơn và hàng tiêu đề hợp nhất theo phong cách macOS, vẫn giữ nút caption chuẩn Windows và Snap Layouts. Ghi chú cuối trang Giấy phép nay ghi font Inter.
@@ -30,6 +34,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Phụ thuộc được làm mới hằng ngày: một tác vụ định kỳ nâng mọi crate lên bản tương thích mới nhất và Rust lên bản stable mới nhất, rồi mở một pull request để duyệt. Bản build nay dùng Rust 1.100.1.
 - Biểu tượng khay và menu của nó dùng bản mới tray-icon 0.28 và muda 0.22, phần gọi API Windows chuyển lên windows-sys 0.101.
 - Cino-UI lên bản main đã hợp nhất 84f74b7, phần gọi API Windows của nó dùng windows-sys 0.101.
+- Khởi động cùng Windows chỉ bật được cho bản cài bằng bộ cài, trong Program Files. Bản portable giải thích lý do, để không chương trình nào khác mượn được quyền quản trị của nó.
+- Chế độ Tự động trên trang TCP chọn cẩn thận hơn: máy đích chặn ICMP được bỏ qua, mất một phản hồi không còn bị tính là mất gói, và độ dao động lấy từ máy đích ổn định nhất.
 
 ### Sửa lỗi
 - Khi bật Split DNS, truy vấn có thể lọt ra DNS thường của router, và một tên nội bộ không phân giải được có thể bị hỏi lại qua máy chủ DNS mã hóa công cộng.
@@ -37,9 +43,18 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Câu trả lời "không tồn tại" được lưu đúng thời gian máy chủ cho phép, phản hồi không còn kèm tùy chọn app không yêu cầu, và câu trả lời chậm hoặc sai từ DNS nội bộ được xử lý đúng.
 - So sánh và chuyển đổi nhà cung cấp nhanh và chính xác hơn, phát hiện mạng chạy song song.
 - Khi engine tự dừng vì lỗi bên trong, công tắc engine nay tắt theo, cả trong cửa sổ lẫn khay hệ thống, và nhật ký cho biết chuyện gì đã xảy ra. Trước đây nó vẫn hiện là đang bật dù kết nối không còn đi qua engine.
+- Hồ sơ Tự động của engine không còn làm hỏng kết nối bảo mật tới các trang có phần đệm trong lời chào TLS. Levi nay chỉ đổi chỗ chia đoạn TCP, không bao giờ đổi bản ghi TLS.
+- Engine dừng gọn gàng: gửi nốt các gói còn giữ trước khi đóng, và nếu một phần của nó lỗi, lưu lượng đi qua nguyên vẹn thay vì bị treo.
+- Lệnh reset do chính máy chủ gửi luôn được cho qua, và địa chỉ trong 100.64.0.0/10, dùng cho CGNAT và VPN mesh như NetBird hay Tailscale, nay được coi là nội bộ và đi thẳng.
+- Bật rồi tắt tinh chỉnh TCP thật nhanh nay dừng ở đúng trạng thái bạn chọn sau cùng.
+- Khôi phục thiết lập TCP và độ trễ thấp an toàn hơn: tiết kiệm điện Wi-Fi trở về đúng gói điện năng ban đầu, thiết lập khác kiểu mong đợi được để nguyên thay vì bị xoá, và card mạng cần khởi động lại sẽ báo rõ.
+- Chẩn đoán khi tinh chỉnh TCP đang tắt không còn để lại tệp sao lưu, và tệp sao lưu hỏng được thay mới.
 
 ### Bảo mật
 - Nâng serde_json, url và pulldown-cmark qua các cảnh báo đã biết (RUSTSEC-2026-0649, -0650, -0659, -0592, -0433), thay các bản serde đã bị gỡ, và CI nay báo lỗi khi có lỗ hổng RustSec đã biết.
+- Tệp driver mạng của engine được so từng byte với bản đóng gói trong Yeager trước khi nạp, và được giữ ở chế độ chỉ đọc khi engine chạy.
+- Các công cụ Windows mà Yeager gọi (netsh, powercfg, schtasks) được chạy từ System32 bằng đường dẫn đầy đủ.
+- Bộ cài nay được ký bằng cùng chứng chỉ với yeager.exe và có trong SHA256SUMS.txt.
 
 ## [1.3.9] - 2026-12-15
 
@@ -356,7 +371,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.9...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/iamcino/Yeager/compare/v1.3.9...v1.4.0
 [1.3.9]: https://github.com/iamcino/Yeager/compare/v1.3.8...v1.3.9
 [1.3.8]: https://github.com/iamcino/Yeager/compare/v1.3.7...v1.3.8
 [1.3.7]: https://github.com/iamcino/Yeager/compare/v1.3.6...v1.3.7

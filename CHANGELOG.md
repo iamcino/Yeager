@@ -8,12 +8,16 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-16
+
 ### Added
 - An Ad blocking page with its own icon: pick a HaGeZi blocklist level, add malicious-site protection and see when the list was last updated. It works through encrypted DNS and stays off until you turn it on.
 - The local DNS resolver answers blocked names on your computer from the HaGeZi lists, downloaded daily over HTTPS. A list that fails to download or load keeps the other one working and shows the error on the page.
 - Three more encrypted DNS providers: Quad9, Control D and OpenDNS, for six in total.
 - The TCP page grades bufferbloat A to F after a diagnosis, with a tip to turn on SQM or QoS on the router at C or worse, and a running diagnosis can be cancelled.
 - A Windows TCP settings check on the TCP page finds settings that "speed up your Internet" tools often break (receive window auto-tuning, Receive-Side Scaling, initial RTO), sets them back to the Windows defaults and can undo that.
+- The latency check on the TCP page also pings over IPv6 when your connection has an IPv6 route, finds the largest packet your connection carries (path MTU) and pings the router of the adapter you actually use for the Internet.
+- Low latency mode now also tunes mobile broadband (WWAN) adapters.
 
 ### Changed
 - A cleaner look built on Cino-UI's new tokens: the Inter typeface, a steady spacing grid, larger page titles and a unified title row with macOS-style spacing that keeps standard Windows caption buttons and Snap Layouts. The license note at the end of the License page now names Inter.
@@ -30,6 +34,8 @@ All notable changes to Yeager are documented here. The format follows
 - Dependencies refresh daily: a scheduled job moves every crate to its newest compatible release and the Rust pin to the newest stable, then opens one pull request for review. The build now uses Rust 1.100.1.
 - The tray icon and its menu use the current tray-icon 0.28 and muda 0.22, and the Windows API bindings move to windows-sys 0.101.
 - Cino-UI moves to the landed main 84f74b7, whose Windows API bindings use windows-sys 0.101.
+- Start with Windows can only be turned on for a copy installed with the installer, in Program Files. The portable copy explains why, so no other program can borrow its administrator rights.
+- Auto on the TCP page picks more carefully: a ping target that blocks ICMP is ignored, a single lost reply no longer counts as loss, and jitter comes from the steadiest target.
 
 ### Fixed
 - With Split DNS on, lookups could leak to the router's plain DNS, and a local name that failed to resolve could be retried over the public encrypted DNS server.
@@ -37,9 +43,18 @@ All notable changes to Yeager are documented here. The format follows
 - Negative answers are cached for the time the server allows, replies no longer carry options the app did not ask for, and slow or mismatched answers from local resolvers are handled correctly.
 - Provider comparison and failover are faster and more accurate, and network detection runs in parallel.
 - When the engine stops itself after an internal error, its switch now turns off, in the window and the tray, and the log says what happened. Before, it kept showing as on while connections no longer went through it.
+- The engine's Auto profile no longer breaks secure connections to sites whose TLS greeting carries padding. Levi now only changes where TCP segments are split, never the TLS records themselves.
+- The engine stops cleanly: it sends on the packets it still holds before closing, and if part of it fails, traffic passes through unchanged instead of stalling.
+- A reset sent by the real server is always let through, and addresses in 100.64.0.0/10, used by carrier-grade NAT and mesh VPNs such as NetBird or Tailscale, now count as local and go straight through.
+- Turning TCP tuning on and off quickly now ends in the state you picked last.
+- Restoring TCP and low latency settings is safer: Wi-Fi power saving goes back to the plan it came from, a setting of an unexpected type is left alone instead of deleted, and an adapter that needs a restart says so.
+- A diagnosis run with TCP tuning off no longer leaves a backup file behind, and a damaged backup is replaced.
 
 ### Security
 - Updated serde_json, url and pulldown-cmark past known advisories (RUSTSEC-2026-0649, -0650, -0659, -0592, -0433), replaced yanked serde releases, and CI now fails on any known RustSec vulnerability.
+- The engine's network driver files are checked byte for byte against the copies built into Yeager before they load, and are held read-only while the engine runs.
+- The Windows tools Yeager runs (netsh, powercfg, schtasks) are started from System32 by full path.
+- The installer is now signed with the same certificate as yeager.exe and listed in SHA256SUMS.txt.
 
 ## [1.3.9] - 2026-12-15
 
@@ -356,7 +371,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.3.9...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/iamcino/Yeager/compare/v1.3.9...v1.4.0
 [1.3.9]: https://github.com/iamcino/Yeager/compare/v1.3.8...v1.3.9
 [1.3.8]: https://github.com/iamcino/Yeager/compare/v1.3.7...v1.3.8
 [1.3.7]: https://github.com/iamcino/Yeager/compare/v1.3.6...v1.3.7

@@ -93,7 +93,7 @@ one reappears or is referenced again.
 2. Write the entry in both `CHANGELOG.md` and `CHANGELOG.vi.md` under a
    `## [x.y.z] - YYYY-MM-DD` heading. The release notes are taken from these.
 3. Merge to GitHub `master` and wait for the `CI` workflow to pass: `check`, the junk guard and the master-only author guard.
-4. Push the `v<version>` tag to GitHub, or run the `Release` workflow manually with the tag. `.github/workflows/release.yml` builds, signs and publishes the GitHub release, with notes generated from both changelogs.
+4. Push the `v<version>` tag to GitHub, or run the `Release` workflow manually with the tag. `.github/workflows/release.yml` builds `yeager.exe` and the installer, signs both, and publishes the GitHub release with notes generated from both changelogs.
 5. From the Garen-PC lane run `python tools\mirror-to-gitlab.py -Push`. It
    fast-forwards GitLab `master`, pushes the new `v*` tag, and mirrors the
    release assets, then asserts both tips are equal. A dry run (no `-Push`)
@@ -103,8 +103,9 @@ one reappears or is referenced again.
 
 Every release ships the same set of files on both sites: `Yeager-Setup-<version>.exe`,
 `Yeager-<version>-portable-x64.zip`, the bare `yeager.exe` the in-app updater
-downloads, `SHA256SUMS.txt`, the `*-signature.json` reports,
-`Yeager-codesign.cer`, `LICENSE` and `THIRD-PARTY-NOTICES.md`. On GitHub a
+downloads, `SHA256SUMS.txt` (covering the exe, the zip and the installer),
+`LICENSE` and `THIRD-PARTY-NOTICES.md`. The public certificate stays in the repository
+at `docs/signing/Yeager-codesign.cer`. On GitHub a
 VirusTotal report (`virustotal-v<version>.json`) is added afterwards.
 
 

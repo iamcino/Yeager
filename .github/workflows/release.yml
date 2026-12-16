@@ -122,6 +122,44 @@ jobs:
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "ZIPNAME=$zipName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      # The installer wraps the signed yeager.exe from dist\, is signed with
+      # the same certificate (sign.py checks the pinned thumbprint), and
+      # SHA256SUMS.txt is written again so it lists the installer too.
+      # The updater reads only the yeager.exe line.
+      - name: Build and sign installer
+        shell: powershell
+        env:
+          CODESIGN_PFX_BASE64: ${{ secrets.CODESIGN_PFX_BASE64 }}
+          CODESIGN_PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $setup = "Yeager-Setup-$env:VERSION.exe"
+          $numeric = ($env:VERSION -replace '-.*$', '') + '.0'
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup install failed' }
+          }
+          & $iscc "/DAppVersion=$env:VERSION" "/DNumericVersion=$numeric" installer\setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path "dist/$setup")) { throw "dist/$setup missing after ISCC" }
+          $pfx = Join-Path $env:RUNNER_TEMP "yeager-setup-$env:GITHUB_RUN_ID.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CODESIGN_PFX_BASE64))
+          try {
+            $env:CODESIGN_PROJECT_NAME = 'Yeager'
+            python tools/signing/sign.py -Path "dist/$setup" -PfxPath $pfx
+            if ($LASTEXITCODE -ne 0) { throw "sign.py failed on the installer with exit code $LASTEXITCODE" }
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
+          $lines = @()
+          foreach ($name in @('yeager.exe', $env:ZIPNAME, $setup)) {
+            $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
+            $lines += "$hash  $name"
+          }
+          ($lines -join "`n") + "`n" | Set-Content -Path dist/SHA256SUMS.txt -NoNewline
+          "SETUPNAME=$setup" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       # Prevention, not detection: the release body is generated from the
       # changelog EN+VI sections at publish time. A missing or empty
       # version section fails here, before any release is created - a
@@ -143,7 +181,11 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Continue'
-          gh release create $env:TAG dist/yeager.exe "dist/$env:ZIPNAME" dist/SHA256SUMS.txt `
+          $assets = @('dist/yeager.exe', "dist/$env:ZIPNAME", "dist/$env:SETUPNAME", 'dist/SHA256SUMS.txt')
+          foreach ($extra in @('dist/LICENSE', 'dist/THIRD-PARTY-NOTICES.md')) {
+            if (Test-Path $extra) { $assets += $extra }
+          }
+          gh release create $env:TAG @assets `
             --title "Yeager $env:VERSION" --notes-file dist/release-notes.md
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
 

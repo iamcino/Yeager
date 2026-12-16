@@ -130,14 +130,29 @@ yeager/
   `netsh int tcp set supplemental`, plus the pacing profile.
 - **Auto:** pings 1.1.1.1 and 8.8.8.8; a clean, stable link gets CUBIC, loss,
   jitter or a long path gets BBRv2.
-- **Diagnose:** a timed download from `speed.cloudflare.com` with each
-  candidate, comparing throughput and latency under load, then suggests the
-  best.
+- **Auto** needs two or more lost echoes before it counts loss, ignores a
+  target that blocks ICMP and takes jitter from the steadiest target.
+- **Diagnose:** timed uploads (`POST /__up`) to `speed.cloudflare.com` with
+  each candidate, two rounds with the second reversed, comparing throughput
+  and latency under load, then suggests the best (a congestion controller only
+  paces what this PC sends). It grades the latency rise under load A to F
+  (bufferbloat) and can be cancelled; the app cancels it on exit.
+- **Latency check:** pings the router of the adapter on the Internet route
+  (`GetBestInterface`), 1.1.1.1 and 8.8.8.8, and Cloudflare over IPv6 when
+  there is an IPv6 route; finds the path MTU with don't-fragment pings.
+- **TCP health** (`health.rs`): reads receive window auto-tuning, RSS and the
+  initial RTO from `netsh`, fixes them to Windows' defaults after saving
+  `tcp-health-backup.json`, and can put that copy back. These are not undone
+  on exit or uninstall, since they are Windows' own defaults.
+- Apply, restore and reset carry a generation number, so quick toggles end in
+  the state asked for last. `netsh`, `powercfg` and `schtasks` run from
+  System32 by full path.
 - Backs up the original provider and pacing to `tcp-backup.json` before the
   first change; `restore()` puts them back; *Restore Windows defaults* restores
   the backup or, without one, CUBIC with pacing off.
 - Owns the persisted `Config` (`%LOCALAPPDATA%\Yeager\config.json`, written
-  atomically) and the elevated logon scheduled task used for launch at login.
+  atomically) and the elevated logon scheduled task used for launch at login,
+  which is only created for an exe in Program Files.
 
 ### hange — encrypted DNS
 

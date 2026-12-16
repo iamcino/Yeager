@@ -1,0 +1,159 @@
+# Installer upgrade journey on a clean Windows runner: install the released
+# 1.3.9 (or any older tag), install this branch's build over it, then uninstall
+# and check nothing is left behind. Publishes nothing; the installer built here
+# is unsigned and kept as a 7-day test artifact only.
+#
+# Interactive checks (opening the window, DNS on/off, Erwin diagnosis, Levi
+# Auto) are not run here; they are verified after release from user feedback.
+
+name: Installer upgrade
+
+on:
+  pull_request:
+    paths:
+      - "installer/**"
+      - "Cargo.toml"
+      - ".github/workflows/installer-upgrade.yml"
+  workflow_dispatch:
+    inputs:
+      from_tag:
+        description: "Released version to upgrade from, for example v1.3.9"
+        required: false
+        default: "v1.3.9"
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: Install old, upgrade, uninstall
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      FROM_TAG: ${{ github.event.inputs.from_tag || 'v1.3.9' }}
+      GH_TOKEN: ${{ github.token }}
+      APP_ID_KEY: 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B7E8C3A1-4F2D-4E8A-9C1B-3D5F7A8E2B4C}_is1'
+      SIGN_THUMB: 9131F99C0B198E81FBA0F5818D0637B4A14D4CF1
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read Rust pin
+        id: rust
+        shell: pwsh
+        run: |
+          $m = Select-String -Path rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if (-not $m) { throw 'rust-toolchain.toml has no channel' }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value ("channel=" + $m.Matches[0].Groups[1].Value)
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ steps.rust.outputs.channel }}
+
+      - name: Build release exe
+        shell: powershell
+        run: cargo build --locked --release -p yeager
+
+      - name: Build installer (unsigned)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cargo = Get-Content Cargo.toml -Raw
+          if ($cargo -notmatch '(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"') { throw 'No workspace version in Cargo.toml' }
+          $version = $Matches[1]
+          $numeric = ($version -replace '-.*$', '') + '.0'
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/yeager.exe dist/yeager.exe
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup install failed' }
+          }
+          & $iscc "/DAppVersion=$version" "/DNumericVersion=$numeric" installer\setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path "dist/Yeager-Setup-$version.exe")) { throw 'installer missing' }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Download and check the released installer
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $from = $env:FROM_TAG.TrimStart('v')
+          New-Item -ItemType Directory -Force old | Out-Null
+          gh release download $env:FROM_TAG --repo $env:GITHUB_REPOSITORY --pattern "Yeager-Setup-$from.exe" --dir old
+          if ($LASTEXITCODE -ne 0) { throw "cannot download Yeager-Setup-$from.exe" }
+          $sig = Get-AuthenticodeSignature "old/Yeager-Setup-$from.exe"
+          $thumb = if ($sig.SignerCertificate) { $sig.SignerCertificate.Thumbprint } else { '' }
+          Write-Host "Signature status $($sig.Status), signer thumbprint $thumb"
+          # Installers up to 1.3.9 were uploaded unsigned (only yeager.exe
+          # inside is signed), so an unsigned one is a warning. A signature
+          # from any other certificate stops the run.
+          if ($sig.Status -eq 'NotSigned') {
+            Write-Host "::warning::Yeager-Setup-$from.exe is not signed"
+          } elseif ($thumb -ne $env:SIGN_THUMB) {
+            throw "released installer is signed by $thumb, not the Yeager certificate"
+          }
+          "FROM=$from" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install the released version
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = Start-Process "old/Yeager-Setup-$env:FROM.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/LOG=old-install.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "old installer exit code $($p.ExitCode)" }
+          $reg = Get-ItemProperty $env:APP_ID_KEY
+          Write-Host "Installed $($reg.DisplayName) $($reg.DisplayVersion) at $($reg.InstallLocation)"
+          if ($reg.DisplayVersion -ne $env:FROM) { throw "DisplayVersion $($reg.DisplayVersion), expected $env:FROM" }
+          $exe = Join-Path $reg.InstallLocation 'yeager.exe'
+          if (-not (Test-Path $exe)) { throw 'yeager.exe missing after install' }
+          "INSTALL_DIR=$($reg.InstallLocation)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install this build over it
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = Start-Process "dist/Yeager-Setup-$env:VERSION.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/LOG=new-install.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "new installer exit code $($p.ExitCode)" }
+          $reg = Get-ItemProperty $env:APP_ID_KEY
+          Write-Host "Now $($reg.DisplayName) $($reg.DisplayVersion) at $($reg.InstallLocation)"
+          if ($reg.DisplayVersion -ne $env:VERSION) { throw "DisplayVersion $($reg.DisplayVersion), expected $env:VERSION" }
+          if ($reg.InstallLocation -ne $env:INSTALL_DIR) { throw 'upgrade moved the install folder' }
+          $copies = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+            ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like 'Yeager*' })
+          if ($copies.Count -ne 1) { throw "expected one Yeager entry in Apps, found $($copies.Count)" }
+          $exe = Join-Path $env:INSTALL_DIR 'yeager.exe'
+          $info = (Get-Item $exe).VersionInfo
+          Write-Host "yeager.exe ProductVersion $($info.ProductVersion), FileVersion $($info.FileVersion)"
+          if ($info.ProductVersion -notlike "$env:VERSION*") { throw "installed exe reports $($info.ProductVersion), expected $env:VERSION" }
+          $built = (Get-FileHash dist/yeager.exe -Algorithm SHA256).Hash
+          $installed = (Get-FileHash $exe -Algorithm SHA256).Hash
+          if ($built -ne $installed) { throw 'installed yeager.exe differs from the built one' }
+
+      - name: Uninstall and check it is clean
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $uninst = Join-Path $env:INSTALL_DIR 'unins000.exe'
+          Start-Process $uninst -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=uninstall.log' -Wait | Out-Null
+          $deadline = (Get-Date).AddSeconds(90)
+          while ((Test-Path $env:APP_ID_KEY) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
+          if (Test-Path $env:APP_ID_KEY) { throw 'uninstall entry still present' }
+          while ((Test-Path (Join-Path $env:INSTALL_DIR 'yeager.exe')) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
+          if (Test-Path (Join-Path $env:INSTALL_DIR 'yeager.exe')) { throw 'yeager.exe still present' }
+          if (Get-Process yeager -ErrorAction SilentlyContinue) { throw 'yeager.exe still running' }
+          $task = Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like '*Yeager*' }
+          if ($task) { throw "logon task left behind: $($task.TaskName)" }
+          # Fail open: no adapter may be left pointing at the local resolver.
+          $loop = Get-DnsClientServerAddress | Where-Object { $_.ServerAddresses -contains '127.0.0.1' -or $_.ServerAddresses -contains '::1' }
+          if ($loop) { throw "DNS still points at the local resolver on: $($loop.InterfaceAlias -join ', ')" }
+          Resolve-DnsName github.com -Type A -ErrorAction Stop | Out-Null
+          Write-Host 'PASS install, upgrade and uninstall'
+
+      - name: Upload logs and the unsigned test installer
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-upgrade-${{ github.sha }}
+          path: |
+            *.log
+            dist/Yeager-Setup-*.exe
+          retention-days: 7
