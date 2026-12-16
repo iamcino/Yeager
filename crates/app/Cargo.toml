@@ -23,7 +23,7 @@ cino-ui = { version = "=0.4.9", features = ["winit"] }
 tray-icon.workspace = true
 muda.workspace = true
 cino-ui = { version = "=0.4.9", features = ["windows", "renderer-software"] }
-windows-sys = { version = "0.59", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",

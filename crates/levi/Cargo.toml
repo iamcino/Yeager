@@ -16,7 +16,7 @@ path = "src/lib.rs"
 
 [dependencies]
 common.workspace = true
-windows-sys = { version = "0.59", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
 ] }
