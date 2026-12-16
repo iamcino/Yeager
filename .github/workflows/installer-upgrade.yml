@@ -84,7 +84,14 @@ jobs:
           $sig = Get-AuthenticodeSignature "old/Yeager-Setup-$from.exe"
           $thumb = if ($sig.SignerCertificate) { $sig.SignerCertificate.Thumbprint } else { '' }
           Write-Host "Signature status $($sig.Status), signer thumbprint $thumb"
-          if ($thumb -ne $env:SIGN_THUMB) { throw "released installer is not signed with the Yeager certificate" }
+          # Installers up to 1.3.9 were uploaded unsigned (only yeager.exe
+          # inside is signed), so an unsigned one is a warning. A signature
+          # from any other certificate stops the run.
+          if ($sig.Status -eq 'NotSigned') {
+            Write-Host "::warning::Yeager-Setup-$from.exe is not signed"
+          } elseif ($thumb -ne $env:SIGN_THUMB) {
+            throw "released installer is signed by $thumb, not the Yeager certificate"
+          }
           "FROM=$from" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Install the released version
