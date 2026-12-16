@@ -337,7 +337,7 @@ export component MainWindow inherits Window {
 
                 SidebarMenuItem {
                     text: Lang.t("Trang chính", "Home");
-                    icon: Icons.home;
+                    icon: Icons.pack-home;
                     selected: root.page == 0;
                     dot: root.engine-active ? Theme.success : transparent;
                     clicked => { root.page = 0; }
@@ -530,8 +530,7 @@ export component MainWindow inherits Window {
                                         }
                                         SummaryCard {
                                             width: cards.cell;
-                                            icon: Icons.refresh;
-                                            icon-color: Theme.label2;
+                                            icon: Icons.pack-network;
                                             title: Lang.t("Mạng", "Network");
                                             detail: "IPv4 " + root.net-public4 + "\nIPv6 " + root.net-public6;
                                             badge: root.net-busy ? Lang.t("Đang kiểm tra…", "Checking…") : "";
@@ -677,7 +676,7 @@ export component MainWindow inherits Window {
                                     RowSeparator { }
                                     LinkRow {
                                         title: Lang.t("Giấy phép", "License");
-                                        icon: Icons.file.asset;
+                                        icon: Icons.pack-license.asset;
                                         subtitle: root.license-label;
                                         clicked => { root.page = 6; }
                                     }

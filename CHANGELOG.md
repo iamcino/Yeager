@@ -19,6 +19,7 @@ All notable changes to Yeager are documented here. The format follows
 - The window uses rounded corners drawn by Windows 11 on machines with a real graphics card, and keeps the classic shape elsewhere.
 - The DNS page shows the official logos of Cloudflare, AdGuard DNS and Quad9, taken unaltered from each provider's own published files, with a light and a dark version; Google Public DNS, Control D and OpenDNS are shown by name.
 - The About section on the General page now opens with the app icon, name, version, a one-line description and the author, followed by links to GitHub, GitLab and the license. The license page title reads "General › License", like the Windows 11 Settings breadcrumb, and the text sits on a card.
+- Sidebar and Home icons are now drawn as vectors, so their edges stay smooth at every display scale. Home gets a filled house in the same style as the other sidebar icons, the Network card a router icon and the License row a document with a ribbon.
 
 ## [1.3.9] - 2026-12-15
 

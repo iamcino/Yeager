@@ -19,6 +19,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Cửa sổ dùng góc bo mịn do Windows 11 vẽ trên máy có card đồ hoạ thật, các máy khác giữ dạng cũ.
 - Trang DNS hiện logo chính thức của Cloudflare, AdGuard DNS và Quad9, lấy nguyên từ file do chính các bên công bố, có bản sáng và bản tối; Google Public DNS, Control D và OpenDNS hiện bằng tên.
 - Phần Thông tin trong trang Chung mở đầu bằng biểu tượng, tên, phiên bản, một dòng giới thiệu và tác giả, tiếp theo là liên kết GitHub, GitLab và giấy phép. Tiêu đề trang giấy phép dạng "Chung › Giấy phép" như breadcrumb của Windows 11 Settings, nội dung nằm trên một thẻ.
+- Icon thanh bên và Trang chính nay vẽ dạng vector nên mép mượt ở mọi mức thu phóng. Trang chính có icon ngôi nhà tô màu cùng kiểu với các icon khác, thẻ Mạng có icon bộ định tuyến, mục Giấy phép có icon tài liệu kèm ruy băng.
 
 ## [1.3.9] - 2026-12-15
 
