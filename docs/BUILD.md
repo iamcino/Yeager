@@ -19,7 +19,7 @@ python build.py                      # builds and copies the app to dist\yeager.
 
 cargo build --release            # target\release\yeager.exe
 cargo build --release -p levi    # target\release\levi.exe, the command-line engine
-cargo test --workspace --exclude levi
+cargo test --workspace
 ```
 
 The `yeager` tests need an administrator shell, because the test binary

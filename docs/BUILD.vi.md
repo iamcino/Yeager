@@ -19,7 +19,7 @@ python build.py                      # build và chép ứng dụng ra dist\yeag
 
 cargo build --release            # target\release\yeager.exe
 cargo build --release -p levi    # target\release\levi.exe, engine bản dòng lệnh
-cargo test --workspace --exclude levi
+cargo test --workspace
 ```
 
 Test của `yeager` cần cửa sổ dòng lệnh có quyền Admin, vì file test mang cùng
