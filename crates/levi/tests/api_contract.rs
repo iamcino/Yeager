@@ -1,5 +1,26 @@
 use common::{Config, Scope};
+use std::sync::Mutex;
 use std::time::Instant;
+
+// `levi::start`/`stop`/`is_running` drive process-global engine state, and
+// libtest runs tests in this binary on parallel threads. The two lifecycle
+// tests below therefore hold this lock for their whole start/stop/assert
+// sequence: without it, `test_stop_when_not_started` can legitimately call
+// `stop()` between the lifecycle test's `start()` and its `is_running()`
+// assertion and flip the result - the CI failure at line 83 in run
+// 49728085690 (reproduced locally at lines 66/71/83/93). The product
+// `LIFECYCLE` mutex serializes individual start/stop calls; it cannot make
+// a multi-call test sequence atomic, so exclusion belongs here. Locking is
+// poison-tolerant so a panicking lifecycle test cannot cascade into the
+// other test. The remaining tests do not touch engine state and stay
+// parallel.
+static LIFECYCLE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_lifecycle_tests() -> std::sync::MutexGuard<'static, ()> {
+    LIFECYCLE_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 #[test]
 fn test_tls_sni_parsing() {
@@ -46,6 +67,7 @@ fn test_tls_sni_parsing() {
 
 #[test]
 fn test_stop_when_not_started() {
+    let _guard = lock_lifecycle_tests();
     // Calling stop when not started must be safe and never hang or panic
     levi::stop();
     assert!(!levi::is_running());
@@ -53,6 +75,7 @@ fn test_stop_when_not_started() {
 
 #[test]
 fn test_api_contract_lifecycle() {
+    let _guard = lock_lifecycle_tests();
     let mut cfg = Config::default();
     cfg.scope = Scope::All;
 
