@@ -8,6 +8,14 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thay đổi
+- Cino-UI 0.6.0: giao diện tối dùng màu xám than của Windows 11 thay cho nền gần đen pha xanh, giao diện sáng dùng màu nền xám của Windows 11.
+- Cửa sổ không thu hẹp được nhỏ hơn mức trang chính cần, nên địa chỉ IPv6 công cộng trên thẻ Mạng luôn nằm trên một dòng, kể cả khi dài nhất. Cột Mạng ở trang chính được tính đủ rộng cho địa chỉ đó, chiều rộng tối thiểu khoảng 960 px.
+
+### Sửa lỗi
+- Các nhãn dưới trạng thái ở trang chính (nhà mạng, DNS, chặn quảng cáo) không còn tràn khỏi khung khi tên dài: nhãn xuống dòng và khung tự cao lên cho vừa.
+- Nhãn Split DNS nay hiện đúng dấu tiếng Việt.
+
 ## [1.4.0] - 2026-12-16
 
 ### Thêm
