@@ -32,4 +32,4 @@ strip = true
 # Native minimize and maximize fixes in published kit 0.4.6.
 # Pin the tested main commit; keep all cino-ui edges identical.
 [patch.crates-io]
-cino-ui = { git = "https://github.com/iamcino/Cino-UI.git", rev = "9dd06ebbe759278b9a12ca12b76eb4138c42c5f2" }
+cino-ui = { git = "https://github.com/iamcino/Cino-UI.git", rev = "6d9d408594a1041254faf5cec680f22d546de2c6" }

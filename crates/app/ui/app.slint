@@ -692,14 +692,6 @@ export component MainWindow inherits Window {
                             top-inset: Theme.sp-1;
                             description: root.license-label;
                             VerticalLayout {
-                                spacing: Theme.sp-4;
-                                HorizontalLayout {
-                                    alignment: start;
-                                    PillButton {
-                                        text: Lang.t("‹ Chung", "‹ General");
-                                        clicked => { root.page = 1; }
-                                    }
-                                }
                                 Rectangle {
                                     background: Theme.group;
                                     border-radius: Theme.r-group;
@@ -1404,6 +1396,8 @@ export component MainWindow inherits Window {
                 maximized: root.maximized;
                 show-maximize: true;
                 title: root.page-titles[root.page];
+                // The license is a sub-page of General: "Chung › Giấy phép".
+                title-parent: root.page == 6 ? root.page-titles[1] : "";
                 title-alignment: TextHorizontalAlignment.left;
                 title-inset: root.side-w + max(Theme.sp-6, (parent.width - root.side-w - Theme.content-max) / 2);
                 title-size: Theme.fs-title;
