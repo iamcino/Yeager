@@ -317,6 +317,13 @@ pub struct Config {
     /// Whether the one-time upgrade prompt has been dismissed.
     #[serde(default)]
     pub dns_split_upgrade_prompt_dismissed: bool,
+    /// Block ads and trackers in the local DNS with a HaGeZi list.
+    pub blocklist_enabled: bool,
+    /// HaGeZi list id: light, multi, pro.mini, pro, pro.plus.mini, pro.plus,
+    /// ultimate.mini or ultimate.
+    pub blocklist_list: String,
+    /// Also block malicious domains (HaGeZi TIF mini).
+    pub blocklist_tif: bool,
 }
 
 /// Default for boolean fields that should be on when the key is absent.
@@ -362,6 +369,9 @@ impl Default for Config {
             dns_split_tailscale_enabled: true,
             dns_lan_custom_server: None,
             dns_split_upgrade_prompt_dismissed: false,
+            blocklist_enabled: false,
+            blocklist_list: "pro".to_string(),
+            blocklist_tif: false,
         }
     }
 }

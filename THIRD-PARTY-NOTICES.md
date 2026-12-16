@@ -72,6 +72,19 @@ a complete, per-crate list with full texts, run
 and BSL notices require keeping each crate's copyright line, which these tools
 collect.
 
+## Data downloaded at runtime (not shipped)
+
+### HaGeZi DNS Blocklists
+
+- **Use:** the optional ad and tracker blocking. Off by default; when you turn
+  it on, Yeager downloads the list you pick (the `wildcard/*-onlydomains.txt`
+  files) into `%LOCALAPPDATA%\Yeager\blocklists` and refreshes it daily. The
+  lists are not part of `yeager.exe` or the installer and are used unmodified.
+- **Copyright:** © Gerd Hagezi and contributors
+- **License:** GNU General Public License v3. See
+  [`licenses/GPL-3.0.txt`](licenses/GPL-3.0.txt).
+- **Source:** <https://github.com/hagezi/dns-blocklists>
+
 ## Names and artwork
 
 The names "Yeager", "Levi", "Erwin" and "Hange" are fan references to *Attack on Titan* (*Shingeki no Kyojin*) by
@@ -146,6 +159,17 @@ Yeager dùng nhiều thư viện Rust mã nguồn mở từ crates.io, phần l�
 MIT hoặc Apache-2.0; một số theo ISC, BSD-3-Clause, Zlib, BSL-1.0, Unicode-3.0
 (xem bảng ở phần tiếng Anh). Để có danh sách đầy đủ kèm toàn văn giấy phép của
 từng thư viện, chạy `cargo about` hoặc `cargo license` ở thư mục gốc.
+
+### Dữ liệu tải về khi chạy (không đóng gói)
+
+**HaGeZi DNS Blocklists**
+- Dùng cho: tính năng chặn quảng cáo và theo dõi (tùy chọn, mặc định tắt). Khi
+  bạn bật, Yeager tải danh sách bạn chọn (các file `wildcard/*-onlydomains.txt`)
+  về `%LOCALAPPDATA%\Yeager\blocklists` và cập nhật mỗi ngày. Các danh sách
+  không nằm trong `yeager.exe` hay bộ cài và được dùng nguyên bản.
+- Bản quyền: © Gerd Hagezi và các cộng tác viên.
+- Giấy phép: GNU GPL v3. Xem [`licenses/GPL-3.0.txt`](licenses/GPL-3.0.txt).
+- Mã nguồn: <https://github.com/hagezi/dns-blocklists>
 
 ### Tên gọi và hình ảnh
 

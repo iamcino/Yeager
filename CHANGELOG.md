@@ -10,6 +10,8 @@ All notable changes to Yeager are documented here. The format follows
 
 ### Added
 - An Ad blocking page with its own icon: pick a HaGeZi blocklist level, add malicious-site protection and see when the list was last updated. It works through encrypted DNS and stays off until you turn it on.
+- The local DNS resolver answers blocked names on your computer from the HaGeZi lists, downloaded daily over HTTPS. A list that fails to download or load keeps the other one working and shows the error on the page.
+- Three more encrypted DNS providers: Quad9, Control D and OpenDNS, for six in total.
 
 ### Changed
 - A cleaner look built on Cino-UI's new tokens: the Inter typeface, a steady spacing grid, larger page titles and a unified title row with macOS-style spacing that keeps standard Windows caption buttons and Snap Layouts. The license note at the end of the License page now names Inter.
@@ -20,6 +22,14 @@ All notable changes to Yeager are documented here. The format follows
 - The DNS page shows the official logos of Cloudflare, AdGuard DNS and Quad9, taken unaltered from each provider's own published files, with a light and a dark version; Google Public DNS, Control D and OpenDNS are shown by name.
 - The About section on the General page now opens with the app icon, name, version, a one-line description and the author, followed by links to GitHub, GitLab and the license. The license page title reads "General › License", like the Windows 11 Settings breadcrumb, and the text sits on a card.
 - Sidebar and Home icons are now drawn as vectors, so their edges stay smooth at every display scale. Home gets a filled house in the same style as the other sidebar icons, the Network card a router icon and the License row a document with a ribbon.
+- New installs now start with EDNS Client Subnet off. If you already use Yeager, your setting stays as it was; you can turn it off on the DNS page. When on, it is only sent to Google.
+- The second DNS server Windows is given is now the chosen provider's encrypted DNS, so lookups no longer fall back to plain DNS.
+
+### Fixed
+- With Split DNS on, lookups could leak to the router's plain DNS, and a local name that failed to resolve could be retried over the public encrypted DNS server.
+- Each adapter's own DNS servers and encrypted DNS settings are now saved and written back exactly, including after a crash or when a new adapter appears. An adapter whose settings cannot be read or saved is left alone.
+- Negative answers are cached for the time the server allows, replies no longer carry options the app did not ask for, and slow or mismatched answers from local resolvers are handled correctly.
+- Provider comparison and failover are faster and more accurate, and network detection runs in parallel.
 
 ## [1.3.9] - 2026-12-15
 

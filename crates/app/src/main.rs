@@ -6,6 +6,7 @@
 
 slint::include_modules!();
 
+mod blocklist;
 mod engine;
 mod license;
 #[cfg(windows)]
@@ -199,6 +200,8 @@ fn main() -> Result<(), slint::PlatformError> {
     lang::set(cfg.borrow().language.unwrap_or_else(Language::system));
 
     apply_config_to_ui(&ui, &cfg.borrow());
+    // Load the blocklist on disk and keep it fresh (does nothing while off).
+    blocklist::apply(&cfg.borrow());
     license::bind(&ui);
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     // Put back TCP settings a crashed run may have left behind.

@@ -367,6 +367,22 @@ fn empty_aaaa_response(query: &Message) -> Message {
     resp
 }
 
+/// The answer to a blocked name: `0.0.0.0` for A, `::` for AAAA, and no
+/// records for any other type, so the asking app gives up at once.
+fn blocked_response(query: &Message) -> Message {
+    let mut resp = empty_aaaa_response(query);
+    let q = &query.queries[0];
+    let ttl = crate::blocklist::BLOCKED_TTL;
+    match q.query_type {
+        RecordType::A => resp.answers.push(Record::from_rdata(q.name.clone(), ttl, RData::A(A::new(0, 0, 0, 0)))),
+        RecordType::AAAA => {
+            resp.answers.push(Record::from_rdata(q.name.clone(), ttl, RData::AAAA(AAAA::new(0, 0, 0, 0, 0, 0, 0, 0))))
+        }
+        _ => {}
+    }
+    resp
+}
+
 /// Answers one wire-format query. `None` drops packets that are not queries.
 async fn handle(
     packet: &[u8],
@@ -388,6 +404,15 @@ async fn handle(
         .as_ref()
         .map(|t| t.classify(&query.queries.first().map(|q| q.name.to_ascii()).unwrap_or_default()))
         .unwrap_or(crate::split::Route::Public);
+    // Ad and malware blocking (HaGeZi lists), public names only, before the
+    // cache so a list change takes effect at once.
+    if route == crate::split::Route::Public && query.queries.len() == 1 {
+        let name = query.queries[0].name.to_ascii();
+        if crate::blocklist::check(&name) {
+            return blocked_response(&query).to_vec().ok();
+        }
+    }
+
     // IPv6 stall guard: suppress AAAA for public hosts when Prefer IPv4 is active.
     if opts.prefer_ipv4.load(Ordering::Relaxed)
         && route == crate::split::Route::Public
@@ -741,6 +766,25 @@ mod tests {
         let n = Name::from_str("example.").unwrap();
         m.authorities.push(Record::from_rdata(n.clone(), ttl, RData::SOA(SOA::new(n.clone(), n, 1, 7200, 900, 1209600, minimum))));
         m
+    }
+
+    #[test]
+    fn blocked_answers_are_null_addresses_or_empty() {
+        let typed = |t: RecordType| {
+            let mut q = Message::query();
+            q.metadata.id = 5;
+            q.add_query(Query::query(Name::from_str("ads.example.com.").unwrap(), t));
+            blocked_response(&q)
+        };
+        let a = typed(RecordType::A);
+        assert_eq!(a.metadata.id, 5);
+        assert_eq!(a.metadata.response_code, ResponseCode::NoError);
+        assert_eq!(a.answers[0].data, RData::A(A::new(0, 0, 0, 0)));
+        let aaaa = typed(RecordType::AAAA);
+        assert_eq!(aaaa.answers[0].data, RData::AAAA(AAAA::new(0, 0, 0, 0, 0, 0, 0, 0)));
+        let https = typed(RecordType::HTTPS);
+        assert!(https.answers.is_empty());
+        assert_eq!(https.metadata.response_code, ResponseCode::NoError);
     }
 
     #[test]
