@@ -34,6 +34,7 @@ All notable changes to Yeager are documented here. The format follows
 - Each adapter's own DNS servers and encrypted DNS settings are now saved and written back exactly, including after a crash or when a new adapter appears. An adapter whose settings cannot be read or saved is left alone.
 - Negative answers are cached for the time the server allows, replies no longer carry options the app did not ask for, and slow or mismatched answers from local resolvers are handled correctly.
 - Provider comparison and failover are faster and more accurate, and network detection runs in parallel.
+- When the engine stops itself after an internal error, its switch now turns off, in the window and the tray, and the log says what happened. Before, it kept showing as on while connections no longer went through it.
 
 ### Security
 - Updated serde_json, url and pulldown-cmark past known advisories (RUSTSEC-2026-0649, -0650, -0659, -0592, -0433), replaced yanked serde releases, and CI now fails on any known RustSec vulnerability.
