@@ -83,8 +83,15 @@ shows a warning, see [Windows and antivirus warnings](#windows-and-antivirus-war
 - Choose **Auto**, **BBRv2**, **CUBIC** or **CTCP**. *Auto* pings Cloudflare and
   Google when you apply it: a stable link gets CUBIC; loss, jitter or long
   paths get BBRv2.
-- **Diagnose** measures throughput and latency under load with each algorithm
-  and recommends the fastest, applied with one click.
+- **Diagnose** uploads a test file with each algorithm (about 40 seconds),
+  measures throughput and latency under load, and recommends the fastest,
+  applied with one click. It also grades bufferbloat from A to F and can be
+  cancelled.
+- **Latency check** pings your router, Cloudflare and Google (over IPv6 too
+  when you have an IPv6 route) to tell home lag from ISP lag, and finds the
+  largest packet your connection carries.
+- **Windows TCP settings** finds settings that "speed up your Internet" tools
+  often break, puts them back to the Windows defaults and can undo that.
 - **Restore Windows defaults** puts back your original settings, or Windows'
   own defaults, at any time.
 - Works on its own, without the engine or DNS.
@@ -109,7 +116,7 @@ shows a warning, see [Windows and antivirus warnings](#windows-and-antivirus-war
 ### App
 
 - Vietnamese or English interface, light or dark, your choice of accent color.
-- **Connect on launch** and **start with Windows** without a UAC prompt at every sign-in.
+- **Connect on launch** and **start with Windows** without a UAC prompt at every sign-in (start with Windows needs the installed copy).
 - Native Windows 11 window frame with minimize, maximize, and close buttons, supporting Windows Snap and Snap Layouts; closing the window (`Close` or `Alt+F4`) hides it to the custom system tray, while **Quit** in the tray menu exits.
 - Shows your ISP in the sidebar.
 - The engine always runs with encrypted DNS: turning the engine on turns DoH
@@ -127,6 +134,7 @@ shows a warning, see [Windows and antivirus warnings](#windows-and-antivirus-war
 | Use the engine only for some sites | **Engine** › **Apply to** › *Domain list*, then add the domains |
 | Get the best TCP setting for your link | **TCP** › **Diagnose** › **Apply suggestion** |
 | Confirm DNS is encrypted | **DNS** › **Check** |
+| Block ads and trackers | **Ad blocking** › turn it on and pick a list (needs encrypted DNS) |
 | Undo every TCP change | **TCP** › **Restore Windows defaults** |
 | Check for a new version now | **General** › **Updates** › **Check** |
 

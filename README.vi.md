@@ -82,8 +82,14 @@ cảnh báo, xem [Cảnh báo của Windows và phần mềm diệt virus](#cả
 - Chọn **Tự động**, **BBRv2**, **CUBIC** hoặc **CTCP**. *Tự động* đo ping tới
   Cloudflare và Google khi áp dụng: mạng ổn định dùng CUBIC; mất gói, dao động
   hoặc đường xa dùng BBRv2.
-- **Chẩn đoán** đo băng thông và độ trễ khi tải với từng thuật toán rồi đề xuất
-  cái nhanh nhất, áp dụng chỉ với một cú bấm.
+- **Chẩn đoán** tải lên một tệp thử với từng thuật toán (khoảng 40 giây), đo
+  băng thông và độ trễ khi tải rồi đề xuất cái nhanh nhất, áp dụng chỉ với một
+  cú bấm. Nó cũng chấm hạng bufferbloat từ A đến F và có thể hủy giữa chừng.
+- **Kiểm tra độ trễ** ping router, Cloudflare và Google (cả qua IPv6 khi có
+  tuyến IPv6) để biết giật do mạng nhà hay nhà mạng, và tìm gói lớn nhất kết
+  nối chuyển được.
+- **Thiết lập TCP của Windows** tìm các thiết lập mà công cụ "tăng tốc mạng"
+  hay làm sai, đặt lại về mặc định của Windows và có thể hoàn tác.
 - **Khôi phục mặc định Windows** trả lại thiết lập gốc của bạn, hoặc mặc định
   của Windows, bất kỳ lúc nào.
 - Chạy độc lập, không cần engine hay DNS.
@@ -107,7 +113,7 @@ cảnh báo, xem [Cảnh báo của Windows và phần mềm diệt virus](#cả
 ### Ứng dụng
 
 - Giao diện tiếng Việt hoặc tiếng Anh, sáng hoặc tối, tùy chọn màu nhấn.
-- **Tự kết nối khi mở** và **khởi động cùng Windows** mà không hỏi UAC mỗi lần đăng nhập.
+- **Tự kết nối khi mở** và **khởi động cùng Windows** mà không hỏi UAC mỗi lần đăng nhập (khởi động cùng Windows cần bản cài bằng bộ cài).
 - Khung cửa sổ native trên Windows 11 với các nút thu nhỏ, phóng to, đóng, hỗ trợ Windows Snap và Snap Layouts; đóng cửa sổ (`Close` hoặc `Alt+F4`) sẽ ẩn xuống system tray tùy biến của ứng dụng, còn **Thoát** trong menu khay mới tắt hẳn.
 - Hiện nhà mạng của bạn ở thanh bên.
 - Engine luôn chạy cùng DNS mã hóa: bật engine là bật DoH. DoH và tối ưu TCP
@@ -125,6 +131,7 @@ cảnh báo, xem [Cảnh báo của Windows và phần mềm diệt virus](#cả
 | Chỉ dùng engine cho vài trang | **Engine** › **Áp dụng cho** › *Theo tên miền*, rồi thêm tên miền |
 | Chọn thiết lập TCP tốt nhất cho mạng | **TCP** › **Chẩn đoán** › **Áp dụng đề xuất** |
 | Xác nhận DNS đã mã hóa | **DNS** › **Kiểm tra** |
+| Chặn quảng cáo và theo dõi | **Chặn quảng cáo** › bật lên và chọn danh sách (cần DNS mã hóa) |
 | Hoàn tác mọi thay đổi TCP | **TCP** › **Khôi phục mặc định Windows** |
 | Kiểm tra bản mới ngay | **Hệ thống** › **Cập nhật** › **Kiểm tra** |
 
