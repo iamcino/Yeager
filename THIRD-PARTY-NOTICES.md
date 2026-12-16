@@ -35,12 +35,13 @@ which remain under their own licenses. Full license texts are in the
   [README.md](README.md) and on the release page.
 - **Source:** <https://github.com/slint-ui/slint>
 
-### Be Vietnam Pro
+### Inter
 
-- **Files:** `assets/fonts/BeVietnamPro-Regular.ttf`,
-  `assets/fonts/BeVietnamPro-SemiBold.ttf` (subset, embedded)
-- **Copyright:** © 2021 The Be Vietnam Pro Project Authors
-  (<https://github.com/bettergui/BeVietnamPro>)
+- **Files:** `Inter-Regular.ttf`, `Inter-Medium.ttf`, `Inter-SemiBold.ttf`,
+  `Inter-Bold.ttf`, shipped in the Cino-UI kit (`ui/fonts/`) and embedded in
+  the app
+- **Copyright:** © 2016 The Inter Project Authors
+  (<https://github.com/rsms/inter>)
 - **License:** SIL Open Font License 1.1. See
   [`licenses/OFL-1.1.txt`](licenses/OFL-1.1.txt).
 
@@ -77,7 +78,33 @@ The names "Yeager", "Levi", "Erwin" and "Hange" are fan references to *Attack on
 Hajime Isayama, published by Kodansha. Yeager is an independent project and is
 not affiliated with or endorsed by the creator, the publisher or any licensee.
 All trademarks belong to their respective owners. The wing logo
-(`assets/logo/yeager.svg`) is original artwork made for Yeager.
+(`assets/logo/yeager.svg`) and the ad-blocking mark (`assets/logo/adblock.svg`)
+are original artwork made for Yeager. Yeager is not affiliated with or endorsed
+by any DNS provider it lists (Cloudflare, Google Public DNS, AdGuard DNS, Quad9,
+Control D, OpenDNS). Each icon in `assets/dns/` only names that provider's
+server. Every icon sits on the same square canvas beside the provider's name set
+in Inter, so the list reads as one style; the artwork itself is not changed:
+
+- Cloudflare: `cloudflare.svg` is the cloud from Cloudflare's color logo in its own
+  repository `cloudflare/workerd` (`site/public/brand/cloudflare-logo-color.svg`,
+  commit a28e38f), without the wordmark. Cloudflare and the Cloudflare logo are
+  trademarks of Cloudflare, Inc.
+- Google Public DNS: `google-public-dns.svg` is the Google Public DNS server icon,
+  redrawn as vector shapes. Google is a trademark of Google LLC.
+- AdGuard DNS: `adguard-dns.svg` is the blue cloud and check from the AdGuard DNS
+  logo in AdGuard's repository `AdguardTeam/KnowledgeBaseDNS` (`static/img/logo.svg`,
+  commit fe8af01), without the wordmark. TM and © Adguard Software Ltd.
+- Quad9: `quad9.svg` is the Quad9 icon from Simple Icons
+  (<https://github.com/simple-icons/simple-icons>, `icons/quad9.svg`, CC0 1.0) in
+  Quad9's brand color #DC205E. Quad9 is a trademark of the Quad9 Foundation.
+- Control D: `controld.svg` and `controld-dark.svg` are the Control D mark, redrawn
+  as vector shapes from the published icon (navy on light, light blue on dark).
+  Control D is a trademark of Control D Inc.
+- OpenDNS: `opendns.svg` is the OpenDNS icon from selfh.st/icons
+  (<https://github.com/selfhst/icons>, `svg/opendns.svg`), licensed under CC BY 4.0
+  (<https://creativecommons.org/licenses/by/4.0/>); it is placed on the square
+  canvas with a margin and otherwise unchanged. OpenDNS is a trademark of Cisco
+  Systems, Inc.
 
 ---
 
@@ -113,10 +140,10 @@ phần này giữ nguyên giấy phép riêng. Toàn văn giấy phép nằm tro
   trong [README](README.vi.md) và trên trang phát hành.
 - Mã nguồn: <https://github.com/slint-ui/slint>
 
-**Be Vietnam Pro**
-- File: `assets/fonts/BeVietnamPro-Regular.ttf`,
-  `assets/fonts/BeVietnamPro-SemiBold.ttf` (đã lược bớt ký tự, nhúng trong app).
-- Bản quyền: © 2021 The Be Vietnam Pro Project Authors.
+**Inter**
+- File: `Inter-Regular.ttf`, `Inter-Medium.ttf`, `Inter-SemiBold.ttf`,
+  `Inter-Bold.ttf`, có sẵn trong bộ Cino-UI (`ui/fonts/`) và nhúng trong app.
+- Bản quyền: © 2016 The Inter Project Authors (<https://github.com/rsms/inter>).
 - Giấy phép: SIL Open Font License 1.1. Xem
   [`licenses/OFL-1.1.txt`](licenses/OFL-1.1.txt).
 
@@ -133,4 +160,29 @@ Các tên "Yeager", "Levi", "Erwin" và "Hange" là sự tri ân dành cho *Atta
 giả Hajime Isayama, do Kodansha phát hành. Yeager là dự án độc lập, không liên
 kết và không được tác giả, nhà phát hành hay bên được cấp phép nào bảo trợ. Mọi
 nhãn hiệu thuộc về chủ sở hữu tương ứng. Logo đôi cánh (`assets/logo/yeager.svg`)
-là hình vẽ riêng của Yeager.
+và biểu tượng chặn quảng cáo (`assets/logo/adblock.svg`) là hình vẽ riêng của
+Yeager. Yeager không liên kết và không được nhà cung cấp DNS nào trong danh sách
+bảo trợ (Cloudflare, Google Public DNS, AdGuard DNS, Quad9, Control D, OpenDNS).
+Mỗi biểu tượng trong `assets/dns/` chỉ để gọi tên máy chủ của bên đó. Các biểu
+tượng đặt trên cùng một khung vuông, cạnh tên nhà cung cấp viết bằng font Inter,
+để danh sách đồng bộ một kiểu; bản thân hình vẽ không bị thay đổi:
+
+- Cloudflare: `cloudflare.svg` là đám mây trong logo màu của Cloudflare, lấy từ kho
+  `cloudflare/workerd` của chính Cloudflare (`site/public/brand/cloudflare-logo-color.svg`,
+  commit a28e38f), bỏ phần chữ. Cloudflare và logo Cloudflare là nhãn hiệu của
+  Cloudflare, Inc.
+- Google Public DNS: `google-public-dns.svg` là biểu tượng máy chủ của Google Public
+  DNS, vẽ lại thành hình vector. Google là nhãn hiệu của Google LLC.
+- AdGuard DNS: `adguard-dns.svg` là đám mây xanh và dấu tích trong logo AdGuard DNS,
+  lấy từ kho `AdguardTeam/KnowledgeBaseDNS` của AdGuard (`static/img/logo.svg`, commit
+  fe8af01), bỏ phần chữ. TM and © Adguard Software Ltd.
+- Quad9: `quad9.svg` là biểu tượng Quad9 từ Simple Icons
+  (<https://github.com/simple-icons/simple-icons>, `icons/quad9.svg`, CC0 1.0) với màu
+  thương hiệu #DC205E của Quad9. Quad9 là nhãn hiệu của Quad9 Foundation.
+- Control D: `controld.svg` và `controld-dark.svg` là biểu tượng Control D, vẽ lại thành
+  hình vector từ biểu tượng công bố (xanh đậm trên nền sáng, xanh nhạt trên nền tối).
+  Control D là nhãn hiệu của Control D Inc.
+- OpenDNS: `opendns.svg` là biểu tượng OpenDNS từ selfh.st/icons
+  (<https://github.com/selfhst/icons>, `svg/opendns.svg`), cấp phép CC BY 4.0
+  (<https://creativecommons.org/licenses/by/4.0/>); chỉ đặt vào khung vuông có lề,
+  ngoài ra giữ nguyên. OpenDNS là nhãn hiệu của Cisco Systems, Inc.

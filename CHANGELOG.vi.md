@@ -8,6 +8,19 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thêm
+- Trang Chặn quảng cáo với biểu tượng riêng: chọn mức danh sách chặn HaGeZi, bật thêm chặn trang độc hại và xem lần cập nhật gần nhất. Tính năng chạy qua DNS mã hóa và mặc định tắt.
+
+### Thay đổi
+- Giao diện gọn hơn trên token mới của Cino-UI: font Inter, lưới khoảng cách đều, tiêu đề trang lớn hơn và hàng tiêu đề hợp nhất theo phong cách macOS, vẫn giữ nút caption chuẩn Windows và Snap Layouts. Ghi chú cuối trang Giấy phép nay ghi font Inter.
+- Biểu tượng mới: khối squircle màu graphite tối với cánh lớn hơn, chuyển từ màu nhấn sang màu kem. Thanh bên hiện logo và tên lớn hơn, số phiên bản ở cuối thanh bên.
+- Trang chính mở đầu bằng khối trạng thái, ba ô số liệu và các thẻ tóm tắt Engine, DNS, TCP và mạng.
+- Chữ trên mọi trang ngắn và dễ hiểu hơn ở cả tiếng Việt và tiếng Anh, trạng thái hiện bằng nhãn màu thay cho chữ thường.
+- Cửa sổ dùng góc bo mịn do Windows 11 vẽ trên máy có card đồ hoạ thật, các máy khác giữ dạng cũ.
+- Trang DNS hiện mỗi nhà cung cấp bằng biểu tượng vuông riêng cạnh tên, cùng một kiểu: Cloudflare, Google Public DNS, AdGuard DNS, Quad9, Control D và OpenDNS. Dòng Control D giờ ghi rõ là không lọc, đúng gói Yeager đang dùng.
+- Phần Thông tin trong trang Chung mở đầu bằng biểu tượng, tên, phiên bản, một dòng giới thiệu và tác giả, tiếp theo là liên kết GitHub, GitLab và giấy phép. Tiêu đề trang giấy phép dạng "Chung › Giấy phép" như breadcrumb của Windows 11 Settings, nội dung nằm trên một thẻ.
+- Icon thanh bên và Trang chính nay vẽ dạng vector nên mép mượt ở mọi mức thu phóng. Trang chính có icon ngôi nhà tô màu cùng kiểu với các icon khác, thẻ Mạng có icon bộ định tuyến, mục Giấy phép có icon tài liệu kèm ruy băng.
+
 ## [1.3.9] - 2026-12-15
 
 ### Thay đổi

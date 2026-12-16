@@ -224,6 +224,12 @@ fn shown(ui: &MainWindow) -> Shown {
 pub fn bind_frame(ui: &MainWindow) -> slint::Timer {
     let config = cino_ui::windows::FrameConfig {
         radius: ui.global::<Theme>().get_r_window() as i32,
+        // Unified title row: the caption strip is as tall as the sidebar's brand
+        // block, the caption buttons keep the Windows 40px hit size.
+        caption_height: 52,
+        button_height: 40,
+        // Smooth DWM corners on Windows 11 with a real GPU, the GDI region elsewhere.
+        corners: cino_ui::windows::CornerMode::Auto,
         ..Default::default()
     };
     cino_ui::windows::bind_frame(ui, config, |ui, config, state| {
@@ -237,6 +243,7 @@ pub fn bind_frame(ui: &MainWindow) -> slint::Timer {
             radius: config.radius as f32,
             caption_height: config.caption_height as f32,
             button_width: config.button_width as f32,
+            button_height: config.button_height as f32,
             hover_hit: state.hover_hit,
             pressed_hit: state.pressed_hit,
         });
@@ -299,7 +306,7 @@ fn tray_icon(glow: Option<slint::Color>, update: bool) -> Icon {
 }
 
 /// The wing's ombre runs from the accent at its root to this near-white at its
-/// tip, along the line (110,410) -> (410,110) of the 512 px logo
+/// tip, along the line (100,440) -> (450,90) of the 512 px logo
 /// (`assets/logo/yeager.svg`). The icon art is drawn with `LOGO_ACCENT`.
 const WING_TIP: [f32; 3] = [0xf3 as f32, 0xf1 as f32, 0xea as f32];
 const LOGO_ACCENT: [f32; 3] = [0x2f as f32, 0x7b as f32, 0xff as f32];
@@ -316,7 +323,7 @@ fn recolor_wing(rgba: &mut [u8], wing: &[u8], size: usize, accent: slint::Color)
         }
         let x = ((i % size) as f32 + 0.5) * scale;
         let y = ((i / size) as f32 + 0.5) * scale;
-        let t = (((x - 110.0) + (410.0 - y)) / 600.0).clamp(0.0, 1.0);
+        let t = (((x - 100.0) + (440.0 - y)) / 700.0).clamp(0.0, 1.0);
         let a = m as f32 / 255.0;
         for k in 0..3 {
             let old = LOGO_ACCENT[k] + (WING_TIP[k] - LOGO_ACCENT[k]) * t;

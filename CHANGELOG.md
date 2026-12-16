@@ -8,6 +8,19 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- An Ad blocking page with its own icon: pick a HaGeZi blocklist level, add malicious-site protection and see when the list was last updated. It works through encrypted DNS and stays off until you turn it on.
+
+### Changed
+- A cleaner look built on Cino-UI's new tokens: the Inter typeface, a steady spacing grid, larger page titles and a unified title row with macOS-style spacing that keeps standard Windows caption buttons and Snap Layouts. The license note at the end of the License page now names Inter.
+- A new app icon: a dark graphite squircle with a larger accent-to-cream wing. The sidebar shows a bigger mark and name, with the version at the foot of the sidebar.
+- Home now opens with a status hero, three stat tiles and summary cards for Engine, DNS, TCP and the network.
+- Shorter, plainer wording on every page in Vietnamese and English, with status badges in place of raw text.
+- The window uses rounded corners drawn by Windows 11 on machines with a real graphics card, and keeps the classic shape elsewhere.
+- The DNS page shows each provider with its own square icon beside its name, in one style: Cloudflare, Google Public DNS, AdGuard DNS, Quad9, Control D and OpenDNS. The Control D row now says it does no filtering, which is the plan Yeager uses.
+- The About section on the General page now opens with the app icon, name, version, a one-line description and the author, followed by links to GitHub, GitLab and the license. The license page title reads "General › License", like the Windows 11 Settings breadcrumb, and the text sits on a card.
+- Sidebar and Home icons are now drawn as vectors, so their edges stay smooth at every display scale. Home gets a filled house in the same style as the other sidebar icons, the Network card a router icon and the License row a document with a ribbon.
+
 ## [1.3.9] - 2026-12-15
 
 ### Changed

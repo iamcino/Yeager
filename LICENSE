@@ -74,4 +74,4 @@ Your licenses are all the licenses granted to you for the software under these t
 
 Use means anything you do with the software requiring one of your licenses.
 
-------------------------------------------------------------------------------- This license covers the Yeager source code only. Yeager ships third-party components (the WinDivert driver, the Slint UI toolkit, the Be Vietnam Pro font and Rust crates) under their own licenses; see THIRD-PARTY-NOTICES.md and the licenses/ folder.
+------------------------------------------------------------------------------- This license covers the Yeager source code only. Yeager ships third-party components (the WinDivert driver, the Slint UI toolkit, the Inter font and Rust crates) under their own licenses; see THIRD-PARTY-NOTICES.md and the licenses/ folder.

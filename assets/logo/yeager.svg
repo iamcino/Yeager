@@ -1,20 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Yeager logo: an ascending wing in an accent-to-light ombre on a dark
-       rounded tile. The wing path and gradient are shared with the app
+  <!-- Yeager logo: a large ascending wing in an accent-to-light ombre on a
+       dark graphite squircle tile, in the style of current macOS icons. The
+       tile and wing paths and the wing gradient are shared with the app
        (BrandMark in crates/app/ui/brand.slint, tray recolouring in
-       crates/app/src/platform.rs); keep them in step. The gradient runs from
-       (110,410) to (410,110): the accent (#2f7bff by default) at the root,
-       #f3f1ea at the tip. -->
+       crates/app/src/platform.rs); keep them in step. The wing gradient runs
+       from (100,440) to (450,90): the accent (#2f7bff by default) at the root,
+       #f3f1ea at the tip. Regenerate the icons with tools/make_icons.py. -->
   <defs>
-    <linearGradient id="wing" gradientUnits="userSpaceOnUse" x1="110" y1="410" x2="410" y2="110">
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2f38"/>
+      <stop offset="1" stop-color="#0f1115"/>
+    </linearGradient>
+    <radialGradient id="sheen" gradientUnits="userSpaceOnUse" cx="256" cy="16" r="420">
+      <stop offset="0" stop-color="#fff" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wing" gradientUnits="userSpaceOnUse" x1="100" y1="440" x2="450" y2="90">
       <stop offset="0" stop-color="#2f7bff"/>
       <stop offset="1" stop-color="#f3f1ea"/>
     </linearGradient>
-    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1b1e24"/>
-      <stop offset="1" stop-color="#121418"/>
+    <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="100" y1="440" x2="450" y2="90">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".35"/>
     </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity=".45"/>
+    </filter>
   </defs>
-  <rect x="17.5" y="17.5" width="477" height="477" rx="106.5" fill="url(#tile)" stroke="#2e323a" stroke-width="3"/>
-  <path id="wing-path" fill="url(#wing)" d="M96 414C132 296 200 214 298 176C350 156 398 136 418 96C422 164 384 214 300 246C344 242 380 232 404 220C386 274 330 306 252 314C292 316 328 312 356 304C328 346 272 366 200 366C230 372 260 374 284 370C238 404 172 414 96 414Z"/>
+  <path id="tile-path" fill="url(#tile)" d="M346.0 16.0 L405.2 16.3 L424.0 17.2 L437.5 18.6 L448.1 20.7 L457.0 23.4 L464.6 26.7 L471.0 30.7 L476.6 35.4 L481.3 41.0 L485.3 47.4 L488.6 55.0 L491.3 63.9 L493.4 74.5 L494.8 88.0 L495.7 106.8 L496.0 166.0 L496.0 346.0 L495.7 405.2 L494.8 424.0 L493.4 437.5 L491.3 448.1 L488.6 457.0 L485.3 464.6 L481.3 471.0 L476.6 476.6 L471.0 481.3 L464.6 485.3 L457.0 488.6 L448.1 491.3 L437.5 493.4 L424.0 494.8 L405.2 495.7 L346.0 496.0 L166.0 496.0 L106.8 495.7 L88.0 494.8 L74.5 493.4 L63.9 491.3 L55.0 488.6 L47.4 485.3 L41.0 481.3 L35.4 476.6 L30.7 471.0 L26.7 464.6 L23.4 457.0 L20.7 448.1 L18.6 437.5 L17.2 424.0 L16.3 405.2 L16.0 346.0 L16.0 166.0 L16.3 106.8 L17.2 88.0 L18.6 74.5 L20.7 63.9 L23.4 55.0 L26.7 47.4 L30.7 41.0 L35.4 35.4 L41.0 30.7 L47.4 26.7 L55.0 23.4 L63.9 20.7 L74.5 18.6 L88.0 17.2 L106.8 16.3 L166.0 16.0Z"/>
+  <path fill="url(#sheen)" d="M346.0 16.0 L405.2 16.3 L424.0 17.2 L437.5 18.6 L448.1 20.7 L457.0 23.4 L464.6 26.7 L471.0 30.7 L476.6 35.4 L481.3 41.0 L485.3 47.4 L488.6 55.0 L491.3 63.9 L493.4 74.5 L494.8 88.0 L495.7 106.8 L496.0 166.0 L496.0 346.0 L495.7 405.2 L494.8 424.0 L493.4 437.5 L491.3 448.1 L488.6 457.0 L485.3 464.6 L481.3 471.0 L476.6 476.6 L471.0 481.3 L464.6 485.3 L457.0 488.6 L448.1 491.3 L437.5 493.4 L424.0 494.8 L405.2 495.7 L346.0 496.0 L166.0 496.0 L106.8 495.7 L88.0 494.8 L74.5 493.4 L63.9 491.3 L55.0 488.6 L47.4 485.3 L41.0 481.3 L35.4 476.6 L30.7 471.0 L26.7 464.6 L23.4 457.0 L20.7 448.1 L18.6 437.5 L17.2 424.0 L16.3 405.2 L16.0 346.0 L16.0 166.0 L16.3 106.8 L17.2 88.0 L18.6 74.5 L20.7 63.9 L23.4 55.0 L26.7 47.4 L30.7 41.0 L35.4 35.4 L41.0 30.7 L47.4 26.7 L55.0 23.4 L63.9 20.7 L74.5 18.6 L88.0 17.2 L106.8 16.3 L166.0 16.0Z"/>
+  <path fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="3" d="M346.0 16.0 L405.2 16.3 L424.0 17.2 L437.5 18.6 L448.1 20.7 L457.0 23.4 L464.6 26.7 L471.0 30.7 L476.6 35.4 L481.3 41.0 L485.3 47.4 L488.6 55.0 L491.3 63.9 L493.4 74.5 L494.8 88.0 L495.7 106.8 L496.0 166.0 L496.0 346.0 L495.7 405.2 L494.8 424.0 L493.4 437.5 L491.3 448.1 L488.6 457.0 L485.3 464.6 L481.3 471.0 L476.6 476.6 L471.0 481.3 L464.6 485.3 L457.0 488.6 L448.1 491.3 L437.5 493.4 L424.0 494.8 L405.2 495.7 L346.0 496.0 L166.0 496.0 L106.8 495.7 L88.0 494.8 L74.5 493.4 L63.9 491.3 L55.0 488.6 L47.4 485.3 L41.0 481.3 L35.4 476.6 L30.7 471.0 L26.7 464.6 L23.4 457.0 L20.7 448.1 L18.6 437.5 L17.2 424.0 L16.3 405.2 L16.0 346.0 L16.0 166.0 L16.3 106.8 L17.2 88.0 L18.6 74.5 L20.7 63.9 L23.4 55.0 L26.7 47.4 L30.7 41.0 L35.4 35.4 L41.0 30.7 L47.4 26.7 L55.0 23.4 L63.9 20.7 L74.5 18.6 L88.0 17.2 L106.8 16.3 L166.0 16.0Z"/>
+  <path id="wing-path" fill="url(#wing)" filter="url(#shadow)" d="M68 440C111 298 193 200 310 154C373 130 430 106 454 58C459 140 413 200 313 238C365 233 409 221 437 207C416 272 349 310 255 320C303 322 346 317 380 308C346 358 279 382 193 382C229 389 265 392 293 387C238 428 159 440 68 440Z"/>
+  <path id="wing-edge" fill="url(#edge)" d="M68 440C111 298 193 200 310 154C373 130 430 106 454 58C446 110 404 150 330 186C226 236 150 318 68 440Z"/>
 </svg>
