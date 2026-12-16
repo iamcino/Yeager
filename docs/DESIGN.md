@@ -141,12 +141,26 @@ yeager/
 - Expired answers are served (TTL 30 s) when the upstream fails or takes over
   1.5 s, up to a day past their TTL, and refreshed in the background
   (RFC 8767).
-- Upstreams sit in a pool: the chosen provider and a backup (AdGuard and
-  Google fall back to Cloudflare, Cloudflare to Google) that answers after the
+- Providers: Cloudflare, Google, AdGuard, Quad9, Control D and OpenDNS.
+- Upstreams sit in a pool: the chosen provider and a backup (Cloudflare falls
+  back to Google, every other provider to Cloudflare) that answers after the
   chosen one has failed for 10 s; the chosen one is retried every 30 s. In
-  Auto mode the pool holds Cloudflare and Google and moves to the other one
+  Auto mode the pool holds Cloudflare and Google; the first time both answer
+  a timed probe it takes the faster, and after that moves to the other one
   when it measures over 20% (and at least 5 ms) faster twice in a row, checked
-  every 30 min. AdGuard is never picked automatically, since it filters.
+  every 30 min. Providers that filter are never picked automatically.
+- Split DNS sends LAN and mesh (NetBird, Tailscale) names to their own
+  resolvers. Those answers are cached for 5 s to 60 s, and a failure is
+  answered NXDOMAIN with a 5 s SOA, never SERVFAIL, so Windows does not ask
+  the next resolver (the public DoH server) for a private name.
+- EDNS Client Subnet is off by default and, when on, only sent to Google as
+  your IPv4 address cut to /24.
+- Optional ad and tracker blocking with a HaGeZi list (off by default, Pro
+  when turned on): lists are downloaded over HTTPS, checked every 24 h with
+  ETag and Last-Modified, and kept in `%LOCALAPPDATA%\Yeager\blocklists`. A
+  blocked name gets `0.0.0.0` or `::`. Each list loads on its own, so a broken
+  file never turns off the other list; it is named in the status and
+  downloaded again at once.
 - The app shows each provider's route and latency: the one in use from its
   live queries, the others from one small query per address and transport
   while the DNS page is open (every 2 min at most).
@@ -158,7 +172,10 @@ yeager/
 - Adapter DNS is set through the IP Helper API (`GetAdaptersAddresses`,
   `SetInterfaceDnsSettings` with per-server DoH properties).
 - Uses the Windows certificate store, so antivirus TLS scanning keeps working.
-- Disabling resets the adapters to DHCP DNS; leftovers from a crash are
+- Before the first change, each adapter's own DNS servers and DoH settings
+  are saved to `dns-backup.json`; if they cannot be read or the file cannot
+  be written, that adapter is left alone. Disabling writes them back exactly
+  (an adapter with no record goes back to DHCP); leftovers from a crash are
   cleaned on the next launch. An internal test suite checks the result from
   outside the app.
 

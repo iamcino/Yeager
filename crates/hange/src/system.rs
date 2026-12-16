@@ -21,8 +21,12 @@ pub fn apply(provider: DohProvider, local: &[&str]) -> Result<Vec<String>> {
     reset();
     let encrypted = encrypted_servers(provider, local);
     let all = win::adapters()?;
-    save_originals(&all);
-    let online: Vec<_> = all.into_iter().filter(|a| a.online).collect();
+    let unreadable = save_originals(&all)?;
+    let online: Vec<_> = all
+        .into_iter()
+        .filter(|a| a.online)
+        .filter(|a| !unreadable.contains(&normalize_guid(&win::guid_key(&a.guid))))
+        .collect();
     if online.is_empty() {
         return Err(Error::new(common::lang::tr(
             "Không tìm thấy card mạng đang có kết nối Internet.",
@@ -67,20 +71,12 @@ pub fn apply(provider: DohProvider, local: &[&str]) -> Result<Vec<String>> {
 /// Undoes [`apply`] on every adapter, connected or not, whose DNS still
 /// points at one of Yeager's resolvers: back to DHCP-provided DNS.
 pub fn reset() {
-    let ours: Vec<IpAddr> = DohProvider::ALL
-        .iter()
-        .flat_map(|p| p.servers())
-        .filter_map(|s| s.parse().ok())
-        .collect();
     let Ok(adapters) = win::adapters() else {
         return;
     };
     let saved = load_backup();
     let mut left = false;
-    for adapter in adapters
-        .iter()
-        .filter(|a| a.dns.iter().any(|ip| ip.is_loopback() || ours.contains(ip)))
-    {
+    for adapter in adapters.iter().filter(|a| carries_yeager(a)) {
         let key = normalize_guid(&win::guid_key(&adapter.guid));
         left |= !restore_adapter(&adapter.guid, saved.get(&key));
     }
@@ -90,7 +86,71 @@ pub fn reset() {
     win::flush_cache();
 }
 
+/// True when the adapter's static resolvers (either family) are Yeager's.
+/// If they can't be read, the resolvers in effect decide.
+fn carries_yeager(a: &win::Adapter) -> bool {
+    let read = [false, true].map(|ipv6| win::static_dns(&a.guid, ipv6));
+    if read.iter().all(Result::is_ok) {
+        read.iter().flatten().any(|f| is_yeager_list(&f.servers, &f.doh))
+    } else {
+        effective_is_yeager(&a.dns)
+    }
+}
+
 // ---------- What each adapter used before Yeager ----------
+
+/// One resolver's DoH setting as Windows stores it per adapter.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SavedDoh {
+    /// Position in the family's resolver list.
+    pub index: u32,
+    /// Empty with the automatic flag: Windows' own template table.
+    pub template: String,
+    /// `DNS_DOH_SERVER_SETTINGS_*` flags.
+    pub flags: u64,
+}
+
+/// One address family's static resolvers and their DoH settings; empty
+/// `servers` means "from DHCP".
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FamilyDns {
+    pub ipv6: bool,
+    pub servers: Vec<String>,
+    pub doh: Vec<SavedDoh>,
+}
+
+/// `DNS_DOH_SERVER_SETTINGS_ENABLE`: DoH on with the given template.
+pub const DOH_ENABLE: u64 = 2;
+
+/// Yeager's stub listeners; Yeager's own lists always start with one.
+const STUB_ADDRS: [&str; 2] = ["127.0.0.1", "::1"];
+
+/// True when a static resolver list is one Yeager wrote: it starts with the
+/// stub, or (no stub running) it holds only provider resolvers, each with
+/// DoH on and that provider's template. A loopback resolver of the user's
+/// own (say `127.0.0.53`, or `127.0.0.1` after another resolver) is not.
+pub fn is_yeager_list(servers: &[String], doh: &[SavedDoh]) -> bool {
+    let Some(first) = servers.first() else {
+        return false;
+    };
+    if STUB_ADDRS.contains(&first.as_str()) {
+        return true;
+    }
+    servers.iter().enumerate().all(|(i, server)| {
+        DohProvider::ALL.iter().any(|p| {
+            p.servers().contains(&server.as_str())
+                && doh.iter().any(|d| {
+                    d.index as usize == i && d.template == p.template() && d.flags & DOH_ENABLE != 0
+                })
+        })
+    })
+}
+
+/// The resolvers in effect start with Yeager's stub, in either family.
+fn effective_is_yeager(effective: &[IpAddr]) -> bool {
+    let first = |v6: bool| effective.iter().find(|ip| ip.is_ipv6() == v6).map(IpAddr::to_string);
+    [false, true].into_iter().any(|v6| first(v6).is_some_and(|s| STUB_ADDRS.contains(&s.as_str())))
+}
 
 /// One adapter's resolvers before Yeager changed them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -98,6 +158,11 @@ pub struct SavedDns {
     /// Static resolvers per family; empty means "from DHCP".
     pub v4: Vec<String>,
     pub v6: Vec<String>,
+    /// Their DoH settings, written back as they were.
+    #[serde(default)]
+    pub v4_doh: Vec<SavedDoh>,
+    #[serde(default)]
+    pub v6_doh: Vec<SavedDoh>,
     /// Resolvers in effect, static or from DHCP: where the LAN resolver
     /// is found once Yeager's own servers have replaced them.
     pub effective: Vec<String>,
@@ -124,72 +189,109 @@ fn forget_backup() {
     let _ = std::fs::remove_file(backup_path());
 }
 
-/// Records what every adapter uses now, unless it already points at the
-/// stub (then an earlier record, if any, is the original and is kept).
-fn save_originals(adapters: &[win::Adapter]) {
+/// Records what every adapter uses now, unless it already carries Yeager's
+/// settings (then an earlier record, if any, is the original and is kept).
+///
+/// Returns the adapters whose settings could not be read: they have no
+/// trustworthy record, so callers leave them alone rather than change DNS
+/// they could not put back. Fails, changing nothing, if the backup can't
+/// be written.
+fn save_originals(adapters: &[win::Adapter]) -> Result<Vec<String>> {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut unreadable = Vec::new();
     #[cfg(windows)]
     {
         let mut saved = load_backup();
         for a in adapters {
             let key = normalize_guid(&win::guid_key(&a.guid));
-            let v4 = win::static_servers(&a.guid, false).unwrap_or_default();
-            let v6 = win::static_servers(&a.guid, true).unwrap_or_default();
-            if let Some(entry) = original_entry(&a.dns, v4, v6) {
-                saved.insert(key, entry);
+            match (win::static_dns(&a.guid, false), win::static_dns(&a.guid, true)) {
+                (Ok(v4), Ok(v6)) => {
+                    if let Some(entry) = original_entry(&a.dns, v4, v6) {
+                        saved.insert(key, entry);
+                    }
+                }
+                (Err(e), _) | (_, Err(e)) => {
+                    eprintln!("dns backup: {} unreadable, left alone: {e}", a.name);
+                    if !saved.contains_key(&key) {
+                        unreadable.push(key);
+                    }
+                }
             }
         }
-        let path = backup_path();
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Ok(json) = serde_json::to_vec_pretty(&saved) {
-            let tmp = path.with_extension("json.tmp");
-            if std::fs::write(&tmp, json).is_ok() {
-                let _ = std::fs::rename(&tmp, &path);
-            }
-        }
+        write_backup(&saved)?;
     }
     #[cfg(not(windows))]
     let _ = adapters;
+    Ok(unreadable)
+}
+
+/// Writes `dns-backup.json` atomically.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn write_backup(saved: &HashMap<String, SavedDns>) -> Result<()> {
+    let path = backup_path();
+    let fail = |e: &dyn std::fmt::Display| {
+        Error::new(common::t!(
+            "Không lưu được bản sao lưu DNS ({e}), nên Yeager không đổi DNS của card mạng.",
+            "Could not save the DNS backup ({e}), so Yeager left the adapters' DNS alone."
+        ))
+    };
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| fail(&e))?;
+    }
+    let json = serde_json::to_vec_pretty(saved).map_err(|e| fail(&e))?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, json).map_err(|e| fail(&e))?;
+    std::fs::rename(&tmp, &path).map_err(|e| fail(&e))
 }
 
 /// The record to keep for an adapter whose resolvers are `effective` and
-/// whose static lists are `v4` and `v6`, or `None` if they are Yeager's.
-pub fn original_entry(effective: &[IpAddr], v4: Vec<String>, v6: Vec<String>) -> Option<SavedDns> {
-    let stub = |s: &String| s.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback());
-    if effective.iter().any(IpAddr::is_loopback) || v4.iter().any(stub) || v6.iter().any(stub) {
+/// whose static settings are `v4` and `v6`, or `None` if they are Yeager's.
+pub fn original_entry(effective: &[IpAddr], v4: FamilyDns, v6: FamilyDns) -> Option<SavedDns> {
+    if effective_is_yeager(effective)
+        || is_yeager_list(&v4.servers, &v4.doh)
+        || is_yeager_list(&v6.servers, &v6.doh)
+    {
         return None;
     }
     Some(SavedDns {
-        v4,
-        v6,
+        v4: v4.servers,
+        v6: v6.servers,
+        v4_doh: v4.doh,
+        v6_doh: v6.doh,
         effective: effective.iter().map(IpAddr::to_string).collect(),
     })
 }
 
-/// The static resolvers to write back per family (`false` = IPv4), empty
-/// meaning DHCP. Never Yeager's own stub.
-pub fn restore_plan(saved: Option<&SavedDns>) -> [(bool, Vec<String>); 2] {
-    let keep = |list: &[String]| -> Vec<String> {
-        list.iter()
-            .filter(|s| s.parse::<IpAddr>().is_ok_and(|ip| !ip.is_loopback()))
-            .cloned()
-            .collect()
-    };
+/// What to write back per family (IPv4 first), exactly as saved: resolvers
+/// and their DoH settings, or DHCP when nothing was saved.
+pub fn restore_plan(saved: Option<&SavedDns>) -> [FamilyDns; 2] {
     match saved {
-        Some(s) => [(false, keep(&s.v4)), (true, keep(&s.v6))],
-        None => [(false, Vec::new()), (true, Vec::new())],
+        Some(s) => [
+            FamilyDns { ipv6: false, servers: s.v4.clone(), doh: s.v4_doh.clone() },
+            FamilyDns { ipv6: true, servers: s.v6.clone(), doh: s.v6_doh.clone() },
+        ],
+        None => [
+            FamilyDns { ipv6: false, ..Default::default() },
+            FamilyDns { ipv6: true, ..Default::default() },
+        ],
     }
 }
 
 /// Gives one adapter back its own resolvers. False if a write failed.
 fn restore_adapter(guid: &win::Guid, saved: Option<&SavedDns>) -> bool {
     let mut ok = true;
-    for (ipv6, servers) in restore_plan(saved) {
-        let servers: Vec<&str> = servers.iter().map(String::as_str).collect();
-        ok &= win::set_dns(guid, ipv6, &servers, &[], "").is_ok();
+    for family in restore_plan(saved) {
+        let servers: Vec<&str> = family.servers.iter().map(String::as_str).collect();
+        ok &= win::set_dns_props(guid, family.ipv6, &servers, &family.doh).is_ok();
     }
     ok
+}
+
+/// DoH settings for the servers at `doh`, all with `template`, DoH required.
+pub fn doh_props(doh: &[usize], template: &str) -> Vec<SavedDoh> {
+    doh.iter()
+        .map(|&i| SavedDoh { index: i as u32, template: template.to_string(), flags: DOH_ENABLE })
+        .collect()
 }
 
 /// The resolvers an adapter used before Yeager, for finding the LAN one.
@@ -203,14 +305,12 @@ pub fn original_dns(guid: &str) -> Vec<IpAddr> {
 /// Points adapters that came online after [`apply`] (or that something
 /// else re-pointed) at the same resolvers, so a new network never starts
 /// out on plaintext DNS. VPN and mesh adapters, which manage their own DNS,
-/// are left alone. Returns how many adapters were set.
+/// are left alone. An adapter counts as covered only when both families
+/// list exactly Yeager's resolvers with DoH required; one left half set (a
+/// failed IPv6 write, DoH dropped) is set again. Returns how many adapters
+/// were set; failures are logged and retried on the next pass.
 pub fn cover(provider: DohProvider, local: &[&str]) -> usize {
     let encrypted = encrypted_servers(provider, local);
-    let allowed: Vec<IpAddr> = local
-        .iter()
-        .chain(&encrypted)
-        .filter_map(|s| s.parse().ok())
-        .collect();
     let Ok(all) = win::adapters() else {
         return 0;
     };
@@ -219,33 +319,63 @@ pub fn cover(provider: DohProvider, local: &[&str]) -> usize {
         .filter(crate::detect::tier1_skip)
         .map(|a| normalize_guid(&a.guid))
         .collect();
+    let plan = |ipv6: bool| -> (Vec<&str>, Vec<usize>) {
+        let servers: Vec<&str> = local
+            .iter()
+            .chain(&encrypted)
+            .copied()
+            .filter(|s| s.contains(':') == ipv6)
+            .collect();
+        let doh = servers
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| !local.contains(s))
+            .map(|(i, _)| i)
+            .collect();
+        (servers, doh)
+    };
+    let covered = |a: &win::Adapter| {
+        [false, true].into_iter().all(|ipv6| {
+            let (servers, doh) = plan(ipv6);
+            let current = win::static_dns(&a.guid, ipv6).ok();
+            family_covered(current.as_ref(), &servers, &doh, provider.template())
+                // IPv6 off on the adapter: nothing to set, nothing leaks.
+                || (ipv6
+                    && current.is_some_and(|c| c.servers.is_empty())
+                    && !a.dns.iter().copied().any(is_real_ipv6_resolver))
+        })
+    };
     let stray: Vec<&win::Adapter> = all
         .iter()
-        .filter(|a| a.online && a.dns.iter().any(|ip| !allowed.contains(ip)))
+        .filter(|a| a.online)
         .filter(|a| !managed_elsewhere.contains(&normalize_guid(&win::guid_key(&a.guid))))
+        .filter(|a| !covered(a))
         .collect();
     if stray.is_empty() {
         return 0;
     }
-    save_originals(&all);
+    let unreadable = match save_originals(&all) {
+        Ok(u) => u,
+        Err(e) => {
+            eprintln!("dns cover: {e}");
+            return 0;
+        }
+    };
     let mut set = 0;
     for adapter in stray {
+        if unreadable.contains(&normalize_guid(&win::guid_key(&adapter.guid))) {
+            continue;
+        }
         let mut ok = true;
         for ipv6 in [false, true] {
-            let servers: Vec<&str> = local
-                .iter()
-                .chain(&encrypted)
-                .copied()
-                .filter(|s| s.contains(':') == ipv6)
-                .collect();
-            let doh: Vec<usize> = servers
-                .iter()
-                .enumerate()
-                .filter(|(_, s)| !local.contains(s))
-                .map(|(i, _)| i)
-                .collect();
-            if win::set_dns(&adapter.guid, ipv6, &servers, &doh, provider.template()).is_err() && !ipv6 {
-                ok = false;
+            let (servers, doh) = plan(ipv6);
+            if let Err(e) = win::set_dns(&adapter.guid, ipv6, &servers, &doh, provider.template()) {
+                // Same rule as `apply`: IPv6 switched off on the adapter is
+                // harmless, IPv6 resolvers of its own left in place are not.
+                if !ipv6 || adapter.dns.iter().copied().any(is_real_ipv6_resolver) {
+                    eprintln!("dns cover: {} ({}): {e}", adapter.name, if ipv6 { "IPv6" } else { "IPv4" });
+                    ok = false;
+                }
             }
         }
         set += usize::from(ok);
@@ -254,6 +384,21 @@ pub fn cover(provider: DohProvider, local: &[&str]) -> usize {
         win::flush_cache();
     }
     set
+}
+
+/// One family already lists exactly `servers`, with DoH required (no
+/// plaintext fallback) and `template` on each of the `doh` indices.
+/// Unreadable settings count as not covered.
+pub fn family_covered(current: Option<&FamilyDns>, servers: &[&str], doh: &[usize], template: &str) -> bool {
+    let Some(current) = current else {
+        return false;
+    };
+    current.servers.iter().map(String::as_str).eq(servers.iter().copied())
+        && doh.iter().all(|&i| {
+            current.doh.iter().any(|d| {
+                d.index as usize == i && d.template == template && d.flags & DOH_ENABLE != 0 && d.flags & 4 == 0
+            })
+        })
 }
 
 /// See [`win::watch_network`].
@@ -422,21 +567,31 @@ mod win {
         doh: &[usize],
         template: &str,
     ) -> Result<()> {
+        set_dns_props(guid, ipv6, servers, &super::doh_props(doh, template))
+    }
+
+    /// Sets one family's static resolvers with each server's own DoH
+    /// setting (template and flags), as [`static_dns`] read them. Servers
+    /// without an entry get DoH off.
+    pub fn set_dns_props(guid: &GUID, ipv6: bool, servers: &[&str], doh: &[super::SavedDoh]) -> Result<()> {
         let mut name_server = wide(&servers.join(","));
-        let mut template = wide(template);
-        let mut doh_settings = DNS_DOH_SERVER_SETTINGS {
-            Template: template.as_mut_ptr(),
-            Flags: DNS_DOH_SERVER_SETTINGS_ENABLE as u64,
-        };
+        let mut templates: Vec<Vec<u16>> = doh.iter().map(|d| wide(&d.template)).collect();
+        let mut doh_settings: Vec<DNS_DOH_SERVER_SETTINGS> = doh
+            .iter()
+            .zip(templates.iter_mut())
+            .map(|(d, t)| DNS_DOH_SERVER_SETTINGS {
+                Template: t.as_mut_ptr(),
+                Flags: d.flags,
+            })
+            .collect();
         let mut properties: Vec<DNS_SERVER_PROPERTY> = doh
             .iter()
-            .map(|&i| DNS_SERVER_PROPERTY {
+            .zip(doh_settings.iter_mut())
+            .map(|(d, s)| DNS_SERVER_PROPERTY {
                 Version: DNS_SERVER_PROPERTY_VERSION1,
-                ServerIndex: i as u32,
+                ServerIndex: d.index,
                 Type: DnsServerDohProperty,
-                Property: DNS_SERVER_PROPERTY_TYPES {
-                    DohSettings: &mut doh_settings,
-                },
+                Property: DNS_SERVER_PROPERTY_TYPES { DohSettings: s },
             })
             .collect();
 
@@ -464,6 +619,41 @@ mod win {
                 "SetInterfaceDnsSettings failed ({status}). Yeager needs administrator rights."
             )))
         }
+    }
+
+    /// One family's static resolvers (empty: from DHCP) and each one's DoH
+    /// setting, exactly as Windows holds them.
+    pub fn static_dns(guid: &GUID, ipv6: bool) -> Result<super::FamilyDns> {
+        let mut settings: DNS_INTERFACE_SETTINGS3 = unsafe { std::mem::zeroed() };
+        settings.Version = DNS_INTERFACE_SETTINGS_VERSION3;
+        settings.Flags = if ipv6 { DNS_SETTING_IPV6 as u64 } else { 0 };
+        let status = unsafe {
+            GetInterfaceDnsSettings(*guid, (&mut settings as *mut DNS_INTERFACE_SETTINGS3).cast())
+        };
+        if status != NO_ERROR {
+            return Err(Error::new(common::t!("GetInterfaceDnsSettings lỗi {status}.", "GetInterfaceDnsSettings failed ({status}).")));
+        }
+        let servers = unsafe { wstr(settings.NameServer) }
+            .split([',', ' '])
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
+        let mut doh = Vec::new();
+        for i in 0..settings.cServerProperties as usize {
+            let p = unsafe { &*settings.ServerProperties.add(i) };
+            if p.Type != DnsServerDohProperty {
+                continue;
+            }
+            if let Some(d) = unsafe { p.Property.DohSettings.as_ref() } {
+                doh.push(super::SavedDoh {
+                    index: p.ServerIndex,
+                    template: unsafe { wstr(d.Template) },
+                    flags: d.Flags,
+                });
+            }
+        }
+        unsafe { FreeInterfaceDnsSettings((&mut settings as *mut DNS_INTERFACE_SETTINGS3).cast()) };
+        Ok(super::FamilyDns { ipv6, servers, doh })
     }
 
     /// Those of `expected` configured on the adapter for this family without
@@ -623,27 +813,6 @@ mod win {
         guid_to_string(guid)
     }
 
-    /// The resolvers set by hand (or by Yeager) for one family; empty when
-    /// the adapter takes them from DHCP.
-    pub fn static_servers(guid: &GUID, ipv6: bool) -> Result<Vec<String>> {
-        let mut settings: DNS_INTERFACE_SETTINGS3 = unsafe { std::mem::zeroed() };
-        settings.Version = DNS_INTERFACE_SETTINGS_VERSION3;
-        settings.Flags = if ipv6 { DNS_SETTING_IPV6 as u64 } else { 0 };
-        let status = unsafe {
-            GetInterfaceDnsSettings(*guid, (&mut settings as *mut DNS_INTERFACE_SETTINGS3).cast())
-        };
-        if status != NO_ERROR {
-            return Err(Error::new(common::t!("GetInterfaceDnsSettings lỗi {status}.", "GetInterfaceDnsSettings failed ({status}).")));
-        }
-        let servers = unsafe { wstr(settings.NameServer) }
-            .split([',', ' '])
-            .filter(|s| !s.is_empty())
-            .map(String::from)
-            .collect();
-        unsafe { FreeInterfaceDnsSettings((&mut settings as *mut DNS_INTERFACE_SETTINGS3).cast()) };
-        Ok(servers)
-    }
-
     pub fn flush_cache() {
         use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryA};
         unsafe {
@@ -764,6 +933,14 @@ mod win {
         unsupported()
     }
 
+    pub fn set_dns_props(_: &(), _: bool, _: &[&str], _: &[super::SavedDoh]) -> Result<()> {
+        unsupported()
+    }
+
+    pub fn static_dns(_: &(), _: bool) -> Result<super::FamilyDns> {
+        unsupported()
+    }
+
     pub fn servers_without_doh(_: &(), _: bool, _: &[&str]) -> Result<Vec<String>> {
         unsupported()
     }
@@ -778,10 +955,6 @@ mod win {
         String::new()
     }
 
-    #[allow(dead_code)]
-    pub fn static_servers(_: &(), _: bool) -> Result<Vec<String>> {
-        unsupported()
-    }
 
     pub fn flush_cache() {}
 }
@@ -1123,7 +1296,7 @@ pub fn execute_restore_split<W>(
     mut writer: W,
 ) -> usize
 where
-    W: FnMut(&str, bool, &[&str], &[usize], &str) -> Result<()>,
+    W: FnMut(&str, bool, &[&str], &[SavedDoh]) -> Result<()>,
 {
     let mut last_norm: HashMap<String, DnsTuple> = HashMap::new();
     for (k, v) in last_applied {
@@ -1174,15 +1347,15 @@ where
                         .filter(|(_, s)| !local.contains(s))
                         .map(|(i, _)| i)
                         .collect();
-                    if writer(&a.guid, ipv6, &servers, &doh, template).is_ok() {
+                    if writer(&a.guid, ipv6, &servers, &doh_props(&doh, template)).is_ok() {
                         writes += 1;
                     }
                 }
             }
             None => {
-                for (ipv6, servers) in restore_plan(originals.get(&gnorm)) {
-                    let servers: Vec<&str> = servers.iter().map(String::as_str).collect();
-                    if writer(&a.guid, ipv6, &servers, &[], "").is_ok() {
+                for family in restore_plan(originals.get(&gnorm)) {
+                    let servers: Vec<&str> = family.servers.iter().map(String::as_str).collect();
+                    if writer(&a.guid, family.ipv6, &servers, &family.doh).is_ok() {
                         writes += 1;
                     }
                 }
@@ -1199,8 +1372,11 @@ pub fn restore_split(
     #[cfg(windows)]
     {
         let adapters = crate::detect::enumerate_adapters();
-        let writes = execute_restore_split(&adapters, last_applied, pre_takeover, |guid, ipv6, servers, doh, template| {
-            win_set_dns(guid, ipv6, servers, doh, template)
+        let writes = execute_restore_split(&adapters, last_applied, pre_takeover, |guid, ipv6, servers, doh| {
+            match win::parse_guid(guid) {
+                Some(g) => win::set_dns_props(&g, ipv6, servers, doh),
+                None => Err(Error::new("bad guid".to_string())),
+            }
         });
         if writes > 0 {
             win::flush_cache();
@@ -1528,25 +1704,81 @@ mod split_dns_tests {
         s.parse().unwrap()
     }
 
+    fn fam(ipv6: bool, servers: &[&str], doh: Vec<SavedDoh>) -> FamilyDns {
+        FamilyDns { ipv6, servers: servers.iter().map(|s| s.to_string()).collect(), doh }
+    }
+
     #[test]
     fn backup_never_saves_yeager_own_settings() {
-        assert!(original_entry(&[ip("127.0.0.1")], Vec::new(), Vec::new()).is_none());
-        assert!(original_entry(&[ip("192.168.1.1")], vec!["127.0.0.1".into()], Vec::new()).is_none());
-        let saved = original_entry(&[ip("192.168.1.1")], Vec::new(), vec!["fd00::1".into()]).unwrap();
+        let none = |v6| fam(v6, &[], Vec::new());
+        // In effect: the stub first.
+        assert!(original_entry(&[ip("127.0.0.1")], none(false), none(true)).is_none());
+        // Static: the stub first, or (no stub) only a provider with its DoH.
+        let ours = fam(false, &["127.0.0.1", "1.1.1.1"], doh_props(&[1], DohProvider::Cloudflare.template()));
+        assert!(original_entry(&[ip("192.168.1.1")], ours, none(true)).is_none());
+        let ours = fam(false, &["9.9.9.9", "149.112.112.112"], doh_props(&[0, 1], DohProvider::Quad9.template()));
+        assert!(original_entry(&[ip("9.9.9.9")], ours, none(true)).is_none());
+        let saved = original_entry(&[ip("192.168.1.1")], none(false), fam(true, &["fd00::1"], Vec::new())).unwrap();
         assert_eq!(saved.effective, vec!["192.168.1.1".to_string()]);
     }
 
     #[test]
-    fn restore_plan_writes_back_static_or_dhcp() {
+    fn backup_keeps_the_users_own_loopback_and_doh_resolvers() {
+        // A local resolver of the user's own is not Yeager's stub.
+        let own = fam(false, &["127.0.0.53"], Vec::new());
+        let saved = original_entry(&[ip("127.0.0.53")], own, fam(true, &[], Vec::new())).unwrap();
+        assert_eq!(saved.v4, vec!["127.0.0.53".to_string()]);
+        // Neither is 127.0.0.1 after another resolver.
+        let own = fam(false, &["192.168.1.53", "127.0.0.1"], Vec::new());
+        assert!(original_entry(&[ip("192.168.1.53")], own, fam(true, &[], Vec::new())).is_some());
+        // Cloudflare set by hand with automatic DoH (no template) is the
+        // user's: Yeager always writes the template.
+        let auto = vec![SavedDoh { index: 0, template: String::new(), flags: 1 }];
+        let own = fam(false, &["1.1.1.1"], auto.clone());
+        let saved = original_entry(&[ip("1.1.1.1")], own, fam(true, &[], Vec::new())).unwrap();
+        assert_eq!(saved.v4_doh, auto);
+    }
+
+    #[test]
+    fn restore_plan_writes_back_exactly_what_was_saved() {
         // No backup: both families back to DHCP.
-        assert_eq!(restore_plan(None), [(false, Vec::new()), (true, Vec::new())]);
-        // Static IPv4 kept, IPv6 from DHCP; a stray loopback is dropped.
+        let [v4, v6] = restore_plan(None);
+        assert!(v4.servers.is_empty() && v4.doh.is_empty() && !v4.ipv6);
+        assert!(v6.servers.is_empty() && v6.ipv6);
+        // Static IPv4 with its DoH template, a loopback of the user's own
+        // kept, IPv6 from DHCP.
+        let doh = vec![SavedDoh { index: 0, template: "https://dns.example/dns-query".into(), flags: 2 }];
         let saved = SavedDns {
-            v4: vec!["192.168.1.53".into(), "127.0.0.1".into()],
-            v6: Vec::new(),
-            effective: Vec::new(),
+            v4: vec!["192.168.1.53".into(), "127.0.0.53".into()],
+            v4_doh: doh.clone(),
+            ..Default::default()
         };
-        assert_eq!(restore_plan(Some(&saved)), [(false, vec!["192.168.1.53".to_string()]), (true, Vec::new())]);
+        let [v4, v6] = restore_plan(Some(&saved));
+        assert_eq!(v4.servers, vec!["192.168.1.53".to_string(), "127.0.0.53".to_string()]);
+        assert_eq!(v4.doh, doh);
+        assert!(v6.servers.is_empty());
+    }
+
+    #[test]
+    fn backup_from_before_doh_fields_still_loads() {
+        let old: SavedDns = serde_json::from_str(r#"{"v4":["10.0.0.53"],"v6":[],"effective":["10.0.0.53"]}"#).unwrap();
+        assert_eq!(old.v4, vec!["10.0.0.53".to_string()]);
+        assert!(old.v4_doh.is_empty());
+    }
+
+    #[test]
+    fn covered_needs_exact_servers_and_required_doh() {
+        let tpl = DohProvider::Cloudflare.template();
+        let want = ["127.0.0.1", "1.1.1.1"];
+        let good = fam(false, &want, doh_props(&[1], tpl));
+        assert!(family_covered(Some(&good), &want, &[1], tpl));
+        // DoH dropped, fallback to plaintext allowed, a server missing, or
+        // unreadable: set again.
+        assert!(!family_covered(Some(&fam(false, &want, Vec::new())), &want, &[1], tpl));
+        let fallback = vec![SavedDoh { index: 1, template: tpl.into(), flags: DOH_ENABLE | 4 }];
+        assert!(!family_covered(Some(&fam(false, &want, fallback)), &want, &[1], tpl));
+        assert!(!family_covered(Some(&fam(false, &["127.0.0.1"], Vec::new())), &want, &[1], tpl));
+        assert!(!family_covered(None, &want, &[1], tpl));
     }
 
     /// A running stub on both families, sending to Cloudflare.
@@ -2256,14 +2488,14 @@ mod split_dns_tests {
         assert!(verify_split_adapters(&[fake_adapter.clone()], &state.last_applied, false).is_ok());
 
         // Step 2: disable split DNS -> execute_restore_split restores pre-takeover DoH tuple.
-        let mut seen_doh: Vec<(bool, Vec<usize>, String)> = Vec::new();
+        let mut seen_doh: Vec<(bool, Vec<SavedDoh>)> = Vec::new();
         let writes = execute_restore_split(
             &[fake_adapter.clone()],
             &state.last_applied,
             Some((DohProvider::Google, &["127.0.0.1", "::1"])),
-            |g, ipv6, servers, doh, tpl| {
+            |g, ipv6, servers, doh| {
                 assert_eq!(g, guid);
-                seen_doh.push((ipv6, doh.to_vec(), tpl.to_string()));
+                seen_doh.push((ipv6, doh.to_vec()));
                 fake_adapter.dns_servers.retain(|a| a.is_ipv6() != ipv6);
                 for s in servers {
                     fake_adapter.dns_servers.push(s.parse().unwrap());
@@ -2273,8 +2505,8 @@ mod split_dns_tests {
         );
         assert_eq!(writes, 2);
         assert_eq!(fake_adapter.dns_servers, pre_takeover_dns);
-        assert_eq!(seen_doh[0], (false, vec![1], DohProvider::Google.template().to_string()));
-        assert_eq!(seen_doh[1], (true, vec![1], DohProvider::Google.template().to_string()));
+        assert_eq!(seen_doh[0], (false, doh_props(&[1], DohProvider::Google.template())));
+        assert_eq!(seen_doh[1], (true, doh_props(&[1], DohProvider::Google.template())));
 
         // User-changed adapter is not touched by restore.
         fake_adapter.dns_servers = vec![ip("9.9.9.9")];
@@ -2282,7 +2514,7 @@ mod split_dns_tests {
             &[fake_adapter.clone()],
             &state.last_applied,
             Some((DohProvider::Google, &["127.0.0.1", "::1"])),
-            |_, _, _, _, _| Ok(()),
+            |_, _, _, _| Ok(()),
         );
         assert_eq!(writes_user, 0);
         assert_eq!(fake_adapter.dns_servers, vec![ip("9.9.9.9")]);

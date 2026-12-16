@@ -139,12 +139,25 @@ yeager/
   lại ngầm mỗi 10 phút.
 - Khi upstream lỗi hoặc chậm quá 1,5 giây, bản ghi đã hết hạn (trong vòng một
   ngày) được trả với TTL 30 giây rồi làm mới ngầm (RFC 8767).
-- Upstream nằm trong một nhóm: nhà cung cấp đã chọn và một dự phòng (AdGuard và
-  Google dự phòng bằng Cloudflare, Cloudflare bằng Google), dự phòng trả lời sau
-  khi nhà cung cấp chính lỗi quá 10 giây; nhà cung cấp chính được thử lại mỗi 30
-  giây. Ở chế độ Tự động, nhóm gồm Cloudflare và Google, chuyển sang bên kia khi
-  bên đó nhanh hơn trên 20% (và ít nhất 5 ms) trong 2 lần đo liên tiếp, đo mỗi
-  30 phút. AdGuard không bao giờ được chọn tự động vì nó lọc nội dung.
+- Nhà cung cấp: Cloudflare, Google, AdGuard, Quad9, Control D và OpenDNS.
+- Upstream nằm trong một nhóm: nhà cung cấp đã chọn và một dự phòng (Cloudflare
+  dự phòng bằng Google, mọi nhà cung cấp khác bằng Cloudflare), dự phòng trả lời
+  sau khi nhà cung cấp chính lỗi quá 10 giây; nhà cung cấp chính được thử lại mỗi
+  30 giây. Ở chế độ Tự động, nhóm gồm Cloudflare và Google; lần đầu cả hai trả
+  lời được lần đo thì chọn bên nhanh hơn, sau đó chuyển sang bên kia khi bên đó
+  nhanh hơn trên 20% (và ít nhất 5 ms) trong 2 lần đo liên tiếp, đo mỗi 30 phút.
+  Nhà cung cấp có lọc nội dung không bao giờ được chọn tự động.
+- Split DNS gửi tên mạng nội bộ và mạng mesh (NetBird, Tailscale) tới máy chủ
+  riêng của chúng. Các câu trả lời này được nhớ từ 5 đến 60 giây; khi lỗi thì
+  trả NXDOMAIN kèm SOA 5 giây, không bao giờ SERVFAIL, để Windows không hỏi máy
+  chủ kế tiếp (máy chủ DoH công cộng) về một tên nội bộ.
+- EDNS Client Subnet mặc định tắt; khi bật chỉ gửi cho Google, là địa chỉ IPv4
+  của bạn cắt còn /24.
+- Chặn quảng cáo và theo dõi bằng danh sách HaGeZi, tùy chọn (mặc định tắt, mức
+  Pro khi bật): danh sách được tải qua HTTPS, kiểm tra mỗi 24 giờ bằng ETag và
+  Last-Modified, lưu ở `%LOCALAPPDATA%\Yeager\blocklists`. Tên bị chặn nhận
+  `0.0.0.0` hoặc `::`. Mỗi danh sách được nạp riêng, nên một file hỏng không làm
+  tắt danh sách còn lại; file đó được nêu trong trạng thái và tải lại ngay.
 - Ứng dụng hiện đường đi và độ trễ của từng nhà cung cấp: bên đang dùng lấy từ
   chính các truy vấn thật, các bên khác đo bằng một truy vấn nhỏ cho mỗi địa chỉ
   và giao thức khi trang DNS đang mở (tối đa 2 phút một lần).
@@ -156,8 +169,11 @@ yeager/
 - DNS của card mạng được đặt qua IP Helper API (`GetAdaptersAddresses`,
   `SetInterfaceDnsSettings` với thuộc tính DoH cho từng máy chủ).
 - Dùng kho chứng chỉ Windows nên vẫn chạy khi phần mềm diệt virus quét TLS.
-- Khi tắt, card mạng trở về DNS từ DHCP; phần sót lại sau khi bị tắt đột ngột
-  được dọn ở lần mở tiếp theo. Bộ kiểm thử nội bộ kiểm tra kết quả từ bên
+- Trước lần thay đổi đầu tiên, máy chủ DNS và thiết lập DoH riêng của từng card
+  mạng được lưu vào `dns-backup.json`; nếu không đọc được hoặc không ghi được
+  file thì card đó được để nguyên. Khi tắt, chúng được ghi lại đúng như cũ (card
+  không có bản lưu thì về DHCP); phần sót lại sau khi bị tắt đột ngột được dọn ở
+  lần mở tiếp theo. Bộ kiểm thử nội bộ kiểm tra kết quả từ bên
   ngoài ứng dụng.
 
 ### common

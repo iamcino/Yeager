@@ -202,7 +202,7 @@ impl Pool {
 
     /// Auto mode: times the same cached probe on both providers, each over
     /// a warm connection, and switches if the other has been clearly faster.
-    /// The first measurement switches at once.
+    /// The first measurement of both switches at once.
     ///
     /// Both sides are measured the same way. Comparing the live average of
     /// real queries (which includes names the resolver had to look up)
@@ -210,10 +210,14 @@ impl Pool {
     async fn compare(&self) {
         let i = self.active();
         let (current, other) = (&self.members[i], &self.members[1 - i]);
-        let first = !self.compared.swap(true, Ordering::Relaxed);
+        let first = !self.compared.load(Ordering::Relaxed);
         let (a, b) = (probe_rtt(current).await, probe_rtt(other).await);
         let faster = match (a, b) {
             (Some(a), Some(b)) => {
+                // Only a measurement of both counts as the first comparison,
+                // so a probe that failed (say, before the network was up)
+                // does not use up the switch the first one is allowed.
+                self.compared.store(true, Ordering::Relaxed);
                 if first {
                     b < a
                 } else {
@@ -280,6 +284,14 @@ mod tests {
         // Within the grace period the chosen provider stays in use.
         assert_eq!(pool.status().provider, DohProvider::AdGuard);
         assert!(!pool.status().on_backup);
+    }
+
+    #[tokio::test]
+    async fn failed_probes_do_not_count_as_a_comparison() {
+        let pool = Pool::from_upstreams([dead(DohProvider::AdGuard), dead(DohProvider::Cloudflare)], true);
+        pool.compare().await;
+        assert!(!pool.compared.load(Ordering::Relaxed));
+        assert_eq!(pool.active(), 0);
     }
 
     /// Needs the Internet: `cargo test -p hange live_routes -- --ignored --nocapture`.

@@ -212,25 +212,23 @@ pub fn semantic_changed(a: &SplitDnsTable, b: &SplitDnsTable) -> bool {
         || a.lan_resolvers != b.lan_resolvers
 }
 
-pub fn failure_code(route: Route, resolver_configured: bool, timed_out: bool, _pool_exhausted: bool) -> ResponseCode {
+/// The answer when a LAN or mesh resolver can't be reached. Never SERVFAIL
+/// there: Windows takes SERVFAIL as "try the next resolver", which is the
+/// public DoH one, and an internal name would leave the network. The stub
+/// adds a 5 second SOA so Windows doesn't hold the NXDOMAIN for long.
+pub fn failure_code(route: Route, _resolver_configured: bool, _timed_out: bool, _pool_exhausted: bool) -> ResponseCode {
     match route {
-        Route::NetBird | Route::Tailscale => ResponseCode::NXDomain,
-        Route::Lan => {
-            if resolver_configured && timed_out {
-                ResponseCode::ServFail
-            } else {
-                ResponseCode::NXDomain
-            }
-        }
+        Route::NetBird | Route::Tailscale | Route::Lan => ResponseCode::NXDomain,
         Route::Localhost | Route::LocalNx => ResponseCode::NXDomain,
         Route::Public => ResponseCode::ServFail,
     }
 }
 
-// Pure mapping for upstream SERVFAIL/REFUSED on mesh routes -> NXDOMAIN.
+/// Upstream SERVFAIL/REFUSED on LAN and mesh routes becomes NXDOMAIN, for
+/// the reason given at [`failure_code`].
 pub fn map_upstream_rcode(route: Route, code: ResponseCode) -> ResponseCode {
     match route {
-        Route::NetBird | Route::Tailscale => {
+        Route::NetBird | Route::Tailscale | Route::Lan => {
             if code == ResponseCode::ServFail || code == ResponseCode::Refused {
                 ResponseCode::NXDomain
             } else {
@@ -631,10 +629,12 @@ mod tests {
     }
 
     #[test]
-    fn failure_lan() {
-        assert_eq!(failure_code(Route::Lan, false, true, false), ResponseCode::NXDomain);
-        assert_eq!(failure_code(Route::Lan, true, true, false), ResponseCode::ServFail);
-        assert_eq!(failure_code(Route::Lan, true, false, false), ResponseCode::NXDomain);
+    fn failure_lan_never_servfail() {
+        // SERVFAIL would send Windows on to the next resolver, the public
+        // DoH one, with the internal name.
+        for (configured, timed_out) in [(false, true), (true, true), (true, false), (false, false)] {
+            assert_eq!(failure_code(Route::Lan, configured, timed_out, false), ResponseCode::NXDomain);
+        }
     }
 
     #[test]
@@ -719,7 +719,10 @@ mod tests {
     fn map_mesh_servfail() {
         assert_eq!(map_upstream_rcode(Route::Tailscale, ResponseCode::ServFail), ResponseCode::NXDomain);
         assert_eq!(map_upstream_rcode(Route::NetBird, ResponseCode::Refused), ResponseCode::NXDomain);
-        assert_eq!(map_upstream_rcode(Route::Lan, ResponseCode::ServFail), ResponseCode::ServFail);
+        assert_eq!(map_upstream_rcode(Route::Lan, ResponseCode::ServFail), ResponseCode::NXDomain);
+        assert_eq!(map_upstream_rcode(Route::Lan, ResponseCode::Refused), ResponseCode::NXDomain);
+        assert_eq!(map_upstream_rcode(Route::Lan, ResponseCode::NoError), ResponseCode::NoError);
+        assert_eq!(map_upstream_rcode(Route::Public, ResponseCode::ServFail), ResponseCode::ServFail);
     }
 
     fn full_tailscale_zones() -> Vec<String> {

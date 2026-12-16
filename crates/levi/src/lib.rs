@@ -93,6 +93,8 @@ pub const BUILTIN_DOH_DOMAINS: &[&str] = &[
     "one.one.one.one",
     "dns.adguard-dns.com",
     "dns.adguard.com",
+    "freedns.controld.com",
+    "doh.opendns.com",
 ];
 
 /// Antivirus & endpoint security update domains that must ALWAYS pass through raw
@@ -1346,6 +1348,20 @@ mod tests {
         assert_eq!(evaluate_pass_through(Some("facebook.com"), true, &custom), None);
         assert_eq!(evaluate_pass_through(Some("discord.com"), true, &custom), None);
         assert_eq!(evaluate_pass_through(Some("youtube.com"), true, &custom), None);
+    }
+
+    #[test]
+    fn every_engine_doh_provider_passes_through_raw() {
+        // Hange can use any of these; Levi must never touch their ClientHello.
+        for p in common::DohProvider::ALL {
+            let host = p.server_name();
+            assert!(is_builtin_doh(host), "{host} missing from BUILTIN_DOH_DOMAINS");
+            assert_eq!(
+                evaluate_pass_through(Some(host), false, &[]),
+                Some(PassThroughReason::Doh),
+                "{host}"
+            );
+        }
     }
 
     #[test]

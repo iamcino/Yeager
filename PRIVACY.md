@@ -40,6 +40,8 @@ Uninstalling Yeager removes all of these.
 - **EDNS Client Subnet** (off by default): when you turn it on, Yeager tells
   Google only (never the other providers) the first three parts of your public
   IPv4 address (a /24), so Google can pick servers near you.
+  Earlier versions had it on by default; if you used one of them, your
+  setting is kept, so check the DNS page if you want it off.
 - **Ad and tracker blocking** (off by default): when you turn it on, Yeager
   downloads the [HaGeZi DNS blocklist](https://github.com/hagezi/dns-blocklists)
   you pick once a day from `cdn.jsdelivr.net`, or from
@@ -114,6 +116,8 @@ Gỡ cài đặt Yeager sẽ xoá toàn bộ những mục trên.
 - **EDNS Client Subnet** (mặc định tắt): khi bạn bật, Yeager chỉ gửi cho Google
   (không gửi nhà cung cấp nào khác) ba phần đầu địa chỉ IPv4 công cộng của bạn
   (một dải /24), để Google chọn máy chủ gần bạn.
+  Các bản trước bật sẵn; nếu bạn từng dùng một bản đó, thiết lập của bạn được
+  giữ, nên hãy xem trang DNS nếu muốn tắt.
 - **Chặn quảng cáo và theo dõi** (mặc định tắt): khi bạn bật, Yeager tải
   [danh sách chặn HaGeZi](https://github.com/hagezi/dns-blocklists) bạn chọn
   mỗi ngày một lần từ `cdn.jsdelivr.net`, hoặc từ `raw.githubusercontent.com`

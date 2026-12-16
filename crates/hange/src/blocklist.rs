@@ -490,17 +490,39 @@ pub fn refresh_list(
     Err(last_error)
 }
 
-/// Builds the merged list from what is on disk. `None` if a list in use is
-/// missing or unreadable.
-pub fn load(dir: &Path, settings: &Settings, allow_file: Option<&Path>) -> Option<Blocklist> {
+/// What [`load`] found on disk.
+#[derive(Default)]
+pub struct Loaded {
+    /// The merged list, or `None` if no list in use could be read.
+    pub list: Option<Blocklist>,
+    /// Lists in use that are missing or unreadable, with the reason.
+    pub bad: Vec<(&'static str, String)>,
+}
+
+/// Builds the merged list from what is on disk. A list that is missing or
+/// broken is left out and named in `bad`, so one bad file never turns off
+/// the blocking that the other list still gives.
+pub fn load(dir: &Path, settings: &Settings, allow_file: Option<&Path>) -> Loaded {
     let mut out = Blocklist::default();
+    let mut bad = Vec::new();
+    let mut any = false;
     for list in settings.lists() {
-        let text = std::fs::read_to_string(list_path(dir, list)).ok()?;
-        let parsed = parse_list(&text).ok()?;
-        out.blocked.reserve(parsed.domains.len());
-        for d in &parsed.domains {
-            out.block(d);
+        let parsed = std::fs::read_to_string(list_path(dir, list))
+            .map_err(|e| e.to_string())
+            .and_then(|text| parse_list(&text));
+        match parsed {
+            Ok(parsed) => {
+                any = true;
+                out.blocked.reserve(parsed.domains.len());
+                for d in &parsed.domains {
+                    out.block(d);
+                }
+            }
+            Err(e) => bad.push((list, e)),
         }
+    }
+    if !any {
+        return Loaded { list: None, bad };
     }
     for name in always_allowed() {
         out.allow(&name);
@@ -510,7 +532,10 @@ pub fn load(dir: &Path, settings: &Settings, allow_file: Option<&Path>) -> Optio
             out.allow(&name);
         }
     }
-    Some(out)
+    Loaded {
+        list: Some(out),
+        bad,
+    }
 }
 
 // ---- Shared state ----
@@ -642,9 +667,24 @@ fn run(rx: Receiver<Wake>) {
     let mut reload = true;
     loop {
         if reload && settings.enabled {
-            let list = load(&dir, &settings, Some(&allow));
-            publish(&settings, &meta, list.as_ref());
-            if let Some(list) = list {
+            let loaded = load(&dir, &settings, Some(&allow));
+            if !loaded.bad.is_empty() {
+                // A file that will not load is downloaded again on the next
+                // tick, not when its record says it is a day old.
+                for (list, _) in &loaded.bad {
+                    meta.remove(*list);
+                }
+                write_meta(&dir, &meta);
+                last_try = None;
+            }
+            let error = load_error(&loaded.bad);
+            publish(&settings, &meta, loaded.list.as_ref());
+            set_status(|s| {
+                if error.is_some() || s.error.as_deref().is_some_and(is_load_error) {
+                    s.error = error;
+                }
+            });
+            if let Some(list) = loaded.list {
                 set_active(Some(list));
             }
             reload = false;
@@ -707,6 +747,18 @@ fn run(rx: Receiver<Wake>) {
             Err(RecvTimeoutError::Disconnected) => return,
         }
     }
+}
+
+const LOAD_ERROR_PREFIX: &str = "Không đọc được danh sách chặn / Could not read the block list";
+
+/// The status line for lists that would not load, if any.
+fn load_error(bad: &[(&str, String)]) -> Option<String> {
+    let first = bad.first()?;
+    Some(format!("{LOAD_ERROR_PREFIX} {}: {}", first.0, first.1))
+}
+
+fn is_load_error(error: &str) -> bool {
+    error.starts_with(LOAD_ERROR_PREFIX)
 }
 
 /// Updates the status counts from what is loaded and on disk.
@@ -1057,6 +1109,7 @@ mod tests {
             },
             None,
         )
+        .list
         .unwrap();
         assert!(loaded.blocks("ads.example.com"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1090,6 +1143,27 @@ mod tests {
     }
 
     #[test]
+    fn one_bad_file_keeps_the_other_list_blocking() {
+        let dir = temp_dir("onebad");
+        std::fs::write(list_path(&dir, "pro"), sample(MIN_ENTRIES)).unwrap();
+        std::fs::write(list_path(&dir, TIF_LIST), "<html>error</html>").unwrap();
+        let b = load(
+            &dir,
+            &Settings {
+                enabled: true,
+                list: "pro".into(),
+                tif: true,
+            },
+            None,
+        );
+        assert!(b.list.unwrap().blocks("ads.example.com"));
+        assert_eq!(b.bad.len(), 1);
+        assert_eq!(b.bad[0].0, TIF_LIST);
+        assert!(load_error(&b.bad).is_some_and(|e| is_load_error(&e)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn update_and_doh_hosts_are_never_blocked() {
         let dir = temp_dir("always");
         let mut text = sample(MIN_ENTRIES);
@@ -1104,6 +1178,7 @@ mod tests {
             },
             None,
         )
+        .list
         .unwrap();
         assert!(!b.blocks("cdn.jsdelivr.net."));
         assert!(!b.blocks("dns.google."));

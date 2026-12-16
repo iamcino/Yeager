@@ -9,7 +9,7 @@ use crate::pool::Pool;
 use common::DohProvider;
 use hickory_proto::op::{Edns, Message, MessageType, OpCode, ResponseCode};
 use hickory_proto::rr::rdata::opt::{ClientSubnet, EdnsOption};
-use hickory_proto::rr::{rdata::A, rdata::AAAA, DNSClass, Name, RData, Record, RecordType};
+use hickory_proto::rr::{rdata::A, rdata::AAAA, rdata::SOA, DNSClass, Name, RData, Record, RecordType};
 use lru::LruCache;
 use std::collections::HashMap;
 use std::io;
@@ -383,6 +383,34 @@ fn blocked_response(query: &Message) -> Message {
     resp
 }
 
+/// TTL of the SOA added to a LAN or mesh NXDOMAIN that came without one.
+const LOCAL_NEGATIVE_TTL: u32 = 5;
+
+/// Longest a LAN or mesh answer is kept. Those resolvers are close and
+/// cheap to ask, and a peer that leaves or a DHCP lease that moves should
+/// show within a minute, not five.
+const LOCAL_MAX_TTL: u32 = 60;
+
+/// Gives an NXDOMAIN (or empty answer) with no SOA one whose TTL and
+/// minimum are [`LOCAL_NEGATIVE_TTL`]: without it Windows caches the
+/// negative answer for its own default, up to 15 minutes, so one slow
+/// moment of the LAN resolver would hide the name for that long.
+fn add_short_negative_soa(answer: &mut Message) {
+    let negative = answer.metadata.response_code == ResponseCode::NXDomain
+        || (answer.metadata.response_code == ResponseCode::NoError && answer.answers.is_empty());
+    if !negative || answer.authorities.iter().any(|r| r.record_type() == RecordType::SOA) {
+        return;
+    }
+    let Some(q) = answer.queries.first() else {
+        return;
+    };
+    let zone = q.name.clone();
+    let soa = SOA::new(zone.clone(), Name::root(), 0, 0, 0, 0, LOCAL_NEGATIVE_TTL);
+    answer
+        .authorities
+        .push(Record::from_rdata(zone, LOCAL_NEGATIVE_TTL, RData::SOA(soa)));
+}
+
 /// Answers one wire-format query. `None` drops packets that are not queries.
 async fn handle(
     packet: &[u8],
@@ -526,12 +554,13 @@ async fn handle(
                     fail.queries = query.queries.clone();
                     fail
                 };
-                // Convert upstream SERVFAIL/REFUSED on mesh routes.
+                // Convert upstream SERVFAIL/REFUSED on LAN and mesh routes.
                 let rc = answer.metadata.response_code;
                 let new_rc = crate::split::map_upstream_rcode(route, rc);
                 if new_rc != rc {
                     answer.metadata.response_code = new_rc;
                 }
+                add_short_negative_soa(&mut answer);
                 answer.metadata.id = query.metadata.id;
                 if let Some(k) = key.clone() {
                     cache.put(k, &answer, route);
@@ -697,7 +726,7 @@ pub fn cache_ttl(route: crate::split::Route, answer: &Message) -> Option<u32> {
             } else {
                 match min_ttl {
                     0 => 0,
-                    t => t.clamp(5, 300),
+                    t => t.clamp(5, LOCAL_MAX_TTL),
                 }
             }
         }
@@ -948,9 +977,28 @@ mod tests {
     }
 
     #[test]
-    fn cache_ttl_non_public_clamps_long_to_300() {
+    fn local_failures_carry_a_short_soa() {
+        let q = query("printer.lan.");
+        let mut nx = Message::error_msg(q.metadata.id, q.metadata.op_code, ResponseCode::NXDomain);
+        nx.queries = q.queries.clone();
+        add_short_negative_soa(&mut nx);
+        assert_eq!(nx.authorities.len(), 1);
+        assert_eq!(nx.authorities[0].ttl, LOCAL_NEGATIVE_TTL);
+        assert_eq!(negative_ttl(&nx), LOCAL_NEGATIVE_TTL);
+        // An SOA from the LAN resolver itself is kept as it is.
+        add_short_negative_soa(&mut nx);
+        assert_eq!(nx.authorities.len(), 1);
+        // A positive answer gets none.
+        let mut ok = answer("printer.lan.", 60);
+        add_short_negative_soa(&mut ok);
+        assert!(ok.authorities.is_empty());
+    }
+
+    #[test]
+    fn cache_ttl_non_public_clamps_long_to_a_minute() {
         for route in [crate::split::Route::Lan, crate::split::Route::NetBird, crate::split::Route::Tailscale] {
-            assert_eq!(cache_ttl(route, &answer("big.example.", 86400)), Some(300));
+            assert_eq!(cache_ttl(route, &answer("big.example.", 86400)), Some(LOCAL_MAX_TTL));
+            assert_eq!(LOCAL_MAX_TTL, 60);
         }
     }
 
