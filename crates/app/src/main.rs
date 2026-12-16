@@ -19,6 +19,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -500,10 +501,24 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let w = ui.as_weak();
         let isp_before = isp_before.clone();
+        let cancelled: Arc<AtomicBool> = Arc::default();
+        {
+            let w = ui.as_weak();
+            let cancelled = cancelled.clone();
+            ui.on_cancel_diagnose(move || {
+                let Some(ui) = w.upgrade() else { return };
+                cancelled.store(true, Ordering::SeqCst);
+                erwin::cancel_diagnose();
+                ui.set_diag_status(tr("Đang dừng…", "Stopping…").into());
+            });
+        }
         ui.on_run_diagnose(move || {
             let Some(ui) = w.upgrade() else { return };
             ui.set_diag_running(true);
             ui.set_diag_pick(-1);
+            ui.set_diag_grade("".into());
+            cancelled.store(false, Ordering::SeqCst);
+            let cancelled = cancelled.clone();
             let progress = w.clone();
             let isp_before = isp_before.clone();
             spawn(
@@ -527,15 +542,30 @@ fn main() -> Result<(), slint::PlatformError> {
                             }
                             ui.set_diag_pick(congestion_index(report.best.choice));
                             ui.set_diag_pick_label(report.best.choice.label().into());
-                            ui.set_diag_status(capitalize(&report.best.reason).into());
+                            let mut reason = report.best.reason.as_str();
+                            if let Some(b) = &report.bufferbloat {
+                                // The grade has its own row, so the reason drops the
+                                // sentence erwin appends for it.
+                                let text = b.describe();
+                                reason = without_grade(reason, &text);
+                                ui.set_diag_grade(b.grade.letter().into());
+                                // The row already says "Bufferbloat" and the grade.
+                                let detail = text.split_once(": ").map_or(text.as_str(), |(_, rest)| rest);
+                                ui.set_diag_grade_text(capitalize(detail).into());
+                            }
+                            ui.set_diag_status(capitalize(reason).into());
                             ui.set_log(t!("Chẩn đoán xong: đề xuất {}.", "Diagnosis done: {} suggested.", report.best.choice.label()).into());
                         }
+                        Err(_) if cancelled.load(Ordering::SeqCst) => ui.set_diag_status(
+                            tr("Đã hủy chẩn đoán, thiết lập TCP vẫn như trước", "Diagnosis cancelled, TCP settings are as they were").into(),
+                        ),
                         Err(e) => ui.set_diag_status(t!("Lỗi: {e}", "Error: {e}").into()),
                     }
                 },
             );
         });
     }
+    tcp_health_callbacks(&ui);
     {
         let w = ui.as_weak();
         let cfg = cfg.clone();
@@ -1524,6 +1554,63 @@ fn apply_congestion(ui: &MainWindow, w: Weak<MainWindow>, choice: Congestion) {
     );
 }
 
+/// The TCP health panel: check, set to Windows' defaults, and undo that.
+/// Each runs `netsh` off the UI thread.
+fn tcp_health_callbacks(ui: &MainWindow) {
+    ui.set_tcp_health_undo(erwin::health::has_backup());
+    let run = |ui: &MainWindow, work: fn() -> common::Result<Vec<erwin::health::Item>>, done: &'static str, done_en: &'static str| {
+        ui.set_tcp_health_busy(true);
+        spawn(ui.as_weak(), work, move |ui, res| {
+            ui.set_tcp_health_busy(false);
+            ui.set_tcp_health_undo(erwin::health::has_backup());
+            match res {
+                Ok(items) => show_tcp_health(&ui, &items, tr(done, done_en)),
+                Err(e) => ui.set_tcp_health_status(t!("Lỗi: {e}", "Error: {e}").into()),
+            }
+        });
+    };
+    let w = ui.as_weak();
+    ui.on_check_tcp_health(move || {
+        let Some(ui) = w.upgrade() else { return };
+        run(&ui, erwin::health::check, "", "");
+    });
+    let w = ui.as_weak();
+    ui.on_fix_tcp_health(move || {
+        let Some(ui) = w.upgrade() else { return };
+        run(&ui, erwin::health::fix, "Đã đặt về mặc định của Windows. ", "Set to the Windows defaults. ");
+    });
+    let w = ui.as_weak();
+    ui.on_undo_tcp_health(move || {
+        let Some(ui) = w.upgrade() else { return };
+        run(
+            &ui,
+            || erwin::health::restore().and_then(|_| erwin::health::check()),
+            "Đã trả lại thiết lập trước khi sửa. ",
+            "Put back the settings from before the fix. ",
+        );
+    });
+}
+
+fn show_tcp_health(ui: &MainWindow, items: &[erwin::health::Item], lead: &str) {
+    let problems = items.iter().filter(|i| !i.ok()).count();
+    let verdict = match problems {
+        0 => tr("Không có thiết lập nào làm chậm mạng", "Nothing here slows the connection down").to_string(),
+        1 => tr("1 thiết lập làm chậm mạng, có thể sửa về mặc định", "1 setting slows the connection down and can be set to default").to_string(),
+        n => t!("{n} thiết lập làm chậm mạng, có thể sửa về mặc định", "{n} settings slow the connection down and can be set to default"),
+    };
+    ui.set_tcp_health_status(format!("{lead}{verdict}").into());
+    ui.set_tcp_health_fixable(problems > 0);
+    let rows: Vec<TcpHealthItem> = items
+        .iter()
+        .map(|i| TcpHealthItem {
+            name: i.name.clone().into(),
+            value: i.value.clone().into(),
+            problem: i.problem.clone().unwrap_or_default().into(),
+        })
+        .collect();
+    ui.set_tcp_health(ModelRc::new(VecModel::from(rows)));
+}
+
 /// Re-renders the status texts Rust set, after a language switch. The labels
 /// in the .slint files follow `Lang` on their own.
 fn refresh_texts(ui: &MainWindow, cfg: &Config) {
@@ -1537,8 +1624,8 @@ fn refresh_texts(ui: &MainWindow, cfg: &Config) {
     if !ui.get_diag_running() && ui.get_diag_pick() < 0 {
         ui.set_diag_status(
             tr(
-                "So sánh CUBIC, CTCP và BBRv2 bằng tải thử (~25 MB mỗi loại, khoảng 40 giây)",
-                "Compares CUBIC, CTCP and BBRv2 with a test download (~25 MB each, about 40 seconds)",
+                "So sánh CUBIC, CTCP và BBRv2 bằng tải lên thử (khoảng 40 giây, tối đa ~90 MB)",
+                "Compares CUBIC, CTCP and BBRv2 with test uploads (about 40 seconds, up to ~90 MB)",
             )
             .into(),
         );
@@ -1691,6 +1778,12 @@ fn parse_hex_color(s: &str) -> Option<slint::Color> {
     Some(slint::Color::from_rgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8))
 }
 
+/// The diagnosis reason without the bufferbloat sentence erwin appends to it
+/// (`"{reason}. {grade}."`); unchanged if it does not end that way.
+fn without_grade<'a>(reason: &'a str, grade_text: &str) -> &'a str {
+    reason.strip_suffix(&format!(". {grade_text}.")).unwrap_or(reason)
+}
+
 fn capitalize(s: &str) -> String {
     let mut chars = s.chars();
     chars.next().map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
@@ -1768,5 +1861,19 @@ fn restart_engine_if_active(ui: &MainWindow, cfg: &Config) {
         ui.set_engine_active(false);
         ui.set_engine_status(tr("Lỗi", "Error").into());
         ui.set_log(t!("Không bật lại được: {e}", "Could not restart: {e}").into());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_grade;
+
+    #[test]
+    fn diagnosis_reason_drops_the_grade_sentence() {
+        let grade = "Bufferbloat hạng B: trễ tăng 40 ms khi tải lên (12 → 52 ms)";
+        let reason = format!("mạng ổn định (CUBIC 92 Mbps). {grade}.");
+        assert_eq!(without_grade(&reason, grade), "mạng ổn định (CUBIC 92 Mbps)");
+        // A reason erwin did not append a grade to stays as it is.
+        assert_eq!(without_grade("mất gói (BBRv2 80 Mbps)", grade), "mất gói (BBRv2 80 Mbps)");
     }
 }

@@ -97,6 +97,27 @@ component GroupHeading inherits HorizontalLayout {
     }
 }
 
+// One setting from the TCP health check, as Rust reads it.
+export struct TcpHealthItem {
+    name: string,
+    value: string,      // as netsh shows it, "?" when it could not be read
+    problem: string,    // what is wrong with it, "" when it is fine
+}
+
+// A TCP health setting: its name, what is wrong with it (if anything) and its
+// value in a badge, green when it matches Windows' default.
+component TcpHealthRow inherits Row {
+    in property <TcpHealthItem> item;
+    title: root.item.name;
+    subtitle: root.item.problem != "" ? root.item.problem
+        : root.item.value == "?" ? Lang.t("Không đọc được trên Windows này", "Could not be read on this Windows")
+        : Lang.t("Đúng mặc định của Windows", "Matches the Windows default");
+    Badge {
+        text: root.item.value;
+        tone: root.item.value == "?" ? BadgeTone.neutral : root.item.problem != "" ? BadgeTone.warning : BadgeTone.success;
+    }
+}
+
 export component MainWindow inherits Window {
     title: "Yeager";
     icon: @image-url("../../../assets/icons/yeager.png");
@@ -154,9 +175,19 @@ export component MainWindow inherits Window {
     in property <bool> latency-busy: false;
     in property <string> latency-status: Lang.t("Ping router, 1.1.1.1 và 8.8.8.8 trong 10 giây để biết giật do mạng nhà hay nhà mạng", "Pings the router, 1.1.1.1 and 8.8.8.8 for 10 seconds to tell home lag from ISP lag");
     in property <bool> diag-running: false;
-    in property <string> diag-status: Lang.t("So sánh CUBIC, CTCP và BBRv2 bằng tải thử (~25 MB mỗi loại, khoảng 40 giây)", "Compares CUBIC, CTCP and BBRv2 with a test download (~25 MB each, about 40 seconds)");
+    in property <string> diag-status: Lang.t("So sánh CUBIC, CTCP và BBRv2 bằng tải lên thử (khoảng 40 giây, tối đa ~90 MB)", "Compares CUBIC, CTCP and BBRv2 with test uploads (about 40 seconds, up to ~90 MB)");
     in property <int> diag-pick: -1;         // congestion index, -1 = none yet
     in property <string> diag-pick-label;
+    // Bufferbloat grade of the last diagnosis ("A" to "F", "" = none yet)
+    // and its one-line explanation.
+    in property <string> diag-grade;
+    in property <string> diag-grade-text;
+    // TCP health: the global TCP settings tweak tools often break.
+    in property <[TcpHealthItem]> tcp-health;
+    in property <string> tcp-health-status: Lang.t("Tìm các thiết lập TCP mà công cụ \"tăng tốc mạng\" hay làm sai", "Finds TCP settings that \"speed up your Internet\" tools often break");
+    in property <bool> tcp-health-busy: false;
+    in property <bool> tcp-health-fixable: false;   // a checked setting is off
+    in property <bool> tcp-health-undo: false;      // a fix saved values to put back
     in property <bool> doh-enabled: true;
     in-out property <int> doh-provider: 0;
     in property <bool> doh-http3: true;
@@ -250,6 +281,10 @@ export component MainWindow inherits Window {
     callback reset-tcp();
     callback set-tcp-enabled(bool);
     callback run-diagnose();
+    callback cancel-diagnose();
+    callback check-tcp-health();
+    callback fix-tcp-health();
+    callback undo-tcp-health();
     callback set-low-latency(bool);
     callback run-latency-check();
     callback apply-recommendation();
@@ -935,7 +970,7 @@ export component MainWindow inherits Window {
                                     RowSeparator { }
                                     RadioRow {
                                         title: "CTCP";
-                                        subtitle: Lang.t("Ưu tiên độ trễ thấp", "Favours low latency");
+                                        subtitle: Lang.t("Tăng tốc nhanh trên đường truyền xa, băng thông lớn", "Ramps up fast on long, high-bandwidth links");
                                         badge: root.congestion == "ctcp" ? Lang.t("Đang dùng", "In use") : "";
                                         selected: root.congestion-sel == 3;
                                         clicked => {
@@ -949,10 +984,18 @@ export component MainWindow inherits Window {
                                     Row {
                                         title: root.diag-running ? Lang.t("Đang chẩn đoán…", "Diagnosing…") : Lang.t("Đo mạng và gợi ý thuật toán", "Measure and suggest an algorithm");
                                         subtitle: root.diag-status;
+                                        // The same button cancels a running diagnosis, which
+                                        // then puts the TCP settings back as they were.
                                         PillButton {
-                                            text: Lang.t("Chẩn đoán", "Diagnose");
-                                            enabled: !root.diag-running && !root.latency-busy;
-                                            clicked => { root.run-diagnose(); }
+                                            text: root.diag-running ? Lang.t("Hủy", "Cancel") : Lang.t("Chẩn đoán", "Diagnose");
+                                            enabled: root.diag-running || (!root.latency-busy && !root.tcp-health-busy);
+                                            clicked => {
+                                                if root.diag-running {
+                                                    root.cancel-diagnose();
+                                                } else {
+                                                    root.run-diagnose();
+                                                }
+                                            }
                                         }
                                     }
                                     RowSeparator { }
@@ -981,6 +1024,80 @@ export component MainWindow inherits Window {
                                             primary: true;
                                             clicked => { root.apply-recommendation(); }
                                         }
+                                    }
+                                    RowSeparator {
+                                        visible: root.diag-grade != "";
+                                        height: root.diag-grade != "" ? 1px : 0px;
+                                    }
+                                    Row {
+                                        visible: root.diag-grade != "";
+                                        height: root.diag-grade != "" ? self.preferred-height : 0px;
+                                        title: "Bufferbloat";
+                                        subtitle: root.diag-grade-text;
+                                        // A or B: calls and games stay smooth while uploading;
+                                        // C and worse: the router needs SQM or QoS.
+                                        Badge {
+                                            text: Lang.t("Hạng ", "Grade ") + root.diag-grade;
+                                            tone: root.diag-grade == "A" || root.diag-grade == "B" ? BadgeTone.success
+                                                : root.diag-grade == "C" ? BadgeTone.warning
+                                                : BadgeTone.danger;
+                                        }
+                                    }
+                                }
+                                GroupBox {
+                                    title: Lang.t("Thiết lập TCP của Windows", "Windows TCP settings");
+                                    Row {
+                                        title: root.tcp-health-busy ? Lang.t("Đang kiểm tra…", "Checking…") : Lang.t("Kiểm tra thiết lập TCP", "Check TCP settings");
+                                        subtitle: root.tcp-health-status;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            if root.tcp-health-undo: PillButton {
+                                                text: Lang.t("Hoàn tác", "Undo");
+                                                enabled: !root.tcp-health-busy && !root.diag-running;
+                                                clicked => { root.undo-tcp-health(); }
+                                            }
+                                            if root.tcp-health-fixable: PillButton {
+                                                text: Lang.t("Sửa về mặc định", "Set to default");
+                                                primary: true;
+                                                enabled: !root.tcp-health-busy && !root.diag-running;
+                                                clicked => { root.fix-tcp-health(); }
+                                            }
+                                            PillButton {
+                                                text: Lang.t("Kiểm tra", "Check");
+                                                enabled: !root.tcp-health-busy && !root.diag-running;
+                                                clicked => { root.check-tcp-health(); }
+                                            }
+                                        }
+                                    }
+                                    // Three settings, collapsed until a check has read them
+                                    // (rows made by `for` or `if` do not report their wrapped
+                                    // height to the scroll range).
+                                    RowSeparator {
+                                        visible: root.tcp-health.length > 0;
+                                        height: root.tcp-health.length > 0 ? 1px : 0px;
+                                    }
+                                    TcpHealthRow {
+                                        visible: root.tcp-health.length > 0;
+                                        height: root.tcp-health.length > 0 ? self.preferred-height : 0px;
+                                        item: root.tcp-health[0];
+                                    }
+                                    RowSeparator {
+                                        visible: root.tcp-health.length > 1;
+                                        height: root.tcp-health.length > 1 ? 1px : 0px;
+                                    }
+                                    TcpHealthRow {
+                                        visible: root.tcp-health.length > 1;
+                                        height: root.tcp-health.length > 1 ? self.preferred-height : 0px;
+                                        item: root.tcp-health[1];
+                                    }
+                                    RowSeparator {
+                                        visible: root.tcp-health.length > 2;
+                                        height: root.tcp-health.length > 2 ? 1px : 0px;
+                                    }
+                                    TcpHealthRow {
+                                        visible: root.tcp-health.length > 2;
+                                        height: root.tcp-health.length > 2 ? self.preferred-height : 0px;
+                                        item: root.tcp-health[2];
                                     }
                                 }
                             }
