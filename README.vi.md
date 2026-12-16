@@ -48,7 +48,7 @@ cảnh báo, xem [Cảnh báo của Windows và phần mềm diệt virus](#cả
 |---|---|
 | 🌐 **Trang web tải lại được** | Levi, engine kết nối, giúp các kết nối HTTPS hay bị mạng ngắt hoặc làm treo đi qua được, cho mọi trang hoặc chỉ những trang bạn chọn. |
 | 🚀 **Không phải VPN** | Không proxy, không máy chủ trung gian, không cài thêm chứng chỉ. Lưu lượng đi thẳng tới trang web bằng IP của bạn và vẫn mã hóa đầu cuối, nên tốc độ và độ trễ giữ nguyên. |
-| 🔒 **DNS riêng tư** | Hange phân giải tên miền qua DNS over HTTPS (HTTP/3 hoặc HTTP/2) với Cloudflare, Google hoặc AdGuard, và không bao giờ lùi về DNS không mã hóa. |
+| 🔒 **DNS riêng tư** | Hange phân giải tên miền qua DNS over HTTPS (HTTP/3 hoặc HTTP/2) với Cloudflare, Google, AdGuard, Quad9, Control D hoặc OpenDNS, và không bao giờ lùi về DNS không mã hóa. |
 | ⚡ **TCP nhanh hơn** | Erwin đo đường truyền và chọn thuật toán điều khiển tắc nghẽn tốt nhất của Windows: BBRv2, CUBIC hoặc CTCP. |
 | ↩️ **Hoàn tác được hết** | Mọi thay đổi TCP và DNS đều được lưu trước, rồi trả lại khi bạn tắt Yeager, thoát, hoặc mở lại sau khi máy bị tắt đột ngột. |
 | 🪶 **Nhẹ và thuần** | Một file Rust duy nhất, driver mạng nhúng sẵn. Không dịch vụ, không script, không runtime, tốn ít bộ nhớ. |
@@ -91,7 +91,10 @@ cảnh báo, xem [Cảnh báo của Windows và phần mềm diệt virus](#cả
 ### Hange: DNS mã hóa
 
 - **Cloudflare**, **Google**, **AdGuard** (chặn quảng cáo và trình theo dõi),
-  hoặc **Tự động**: dùng bên trả lời nhanh hơn giữa Cloudflare và Google.
+  **Quad9** (chặn trang độc hại), **Control D**, **OpenDNS**, hoặc **Tự động**:
+  dùng bên trả lời nhanh hơn giữa Cloudflare và Google.
+- **Chặn quảng cáo** (mặc định tắt) bằng danh sách HaGeZi bạn chọn, tải mỗi
+  ngày và so khớp ngay trên máy, có danh sách cho phép riêng.
 - **Bộ phân giải cục bộ** ở `127.0.0.1` và `[::1]` với bộ nhớ đệm 4096 bản ghi.
   Nó thử cùng lúc mọi địa chỉ máy chủ qua HTTP/3 và HTTP/2 rồi giữ sẵn đường
   nhanh nhất, nên tra cứu trả lời ngay.
@@ -168,8 +171,9 @@ Không đáng kể. Nếu muốn engine hoàn toàn không động tới game, h
 Không tài khoản, không telemetry, không phân tích, không quảng cáo. Thiết lập
 nằm ở `%LOCALAPPDATA%\Yeager`. Kết nối duy nhất Yeager tự tạo là tới nhà cung
 cấp DNS của bạn, tới Cloudflare một lần khi mở để biết nhà mạng, tới GitHub và
-GitLab để kiểm tra cập nhật, và tới Cloudflare, Google khi bạn bấm **Chẩn đoán** hoặc
-dùng *Tự động*. Xem [chính sách quyền riêng tư](PRIVACY.md#tiếng-việt).
+GitLab để kiểm tra cập nhật, tới Cloudflare, Google khi bạn bấm **Chẩn đoán** hoặc
+dùng *Tự động*, và khi bật chặn quảng cáo, tới jsDelivr (hoặc GitHub, Codeberg) mỗi
+ngày một lần để tải danh sách. Xem [chính sách quyền riêng tư](PRIVACY.md#tiếng-việt).
 
 **Sao lại có cả GitHub và GitLab?**
 Hai nơi được giữ giống hệt nhau. [GitHub](https://github.com/iamcino/Yeager) là repo chính và là nơi
@@ -239,7 +243,7 @@ WinDivert), `erwin` (TCP), `hange` (DNS over HTTPS) và `common`.
        ▼
  Windows TCP/IP ──── Erwin: điều khiển tắc nghẽn (BBRv2 / CUBIC / CTCP)
        │
-       ├── DNS ────► Hange: bộ phân giải cục bộ ──► DoH (HTTP/3 hoặc HTTP/2) ──► Cloudflare / Google / AdGuard
+       ├── DNS ────► Hange: bộ phân giải cục bộ ──► DoH (HTTP/3 hoặc HTTP/2) ──► nhà cung cấp bạn chọn
        │
        └── HTTPS ──► Levi: engine kết nối (Toàn bộ / Theo tên miền) ──► Internet
 ```

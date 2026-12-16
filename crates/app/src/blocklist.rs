@@ -24,7 +24,6 @@ pub fn apply(cfg: &Config) {
 }
 
 /// Position of the saved list in [`LISTS`] (the UI's `blocklist-index`).
-#[allow(dead_code)]
 pub fn index(cfg: &Config) -> i32 {
     LISTS
         .iter()
@@ -34,7 +33,6 @@ pub fn index(cfg: &Config) -> i32 {
 }
 
 /// Saves the list at `index` in `cfg`; false if out of range.
-#[allow(dead_code)]
 pub fn select(cfg: &mut Config, index: i32) -> bool {
     match usize::try_from(index).ok().and_then(|i| LISTS.get(i)) {
         Some(l) => {
@@ -46,7 +44,6 @@ pub fn select(cfg: &mut Config, index: i32) -> bool {
 }
 
 /// Names of the lists in the app's language (the UI's `blocklist-options`).
-#[allow(dead_code)]
 pub fn options() -> Vec<String> {
     LISTS
         .iter()
@@ -69,7 +66,6 @@ fn thousands(n: u64) -> String {
 
 /// One line on where the list stands (the UI's `blocklist-status`), given
 /// how many seconds ago it was downloaded.
-#[allow(dead_code)]
 pub fn status_text(s: &bl::Status, age_secs: Option<u64>) -> String {
     if !s.enabled {
         return tr("Đang tắt", "Off").to_string();
@@ -101,6 +97,8 @@ pub fn status_text(s: &bl::Status, age_secs: Option<u64>) -> String {
     };
     if s.busy {
         text += tr(" · đang kiểm tra bản mới", " · checking for a new list");
+    } else if s.error.as_deref().is_some_and(bl::is_load_error) {
+        text += tr(" · một danh sách hỏng, đang tải lại", " · a list was damaged, downloading it again");
     } else if s.error.is_some() {
         text += tr(" · lần tải gần nhất lỗi", " · last download failed");
     }
@@ -108,7 +106,6 @@ pub fn status_text(s: &bl::Status, age_secs: Option<u64>) -> String {
 }
 
 /// The UI's `blocklist-blocked`.
-#[allow(dead_code)]
 pub fn blocked_text(s: &bl::Status) -> String {
     if !s.enabled {
         return String::new();
@@ -121,7 +118,6 @@ pub fn blocked_text(s: &bl::Status) -> String {
 }
 
 /// Seconds since the lists in use were downloaded, for `status_text`.
-#[allow(dead_code)]
 pub fn age(s: &bl::Status) -> Option<u64> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -132,7 +128,6 @@ pub fn age(s: &bl::Status) -> Option<u64> {
 
 /// Opens the allow list in Notepad (the UI's `blocklist-edit-allow`). The
 /// engine reads it again when it is saved.
-#[allow(dead_code)]
 pub fn edit_allow_list() {
     let path = bl::allow_path();
     #[cfg(windows)]
@@ -157,6 +152,20 @@ mod tests {
         assert!(!select(&mut cfg, 8));
         cfg.blocklist_list = "gone".into();
         assert_eq!(LISTS[index(&cfg) as usize].id, "pro");
+    }
+
+    #[test]
+    fn status_tells_a_damaged_list_from_a_failed_download() {
+        let mut s = bl::Status {
+            enabled: true,
+            entries: 1000,
+            ..Default::default()
+        };
+        s.error = Some("timeout".into());
+        let download = status_text(&s, Some(10));
+        s.error = bl::load_error(&[("tif", "not a HaGeZi list".to_string())]);
+        let damaged = status_text(&s, Some(10));
+        assert_ne!(download, damaged);
     }
 
     #[test]

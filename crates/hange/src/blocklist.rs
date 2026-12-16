@@ -752,12 +752,13 @@ fn run(rx: Receiver<Wake>) {
 const LOAD_ERROR_PREFIX: &str = "Không đọc được danh sách chặn / Could not read the block list";
 
 /// The status line for lists that would not load, if any.
-fn load_error(bad: &[(&str, String)]) -> Option<String> {
+pub fn load_error(bad: &[(&str, String)]) -> Option<String> {
     let first = bad.first()?;
     Some(format!("{LOAD_ERROR_PREFIX} {}: {}", first.0, first.1))
 }
 
-fn is_load_error(error: &str) -> bool {
+/// True if `error` is the status line for a list that would not load.
+pub fn is_load_error(error: &str) -> bool {
     error.starts_with(LOAD_ERROR_PREFIX)
 }
 
