@@ -34,6 +34,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Máy chủ DNS và thiết lập DNS mã hóa riêng của từng card mạng nay được lưu và ghi lại đúng như cũ, kể cả sau khi app tắt đột ngột hoặc khi có card mạng mới. Card mạng không đọc hoặc không lưu được thiết lập thì được để nguyên.
 - Câu trả lời "không tồn tại" được lưu đúng thời gian máy chủ cho phép, phản hồi không còn kèm tùy chọn app không yêu cầu, và câu trả lời chậm hoặc sai từ DNS nội bộ được xử lý đúng.
 - So sánh và chuyển đổi nhà cung cấp nhanh và chính xác hơn, phát hiện mạng chạy song song.
+- Khi engine tự dừng vì lỗi bên trong, công tắc engine nay tắt theo, cả trong cửa sổ lẫn khay hệ thống, và nhật ký cho biết chuyện gì đã xảy ra. Trước đây nó vẫn hiện là đang bật dù kết nối không còn đi qua engine.
 
 ### Bảo mật
 - Nâng serde_json, url và pulldown-cmark qua các cảnh báo đã biết (RUSTSEC-2026-0649, -0650, -0659, -0592, -0433), thay các bản serde đã bị gỡ, và CI nay báo lỗi khi có lỗ hổng RustSec đã biết.

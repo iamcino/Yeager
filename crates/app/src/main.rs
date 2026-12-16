@@ -677,6 +677,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let w = ui.as_weak();
         let cfg = cfg.clone();
         dns_stats_timer.start(slint::TimerMode::Repeated, Duration::from_secs(2), move || {
+            // Checked while hidden too, so the tray does not show a stopped engine as on.
+            if let Some(ui) = w.upgrade() {
+                show_engine_fault(&ui);
+            }
             if let Some(ui) = w.upgrade().filter(|ui| ui.window().is_visible()) {
                 refresh_dns_stats(&ui, &cfg.borrow(), &dns_stats);
                 refresh_split_dns_status(&ui, &cfg.borrow());
@@ -1903,6 +1907,20 @@ fn suggested_domains(kind: &str) -> Vec<&'static str> {
 
 fn transport_profile_index(profile: TransportProfile) -> i32 {
     TransportProfile::ALL.iter().position(|&p| p == profile).unwrap_or(0) as i32
+}
+
+/// Turns the engine switch off when Levi stopped by itself after a fault,
+/// and says why in the log.
+fn show_engine_fault(ui: &MainWindow) {
+    let Some(reason) = engine::stopped_on_fault() else { return };
+    ui.set_engine_active(false);
+    ui.set_engine_status(tr("Lỗi", "Error").into());
+    let lead = tr(
+        "Engine gặp lỗi nên đã tự dừng. Kết nối vẫn chạy bình thường, chỉ không qua engine. Bật lại engine để dùng tiếp.",
+        "The engine hit an error and stopped itself. Connections still work, just without the engine. Turn the engine on again to keep using it.",
+    );
+    let text = if reason.is_empty() { lead.to_string() } else { t!("{lead} Chi tiết: {reason}", "{lead} Details: {reason}") };
+    ui.set_log(text.into());
 }
 
 fn refresh_engine_stats(ui: &MainWindow) {
