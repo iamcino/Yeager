@@ -48,7 +48,7 @@ shows a warning, see [Windows and antivirus warnings](#windows-and-antivirus-war
 |---|---|
 | 🌐 **Sites load again** | Levi, the connection engine, helps HTTPS connections that your network keeps resetting or stalling get through, for every site or only the ones you list. |
 | 🚀 **Not a VPN** | No proxy, no third-party server, no extra certificate. Traffic goes straight to the site from your own IP and stays end-to-end encrypted, so speed and latency stay native. |
-| 🔒 **Private DNS** | Hange resolves names over DNS over HTTPS (HTTP/3 or HTTP/2) with Cloudflare, Google or AdGuard, and never falls back to plain DNS. |
+| 🔒 **Private DNS** | Hange resolves names over DNS over HTTPS (HTTP/3 or HTTP/2) with Cloudflare, Google, AdGuard, Quad9, Control D or OpenDNS, and never falls back to plain DNS. |
 | ⚡ **Faster TCP** | Erwin measures your link and picks the best Windows congestion control: BBRv2, CUBIC or CTCP. |
 | ↩️ **Fully reversible** | Every TCP and DNS change is saved first and put back when you turn Yeager off, quit, or start it again after a crash. |
 | 🪶 **Light and native** | One Rust binary with the network driver built in. No services, no scripts, no runtimes, little memory. |
@@ -91,8 +91,11 @@ shows a warning, see [Windows and antivirus warnings](#windows-and-antivirus-war
 
 ### Hange: encrypted DNS
 
-- **Cloudflare**, **Google**, **AdGuard** (blocks ads and trackers), or
+- **Cloudflare**, **Google**, **AdGuard** (blocks ads and trackers),
+  **Quad9** (blocks malicious sites), **Control D**, **OpenDNS**, or
   **Automatic**, which uses whichever of Cloudflare and Google answers faster.
+- **Ad blocking** (off by default) with a HaGeZi list you pick, downloaded
+  daily and matched on your computer, with your own allow list.
 - **Local resolver** on `127.0.0.1` and `[::1]` with a 4096-entry cache. It
   races every server address over HTTP/3 and HTTP/2 and keeps the fastest
   route warm, so lookups answer at once.
@@ -170,7 +173,8 @@ No noticeable effect. If you'd rather it not touch games at all, use the
 No account, no telemetry, no analytics, no ads. Settings stay in
 `%LOCALAPPDATA%\Yeager`. The only connections it makes on its own are to your
 DNS provider, Cloudflare once at start to name your ISP, GitHub and GitLab for
-the update check, and Cloudflare and Google when you run **Diagnose** or *Auto*. See the
+the update check, Cloudflare and Google when you run **Diagnose** or *Auto*, and, with ad
+blocking on, jsDelivr (or GitHub or Codeberg) once a day for the list. See the
 [privacy policy](PRIVACY.md).
 
 **Why both GitHub and GitLab?**
@@ -242,7 +246,7 @@ is split into crates: `app` (interface, tray, orchestration), `levi`
        ▼
  Windows TCP/IP ──── Erwin: congestion control (BBRv2 / CUBIC / CTCP)
        │
-       ├── DNS ────► Hange: local resolver ──► DoH (HTTP/3 or HTTP/2) ──► Cloudflare / Google / AdGuard
+       ├── DNS ────► Hange: local resolver ──► DoH (HTTP/3 or HTTP/2) ──► the provider you pick
        │
        └── HTTPS ──► Levi: connection engine (All / Domain list) ──► Internet
 ```

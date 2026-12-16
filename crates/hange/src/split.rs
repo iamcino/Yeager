@@ -212,25 +212,23 @@ pub fn semantic_changed(a: &SplitDnsTable, b: &SplitDnsTable) -> bool {
         || a.lan_resolvers != b.lan_resolvers
 }
 
-pub fn failure_code(route: Route, resolver_configured: bool, timed_out: bool, _pool_exhausted: bool) -> ResponseCode {
+/// The answer when a LAN or mesh resolver can't be reached. Never SERVFAIL
+/// there: Windows takes SERVFAIL as "try the next resolver", which is the
+/// public DoH one, and an internal name would leave the network. The stub
+/// adds a 5 second SOA so Windows doesn't hold the NXDOMAIN for long.
+pub fn failure_code(route: Route, _resolver_configured: bool, _timed_out: bool, _pool_exhausted: bool) -> ResponseCode {
     match route {
-        Route::NetBird | Route::Tailscale => ResponseCode::NXDomain,
-        Route::Lan => {
-            if resolver_configured && timed_out {
-                ResponseCode::ServFail
-            } else {
-                ResponseCode::NXDomain
-            }
-        }
+        Route::NetBird | Route::Tailscale | Route::Lan => ResponseCode::NXDomain,
         Route::Localhost | Route::LocalNx => ResponseCode::NXDomain,
         Route::Public => ResponseCode::ServFail,
     }
 }
 
-// Pure mapping for upstream SERVFAIL/REFUSED on mesh routes -> NXDOMAIN.
+/// Upstream SERVFAIL/REFUSED on LAN and mesh routes becomes NXDOMAIN, for
+/// the reason given at [`failure_code`].
 pub fn map_upstream_rcode(route: Route, code: ResponseCode) -> ResponseCode {
     match route {
-        Route::NetBird | Route::Tailscale => {
+        Route::NetBird | Route::Tailscale | Route::Lan => {
             if code == ResponseCode::ServFail || code == ResponseCode::Refused {
                 ResponseCode::NXDomain
             } else {
@@ -278,8 +276,60 @@ pub fn forward_udp(server: &str, query: &Message, budget_ms: u64) -> ForwardOutc
     forward_udp_sockaddr(SocketAddr::new(ip, 53), query, budget_ms)
 }
 
+/// Forwards to each resolver in turn, sharing `budget_ms` between them, and
+/// returns the first real answer. A resolver that is down or slow no longer
+/// takes the whole route with it when the network lists a second one.
+pub fn forward_udp_any(servers: &[String], query: &Message, budget_ms: u64) -> ForwardOutcome {
+    let addrs: Vec<SocketAddr> = servers
+        .iter()
+        .filter_map(|s| s.parse::<IpAddr>().ok())
+        .map(|ip| SocketAddr::new(ip, 53))
+        .collect();
+    if addrs.is_empty() {
+        return ForwardOutcome::Unreachable;
+    }
+    let deadline = Instant::now() + Duration::from_millis(budget_ms);
+    let mut timed_out = false;
+    for (n, addr) in addrs.iter().enumerate() {
+        let left = deadline.saturating_duration_since(Instant::now()).as_millis() as u64;
+        if left == 0 {
+            timed_out = true;
+            break;
+        }
+        let share = (left / (addrs.len() - n) as u64).max(1);
+        match forward_udp_sockaddr(*addr, query, share) {
+            ForwardOutcome::Response(m)
+                if !matches!(m.metadata.response_code, ResponseCode::ServFail | ResponseCode::Refused)
+                    || n + 1 == addrs.len() =>
+            {
+                return ForwardOutcome::Response(m);
+            }
+            ForwardOutcome::Response(_) => {}
+            ForwardOutcome::Timeout => timed_out = true,
+            ForwardOutcome::Unreachable => {}
+        }
+    }
+    if timed_out { ForwardOutcome::Timeout } else { ForwardOutcome::Unreachable }
+}
+
+/// True when `answer` is the reply to `query`: same ID and same question.
+/// Anything else on the socket (a late reply to an earlier try, or a forged
+/// packet) is ignored.
+fn answers(answer: &Message, query: &Message) -> bool {
+    answer.metadata.id == query.metadata.id
+        && answer.metadata.message_type == hickory_proto::op::MessageType::Response
+        && answer.queries.len() == query.queries.len()
+        && answer.queries.iter().zip(&query.queries).all(|(a, q)| {
+            // Name equality ignores case (0x20 randomisation).
+            a.query_type == q.query_type && a.query_class == q.query_class && a.name == q.name
+        })
+}
+
 /// Port seam for tests: forwards a UDP query to `addr` within `budget_ms`.
+/// The budget is split into two tries, so a lost packet is resent while
+/// time remains.
 pub fn forward_udp_sockaddr(addr: SocketAddr, query: &Message, budget_ms: u64) -> ForwardOutcome {
+    const TRIES: u32 = 2;
     let ip = addr.ip();
     let deadline = Instant::now() + Duration::from_millis(budget_ms);
     let socket = match UdpSocket::bind(if ip.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" }) {
@@ -294,47 +344,43 @@ pub fn forward_udp_sockaddr(addr: SocketAddr, query: &Message, budget_ms: u64) -
         Err(_) => return ForwardOutcome::Unreachable,
     };
 
-    let mut timed_out = false;
-    for _ in 0..2 {
-        if Instant::now() >= deadline {
-            timed_out = true;
+    for attempt in 0..TRIES {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
             break;
         }
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        let _ = socket.set_read_timeout(Some(remaining));
+        let try_until = Instant::now() + left / (TRIES - attempt);
         if socket.send(&bytes).is_err() {
             return ForwardOutcome::Unreachable;
         }
         let mut buf = [0u8; 4096];
-        match socket.recv(&mut buf) {
-            Ok(n) => {
-                if let Ok(msg) = Message::from_vec(&buf[..n]) {
-                    if msg.metadata.truncation {
-                        // TCP retry within remaining deadline.
-                         let rem = deadline.saturating_duration_since(Instant::now());
-                         if rem.as_millis() > 0 {
-                             if let Some(tcp_msg) = tcp_query(ip, &bytes, deadline) {
+        loop {
+            let wait = try_until.saturating_duration_since(Instant::now());
+            if wait.is_zero() {
+                break;
+            }
+            let _ = socket.set_read_timeout(Some(wait));
+            match socket.recv(&mut buf) {
+                Ok(n) => {
+                    let Ok(msg) = Message::from_vec(&buf[..n]) else { continue };
+                    if !answers(&msg, query) {
+                        continue;
+                    }
+                    if msg.metadata.truncation && !deadline.saturating_duration_since(Instant::now()).is_zero() {
+                        if let Some(tcp_msg) = tcp_query(ip, &bytes, deadline) {
+                            if answers(&tcp_msg, query) {
                                 return ForwardOutcome::Response(tcp_msg);
                             }
                         }
                     }
                     return ForwardOutcome::Response(msg);
                 }
-            }
-            Err(e) => {
-                if e.kind() == std::io::ErrorKind::TimedOut || e.kind() == std::io::ErrorKind::WouldBlock {
-                    timed_out = true;
-                } else {
-                    return ForwardOutcome::Unreachable;
-                }
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => break,
+                Err(_) => return ForwardOutcome::Unreachable,
             }
         }
     }
-    if timed_out {
-        ForwardOutcome::Timeout
-    } else {
-        ForwardOutcome::Unreachable
-    }
+    ForwardOutcome::Timeout
 }
 
 pub fn tcp_query(ip: IpAddr, query_bytes: &[u8], deadline: Instant) -> Option<Message> {
@@ -456,6 +502,61 @@ fn is_private_or_special_ip(ip: IpAddr) -> bool {
 mod tests {
     use super::*;
 
+    fn probe(id: u16) -> Message {
+        use hickory_proto::op::Query;
+        use hickory_proto::rr::{Name, RecordType};
+        use std::str::FromStr;
+        let mut q = Message::query();
+        q.metadata.id = id;
+        q.add_query(Query::query(Name::from_str("nas.lan.").unwrap(), RecordType::A));
+        q
+    }
+
+    /// A UDP "resolver" on 127.0.0.1 that first sends a stray packet with
+    /// the wrong ID, then the real answer.
+    fn fake_resolver() -> SocketAddr {
+        let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = sock.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 512];
+            if let Ok((n, from)) = sock.recv_from(&mut buf) {
+                let q = Message::from_vec(&buf[..n]).unwrap();
+                let mut stray = q.clone();
+                stray.metadata.id = q.metadata.id.wrapping_add(1);
+                stray.metadata.message_type = hickory_proto::op::MessageType::Response;
+                let _ = sock.send_to(&stray.to_vec().unwrap(), from);
+                let mut real = q.clone();
+                real.metadata.message_type = hickory_proto::op::MessageType::Response;
+                let _ = sock.send_to(&real.to_vec().unwrap(), from);
+            }
+        });
+        addr
+    }
+
+    #[test]
+    fn forward_ignores_reply_with_wrong_id() {
+        let addr = fake_resolver();
+        match forward_udp_sockaddr(addr, &probe(7), 1000) {
+            ForwardOutcome::Response(m) => assert_eq!(m.metadata.id, 7),
+            other => panic!("expected answer, got {}", matches!(other, ForwardOutcome::Timeout)),
+        }
+    }
+
+    #[test]
+    fn forward_times_out_on_silence() {
+        let silent = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let started = Instant::now();
+        let out = forward_udp_sockaddr(silent.local_addr().unwrap(), &probe(9), 300);
+        assert!(matches!(out, ForwardOutcome::Timeout));
+        assert!(started.elapsed() < Duration::from_millis(600));
+    }
+
+    #[test]
+    fn forward_any_with_no_usable_server_is_unreachable() {
+        assert!(matches!(forward_udp_any(&["not-an-ip".into()], &probe(1), 100), ForwardOutcome::Unreachable));
+        assert!(matches!(forward_udp_any(&[], &probe(1), 100), ForwardOutcome::Unreachable));
+    }
+
     #[test]
     fn classify_localhost() {
         let t = SplitDnsTable::default();
@@ -528,10 +629,12 @@ mod tests {
     }
 
     #[test]
-    fn failure_lan() {
-        assert_eq!(failure_code(Route::Lan, false, true, false), ResponseCode::NXDomain);
-        assert_eq!(failure_code(Route::Lan, true, true, false), ResponseCode::ServFail);
-        assert_eq!(failure_code(Route::Lan, true, false, false), ResponseCode::NXDomain);
+    fn failure_lan_never_servfail() {
+        // SERVFAIL would send Windows on to the next resolver, the public
+        // DoH one, with the internal name.
+        for (configured, timed_out) in [(false, true), (true, true), (true, false), (false, false)] {
+            assert_eq!(failure_code(Route::Lan, configured, timed_out, false), ResponseCode::NXDomain);
+        }
     }
 
     #[test]
@@ -616,7 +719,10 @@ mod tests {
     fn map_mesh_servfail() {
         assert_eq!(map_upstream_rcode(Route::Tailscale, ResponseCode::ServFail), ResponseCode::NXDomain);
         assert_eq!(map_upstream_rcode(Route::NetBird, ResponseCode::Refused), ResponseCode::NXDomain);
-        assert_eq!(map_upstream_rcode(Route::Lan, ResponseCode::ServFail), ResponseCode::ServFail);
+        assert_eq!(map_upstream_rcode(Route::Lan, ResponseCode::ServFail), ResponseCode::NXDomain);
+        assert_eq!(map_upstream_rcode(Route::Lan, ResponseCode::Refused), ResponseCode::NXDomain);
+        assert_eq!(map_upstream_rcode(Route::Lan, ResponseCode::NoError), ResponseCode::NoError);
+        assert_eq!(map_upstream_rcode(Route::Public, ResponseCode::ServFail), ResponseCode::ServFail);
     }
 
     fn full_tailscale_zones() -> Vec<String> {

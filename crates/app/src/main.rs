@@ -6,6 +6,7 @@
 
 slint::include_modules!();
 
+mod blocklist;
 mod engine;
 mod license;
 #[cfg(windows)]
@@ -87,7 +88,7 @@ fn provider_index(cfg: &Config) -> i32 {
 }
 
 fn dns_choice(cfg: &Config) -> hange::Choice {
-    if cfg.doh_auto || (cfg.dns_ecs_enabled && cfg.doh_provider == DohProvider::Cloudflare) {
+    if cfg.doh_auto {
         hange::Choice::Auto
     } else {
         hange::Choice::Fixed(cfg.doh_provider)
@@ -125,6 +126,11 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     ui.set_doh_provider(provider_index(cfg));
     ui.set_doh_http3(cfg.doh_http3);
     ui.set_dns_ecs(cfg.dns_ecs_enabled);
+    ui.set_dns_provider_count(DohProvider::ALL.len() as i32);
+    ui.set_blocklist_enabled(cfg.blocklist_enabled);
+    ui.set_blocklist_tif(cfg.blocklist_tif);
+    ui.set_blocklist_index(blocklist::index(cfg));
+    set_blocklist_options(ui);
     ui.set_dns_prefer_ipv4(cfg.dns_prefer_ipv4);
     ui.set_dns_split_enabled(cfg.dns_split_enabled);
     ui.set_dns_split_lan_enabled(cfg.dns_split_lan_enabled);
@@ -199,6 +205,8 @@ fn main() -> Result<(), slint::PlatformError> {
     lang::set(cfg.borrow().language.unwrap_or_else(Language::system));
 
     apply_config_to_ui(&ui, &cfg.borrow());
+    // Load the blocklist on disk and keep it fresh (does nothing while off).
+    blocklist::apply(&cfg.borrow());
     license::bind(&ui);
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     // Put back TCP settings a crashed run may have left behind.
@@ -643,6 +651,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 refresh_dns_stats(&ui, &cfg.borrow(), &dns_stats);
                 refresh_split_dns_status(&ui, &cfg.borrow());
                 refresh_engine_stats(&ui);
+                if ui.get_page() == BLOCKLIST_PAGE {
+                    refresh_blocklist(&ui);
+                }
                 if ui.get_page() == 0 && network_at.get().is_none_or(|at| at.elapsed() >= NETWORK_REFRESH) {
                     network_at.set(Some(Instant::now()));
                     refresh_network(&ui);
@@ -737,10 +748,6 @@ fn main() -> Result<(), slint::PlatformError> {
                 cfg.doh_auto = i < 0;
                 if let Some(&p) = usize::try_from(i).ok().and_then(|i| DohProvider::ALL.get(i)) {
                     cfg.doh_provider = p;
-                    // Cloudflare strips EDNS Client Subnet; turn off ECS if user explicitly picks Cloudflare.
-                    if p == DohProvider::Cloudflare {
-                        cfg.dns_ecs_enabled = false;
-                    }
                 }
                 config::save(&cfg);
             }
@@ -771,30 +778,73 @@ fn main() -> Result<(), slint::PlatformError> {
         let w = ui.as_weak();
         let cfg = cfg.clone();
         ui.on_set_dns_ecs(move |on| {
-            let switched_to_auto = {
+            // ECS only reaches providers that use it (Google); the choice of
+            // provider stays the user's.
+            {
                 let mut cfg = cfg.borrow_mut();
                 cfg.dns_ecs_enabled = on;
-                // Cloudflare strips ECS; automatically switch to Auto (Google + Cloudflare failover)
-                // when ECS is enabled while Cloudflare was selected.
-                let switched = on && !cfg.doh_auto && cfg.doh_provider == DohProvider::Cloudflare;
-                if switched {
-                    cfg.doh_auto = true;
-                }
                 config::save(&cfg);
-                switched
-            };
+            }
             if let Some(ui) = w.upgrade() {
                 ui.set_dns_ecs(on);
-                let c = cfg.borrow();
-                ui.set_doh_provider(provider_index(&c));
-                if switched_to_auto && c.doh_enabled {
-                    enable_doh(&ui, w.clone(), dns_choice(&c), c.doh_http3, dns_options(&c));
-                    return;
-                }
             }
             hange::set_options(dns_options(&cfg.borrow()));
         });
     }
+    // --- Ad blocking (HaGeZi lists in the DNS engine) ---
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_blocklist_toggled(move |on| {
+            let mut c = cfg.borrow_mut();
+            c.blocklist_enabled = on;
+            config::save(&c);
+            blocklist::apply(&c);
+            if let Some(ui) = w.upgrade() {
+                ui.set_blocklist_enabled(on);
+                refresh_blocklist(&ui);
+            }
+        });
+    }
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_blocklist_selected(move |i| {
+            let mut c = cfg.borrow_mut();
+            if blocklist::select(&mut c, i) {
+                config::save(&c);
+                blocklist::apply(&c);
+            }
+            if let Some(ui) = w.upgrade() {
+                ui.set_blocklist_index(blocklist::index(&c));
+                refresh_blocklist(&ui);
+            }
+        });
+    }
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_blocklist_tif_toggled(move |on| {
+            let mut c = cfg.borrow_mut();
+            c.blocklist_tif = on;
+            config::save(&c);
+            blocklist::apply(&c);
+            if let Some(ui) = w.upgrade() {
+                ui.set_blocklist_tif(on);
+                refresh_blocklist(&ui);
+            }
+        });
+    }
+    {
+        let w = ui.as_weak();
+        ui.on_blocklist_update_now(move || {
+            hange::blocklist::update_now();
+            if let Some(ui) = w.upgrade() {
+                ui.set_blocklist_busy(true);
+            }
+        });
+    }
+    ui.on_blocklist_edit_allow(blocklist::edit_allow_list);
     {
         let w = ui.as_weak();
         let cfg = cfg.clone();
@@ -1524,9 +1574,28 @@ fn apply_congestion(ui: &MainWindow, w: Weak<MainWindow>, choice: Congestion) {
     );
 }
 
+/// The ad blocking page's index in `page`.
+const BLOCKLIST_PAGE: i32 = 7;
+
+/// List names in the app's language.
+fn set_blocklist_options(ui: &MainWindow) {
+    let names: Vec<SharedString> = blocklist::options().into_iter().map(Into::into).collect();
+    ui.set_blocklist_options(ModelRc::new(VecModel::from(names)));
+}
+
+/// Status line, busy flag and blocked count from the engine.
+fn refresh_blocklist(ui: &MainWindow) {
+    let s = hange::blocklist::status();
+    ui.set_blocklist_busy(s.busy);
+    ui.set_blocklist_status(blocklist::status_text(&s, blocklist::age(&s)).into());
+    ui.set_blocklist_blocked(blocklist::blocked_text(&s).into());
+}
+
 /// Re-renders the status texts Rust set, after a language switch. The labels
 /// in the .slint files follow `Lang` on their own.
 fn refresh_texts(ui: &MainWindow, cfg: &Config) {
+    set_blocklist_options(ui);
+    refresh_blocklist(ui);
     ui.set_engine_status(if ui.get_engine_active() { tr("Đang bật", "On") } else { tr("Đang tắt", "Off") }.into());
     if !cfg.doh_enabled {
         ui.set_dns_status(tr("Đã tắt", "Off").into());
@@ -1651,8 +1720,8 @@ fn show_dns_stats(ui: &MainWindow, live: Option<hange::PoolStatus>, stats: &DnsS
         if live.on_backup && !stats.on_backup {
             let chosen = cfg.doh_provider;
             let mut text = t!("{} không phản hồi, tạm dùng {}", "{} is not answering, using {} for now", chosen.label(), live.provider.label());
-            if chosen == DohProvider::AdGuard {
-                text += tr(" (không chặn quảng cáo)", " (ads not blocked)");
+            if let Some((vi, en)) = chosen.filters() {
+                text += &t!(" (không chặn {})", " ({} not blocked)", tr(vi, en));
             }
             ui.set_dns_status(text.clone().into());
             ui.set_log(text.into());

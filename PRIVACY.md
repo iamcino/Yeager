@@ -2,7 +2,7 @@
 
 **English** · [Tiếng Việt](#tiếng-việt)
 
-_Last updated: 30 October 2026_
+_Last updated: 15 December 2026_
 
 Yeager does not collect, store or send any personal data to its authors.
 There is no account, telemetry, analytics, crash reporting or advertising.
@@ -13,6 +13,8 @@ There is no account, telemetry, analytics, crash reporting or advertising.
 |------|----------|
 | Settings (`config.json`) | `%LOCALAPPDATA%\Yeager` |
 | TCP settings backup (`tcp-backup.json`) | `%LOCALAPPDATA%\Yeager` |
+| DNS settings backup (`dns-backup.json`), used to put your adapters' DNS back after a crash, shutdown or sign-out | `%LOCALAPPDATA%\Yeager` |
+| Ad and tracker blocklist and your allow list (`allow.txt`), only if you turn blocking on | `%LOCALAPPDATA%\Yeager\blocklists` |
 | Unpacked network driver | Windows temporary folder |
 | Launch-at-login task (if enabled) | Windows Task Scheduler, task `Yeager` |
 
@@ -22,11 +24,33 @@ Uninstalling Yeager removes all of these.
 
 - **Encrypted DNS** (when DoH is on): your DNS queries go, encrypted, to the
   provider you choose: Cloudflare (`cloudflare-dns.com`, 1.1.1.1), Google
-  (`dns.google`, 8.8.8.8) or AdGuard (`dns.adguard-dns.com`, 94.140.14.14).
-  This replaces the DNS server your Internet provider would otherwise see. See the
+  (`dns.google`, 8.8.8.8), AdGuard (`dns.adguard-dns.com`, 94.140.14.14),
+  Quad9 (`dns.quad9.net`, 9.9.9.9), Control D (`freedns.controld.com`,
+  76.76.2.0) or OpenDNS (`doh.opendns.com`, 208.67.222.222). This replaces the
+  DNS server your Internet provider would otherwise see. Each provider sees the
+  names you look up and your IP address. Quad9 and Control D say they keep no
+  logs of queries or IP addresses; OpenDNS is run by Cisco under Cisco's general
+  data terms and makes no such promise. See the
   [Cloudflare](https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/),
-  [Google](https://developers.google.com/speed/public-dns/privacy) and
-  [AdGuard](https://adguard-dns.io/en/privacy.html) resolver privacy policies.
+  [Google](https://developers.google.com/speed/public-dns/privacy),
+  [AdGuard](https://adguard-dns.io/en/privacy.html),
+  [Quad9](https://quad9.net/privacy/policy),
+  [Control D](https://controld.com/free-dns) and
+  [OpenDNS](https://www.opendns.com/consumer-terms/) pages.
+- **EDNS Client Subnet** (off by default): when you turn it on, Yeager tells
+  Google only (never the other providers) the first three parts of your public
+  IPv4 address (a /24), so Google can pick servers near you.
+  Earlier versions had it on by default; if you used one of them, your
+  setting is kept, so check the DNS page if you want it off.
+- **Ad and tracker blocking** (off by default): when you turn it on, Yeager
+  downloads the [HaGeZi DNS blocklist](https://github.com/hagezi/dns-blocklists)
+  you pick once a day from `cdn.jsdelivr.net`, or from
+  `raw.githubusercontent.com` or `codeberg.org` if that fails. These sites see
+  your IP address, as with any download; see the
+  [jsDelivr privacy policy](https://jsdelivr.com/privacy-policy-jsdelivr-net).
+  Matching happens on your computer: blocked names are answered locally and
+  never sent to any DNS provider. Only a count of blocked queries is kept, in
+  memory.
 - **TCP Auto and Diagnose** (only when you use them): pings to 1.1.1.1 and
   8.8.8.8, and a short download from `speed.cloudflare.com`.
 - **ISP name** (once a few seconds after start, and when you run Diagnose): a
@@ -53,7 +77,7 @@ connections.
 
 ## Tiếng Việt
 
-_Cập nhật lần cuối: 29/10/2026_
+_Cập nhật lần cuối: 15/12/2026_
 
 Yeager không thu thập, lưu trữ hay gửi bất kỳ dữ liệu cá nhân nào cho tác giả.
 Không có tài khoản, không thu thập dữ liệu sử dụng, không phân tích, không báo
@@ -65,6 +89,8 @@ cáo lỗi tự động và không quảng cáo.
 |-----|--------|
 | Thiết lập (`config.json`) | `%LOCALAPPDATA%\Yeager` |
 | Bản sao lưu thiết lập TCP (`tcp-backup.json`) | `%LOCALAPPDATA%\Yeager` |
+| Bản sao lưu DNS (`dns-backup.json`), dùng để trả DNS của card mạng về như cũ khi app bị tắt đột ngột, tắt máy hay đăng xuất | `%LOCALAPPDATA%\Yeager` |
+| Danh sách chặn quảng cáo, theo dõi và danh sách cho phép của bạn (`allow.txt`), chỉ khi bạn bật chặn | `%LOCALAPPDATA%\Yeager\blocklists` |
 | Driver mạng đã giải nén | Thư mục tạm của Windows |
 | Tác vụ khởi động cùng Windows (nếu bật) | Task Scheduler, tác vụ `Yeager` |
 
@@ -74,11 +100,32 @@ Gỡ cài đặt Yeager sẽ xoá toàn bộ những mục trên.
 
 - **DNS mã hóa** (khi bật DoH): truy vấn DNS của bạn được gửi, đã mã hóa, tới
   nhà cung cấp bạn chọn: Cloudflare (`cloudflare-dns.com`, 1.1.1.1), Google
-  (`dns.google`, 8.8.8.8) hoặc AdGuard (`dns.adguard-dns.com`, 94.140.14.14),
-  thay cho máy chủ DNS của nhà mạng. Xem chính sách quyền riêng tư của
+  (`dns.google`, 8.8.8.8), AdGuard (`dns.adguard-dns.com`, 94.140.14.14),
+  Quad9 (`dns.quad9.net`, 9.9.9.9), Control D (`freedns.controld.com`,
+  76.76.2.0) hoặc OpenDNS (`doh.opendns.com`, 208.67.222.222), thay cho máy chủ
+  DNS của nhà mạng. Mỗi nhà cung cấp thấy tên miền bạn tra và địa chỉ IP của
+  bạn. Quad9 và Control D cho biết họ không lưu nhật ký truy vấn hay địa chỉ
+  IP; OpenDNS do Cisco vận hành theo điều khoản dữ liệu chung của Cisco và
+  không cam kết như vậy. Xem trang của
   [Cloudflare](https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/),
-  [Google](https://developers.google.com/speed/public-dns/privacy) và
-  [AdGuard](https://adguard-dns.io/en/privacy.html).
+  [Google](https://developers.google.com/speed/public-dns/privacy),
+  [AdGuard](https://adguard-dns.io/en/privacy.html),
+  [Quad9](https://quad9.net/privacy/policy),
+  [Control D](https://controld.com/free-dns) và
+  [OpenDNS](https://www.opendns.com/consumer-terms/).
+- **EDNS Client Subnet** (mặc định tắt): khi bạn bật, Yeager chỉ gửi cho Google
+  (không gửi nhà cung cấp nào khác) ba phần đầu địa chỉ IPv4 công cộng của bạn
+  (một dải /24), để Google chọn máy chủ gần bạn.
+  Các bản trước bật sẵn; nếu bạn từng dùng một bản đó, thiết lập của bạn được
+  giữ, nên hãy xem trang DNS nếu muốn tắt.
+- **Chặn quảng cáo và theo dõi** (mặc định tắt): khi bạn bật, Yeager tải
+  [danh sách chặn HaGeZi](https://github.com/hagezi/dns-blocklists) bạn chọn
+  mỗi ngày một lần từ `cdn.jsdelivr.net`, hoặc từ `raw.githubusercontent.com`
+  hay `codeberg.org` nếu lỗi. Các trang này thấy địa chỉ IP của bạn như mọi lần
+  tải; xem [chính sách của jsDelivr](https://jsdelivr.com/privacy-policy-jsdelivr-net).
+  Việc so khớp diễn ra trên máy bạn: tên miền bị chặn được trả lời ngay tại
+  máy, không gửi tới nhà cung cấp DNS nào. Yeager chỉ đếm số truy vấn đã chặn,
+  giữ trong bộ nhớ.
 - **TCP Tự động và Chẩn đoán** (chỉ khi bạn dùng): ping tới 1.1.1.1 và 8.8.8.8,
   và một lần tải ngắn từ `speed.cloudflare.com`.
 - **Tên nhà mạng** (một lần vài giây sau khi mở, và khi bạn bấm Chẩn đoán):

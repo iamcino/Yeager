@@ -167,6 +167,20 @@ impl LanSnapshot {
     }
 }
 
+/// The resolvers an adapter used on its own: those in effect now minus
+/// Yeager's (loopback stub, provider resolvers), then those recorded before
+/// Yeager took over.
+pub fn lan_resolvers_of(current: &[IpAddr], original: &[IpAddr]) -> Vec<IpAddr> {
+    let mut out: Vec<IpAddr> = Vec::new();
+    for &ip in current.iter().chain(original) {
+        if ip.is_loopback() || ip.is_unspecified() || is_yeager_doh_ip(ip) || out.contains(&ip) {
+            continue;
+        }
+        out.push(ip);
+    }
+    out
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrustClass {
     Gateway,
@@ -805,6 +819,16 @@ fn service_running(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lan_resolvers_skip_stub_and_providers_and_keep_originals() {
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        // Yeager is on: the adapter lists the stub and the provider, the
+        // router's resolver only survives in the saved originals.
+        let current = [ip("127.0.0.1"), ip("1.1.1.1"), ip("::1")];
+        let original = [ip("192.168.1.1"), ip("1.1.1.1"), ip("192.168.1.1")];
+        assert_eq!(lan_resolvers_of(&current, &original), vec![ip("192.168.1.1")]);
+    }
 
     #[test]
     fn tier1_not_up_skips() {
@@ -1457,14 +1481,43 @@ pub fn detect_netbird() -> NetBirdDetection {
             l2_fallback: true,
         };
     }
+    if let Some(hit) = cached(&NETBIRD_CACHE) {
+        return hit;
+    }
     if let Some(out) = run_netbird_cli() {
         if let Ok(parsed) = parse_netbird_status(&out) {
             if parsed.daemon_connected {
+                store(&NETBIRD_CACHE, &parsed);
                 return parsed;
             }
         }
     }
     l2_netbird_fallback()
+}
+
+/// How long a mesh CLI answer is reused. The split tick runs every 30 s and
+/// on every network change; starting `netbird`/`tailscale` each time costs
+/// a process launch and up to a few hundred ms for nothing.
+const MESH_CACHE_FOR: std::time::Duration = std::time::Duration::from_secs(300);
+
+type MeshCache<T> = std::sync::Mutex<Option<(std::time::Instant, T)>>;
+static NETBIRD_CACHE: MeshCache<NetBirdDetection> = std::sync::Mutex::new(None);
+static TAILSCALE_CACHE: MeshCache<TailscaleDetection> = std::sync::Mutex::new(None);
+
+fn cached<T: Clone>(cache: &MeshCache<T>) -> Option<T> {
+    let guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+    guard.as_ref().filter(|(at, _)| at.elapsed() < MESH_CACHE_FOR).map(|(_, v)| v.clone())
+}
+
+fn store<T: Clone>(cache: &MeshCache<T>, value: &T) {
+    *cache.lock().unwrap_or_else(|e| e.into_inner()) = Some((std::time::Instant::now(), value.clone()));
+}
+
+/// Forgets cached NetBird/Tailscale answers, so the next detection asks
+/// the CLIs again. Called when the network changes.
+pub fn forget_mesh_cache() {
+    *NETBIRD_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *TAILSCALE_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 pub fn detect_tailscale() -> TailscaleDetection {
@@ -1478,9 +1531,13 @@ pub fn detect_tailscale() -> TailscaleDetection {
             l2_fallback: true,
         };
     }
+    if let Some(hit) = cached(&TAILSCALE_CACHE) {
+        return hit;
+    }
     if let Some(out) = run_tailscale_cli() {
         if let Ok(parsed) = parse_tailscale_status(&out) {
             if parsed.backend_running {
+                store(&TAILSCALE_CACHE, &parsed);
                 return parsed;
             }
         }
@@ -1626,13 +1683,22 @@ pub fn refresh_detection_snapshot(
     for g in &managed {
         if !lan_snapshots.contains_key(g) {
             if let Some(a) = adapters.iter().find(|x| x.guid == *g) {
-                lan_snapshots.insert(g.clone(), LanSnapshot::capture(a));
+                let mut snap = LanSnapshot::capture(a);
+                // By the time an adapter is first seen here Yeager may
+                // already have replaced its resolvers with its own; the LAN
+                // resolver is then the one it had before.
+                snap.dns_servers = lan_resolvers_of(&a.dns_servers, &crate::system::original_dns(&a.guid));
+                lan_snapshots.insert(g.clone(), snap);
             }
         }
     }
     lan_snapshots.retain(|g, _| managed.contains(g));
-    let netbird = detect_netbird();
-    let tailscale = detect_tailscale();
+    // The mesh lookups and the LAN probes below run side by side.
+    let (netbird, tailscale) = std::thread::scope(|scope| {
+        let nb = scope.spawn(detect_netbird);
+        let ts = detect_tailscale();
+        (nb.join().unwrap_or_else(|_| l2_netbird_fallback()), ts)
+    });
     // validated LAN candidates (probed)
     let gws_all: Vec<IpAddr> = lan_snapshots.values().flat_map(|s| s.gateways.clone()).collect();
     let mut candidates: Vec<IpAddr> = Vec::new();
@@ -1644,14 +1710,16 @@ pub fn refresh_detection_snapshot(
             if !candidates.contains(ip) { candidates.push(*ip); }
         }
     }
-    let mut validated: Vec<IpAddr> = Vec::new();
-    for ip in candidates {
-        if ip.is_loopback() || ip.is_unspecified() { continue; }
-        if is_yeager_doh_ip(ip) { continue; }
-        if validate_secondary_candidate(ip) {
-            validated.push(ip);
-        }
-    }
+    candidates.retain(|ip| !ip.is_loopback() && !ip.is_unspecified() && !is_yeager_doh_ip(*ip));
+    // Probe every candidate at once: one slow or silent box no longer adds
+    // its whole timeout to the tick.
+    let mut validated: Vec<IpAddr> = std::thread::scope(|scope| {
+        let probes: Vec<_> = candidates
+            .iter()
+            .map(|&ip| (ip, scope.spawn(move || validate_secondary_candidate(ip))))
+            .collect();
+        probes.into_iter().filter_map(|(ip, h)| matches!(h.join(), Ok(true)).then_some(ip)).collect()
+    });
     validated.sort_by_key(|ip| match classify_candidate(*ip, &gws_all) {
         TrustClass::Gateway => 0,
         TrustClass::PrivateIp => 1,
