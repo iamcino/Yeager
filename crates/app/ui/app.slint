@@ -314,8 +314,9 @@ export component MainWindow inherits Window {
                 height: parent.height;
                 drag => { root.drag-window(); }
 
-                // Brand: logo, name, version and author. Sits in the drag
-                // strip, so it is not a button; "Home" below opens page 0.
+                // Brand: logo and name. Sits in the drag strip, so it is not
+                // a button; "Home" below opens page 0. Version and author
+                // sit at the foot of the sidebar.
                 HorizontalLayout {
                     height: 48px;
                     padding-left: 6px;
@@ -324,21 +325,12 @@ export component MainWindow inherits Window {
                         alignment: center;
                         BrandMark { width: 40px; height: 40px; }
                     }
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 1px;
-                        Text {
-                            text: "Yeager";
-                            font-size: 21px;
-                            font-weight: 700;
-                            color: Theme.label;
-                        }
-                        Text {
-                            text: root.version == "" ? "Cino" : root.version + " · Cino";
-                            font-size: Theme.fs-caption;
-                            color: Theme.label3;
-                            overflow: elide;
-                        }
+                    Text {
+                        text: "Yeager";
+                        font-size: 22px;
+                        font-weight: 700;
+                        color: Theme.label;
+                        vertical-alignment: center;
                     }
                 }
                 Rectangle { height: 10px; }
@@ -393,6 +385,20 @@ export component MainWindow inherits Window {
                         }
                     }
                     update-ta := TouchArea { clicked => { root.update-dialog = 1; } }
+                }
+
+                // Foot: version and author, quiet, below everything else.
+                HorizontalLayout {
+                    height: 28px;
+                    padding-left: 12px;
+                    padding-top: 6px;
+                    Text {
+                        text: root.version == "" ? "Cino" : Lang.t("Phiên bản ", "Version ") + root.version + " · Cino";
+                        font-size: Theme.fs-caption;
+                        color: Theme.label3;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
                 }
             }
 
