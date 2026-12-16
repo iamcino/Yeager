@@ -79,7 +79,7 @@ jobs:
         run: python3 tools/test_assert_main_authors.py
       - name: Test
         shell: powershell
-        run: cargo test --locked --workspace --exclude levi
+        run: cargo test --locked --workspace
 
       - name: Build
         shell: powershell
