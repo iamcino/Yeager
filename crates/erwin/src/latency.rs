@@ -3,8 +3,11 @@
 //! The round trip to a server is set by distance and the ISP's routing; no
 //! client setting shortens it. What can be removed is delay the PC adds:
 //!
-//! - delayed ACKs (`TcpAckFrequency`) and Nagle (`TCPNoDelay`) on the adapters
-//!   in use, which hold small TCP segments back by up to 200 ms;
+//! - delayed ACKs (`TcpAckFrequency`) on the adapters in use, which hold the
+//!   ACK for small TCP segments back by up to 200 ms. (`TCPNoDelay` used to be
+//!   set too; Nagle is chosen per socket by each app and no Microsoft document
+//!   says Windows 10/11 read that value, so it is no longer written, only
+//!   put back from older snapshots);
 //! - the multimedia scheduler's network throttling while audio or video plays
 //!   (`NetworkThrottlingIndex`, `SystemResponsiveness`; needs a reboot);
 //! - power saving on the network adapter: Energy Efficient Ethernet and its
@@ -20,7 +23,7 @@
 //! undone when the switch is turned off or Yeager is uninstalled, from the
 //! values saved in `latency-backup.json` before the first change.
 
-use crate::{config, probe, LOCK};
+use crate::{config, probe, system_tool};
 use common::lang::tr;
 use common::{process, t, Error, Result};
 use serde::{Deserialize, Serialize};
@@ -79,6 +82,10 @@ struct Snapshot {
     wifi_power: Option<[u32; 2]>,
     /// Adapters to restart on restore, as their `NET_CLASS` subkey ("0007").
     devices: Vec<String>,
+    /// The power plan `wifi_power` was read from, so it goes back to that
+    /// plan even if another one is active by then. Absent in older snapshots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wifi_scheme: Option<String>,
 }
 
 /// What [`apply`] did.
@@ -99,7 +106,7 @@ pub fn is_active() -> bool {
 /// what they were first, then restarts those adapters (the network drops for
 /// a few seconds). Running it again picks up adapters added since.
 pub fn apply() -> Result<Applied> {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::lock();
     let adapters: Vec<_> = sys::adapters()?.into_iter().filter(|a| a.online).collect();
     if adapters.is_empty() {
         return Err(Error::new(tr(
@@ -115,8 +122,7 @@ pub fn apply() -> Result<Applied> {
     let mut devices = Vec::new();
     for a in &adapters {
         let key = format!(r"{TCPIP_IFACES}\{}", a.guid);
-        wanted.push((key.clone(), "TcpAckFrequency", Value::Dword(1)));
-        wanted.push((key, "TCPNoDelay", Value::Dword(1)));
+        wanted.push((key, "TcpAckFrequency", Value::Dword(1)));
         let Some(sub) = sys::class_subkey(&a.guid) else { continue };
         let key = format!(r"{NET_CLASS}\{sub}");
         for name in POWER_SAVING {
@@ -128,6 +134,10 @@ pub fn apply() -> Result<Applied> {
         devices.push((sub, a.name.clone()));
     }
 
+    // A value that is there but not in a form Yeager can save and put back
+    // exactly (another type, or too long) is left alone rather than lost.
+    wanted.retain(|(key, name, _)| sys::read(key, name).is_some() || !sys::exists(key, name));
+
     // Save what is there before touching anything.
     let mut snapshot = read_snapshot(&backup_path()).unwrap_or_default();
     for (key, name, value) in &wanted {
@@ -138,9 +148,11 @@ pub fn apply() -> Result<Applied> {
         }
     }
     let wifi = adapters.iter().any(|a| a.wifi);
-    let wifi_before = wifi.then(wifi_power).flatten();
+    let scheme = wifi.then(active_scheme).flatten();
+    let wifi_before = scheme.as_deref().and_then(wifi_power);
     if snapshot.wifi_power.is_none() && wifi_before.is_some_and(|p| p != [0, 0]) {
         snapshot.wifi_power = wifi_before;
+        snapshot.wifi_scheme = scheme.clone();
     }
     for (sub, _) in &devices {
         if !snapshot.devices.contains(sub) {
@@ -152,8 +164,8 @@ pub fn apply() -> Result<Applied> {
     for (key, name, value) in &wanted {
         sys::write(key, name, value)?;
     }
-    if wifi_before.is_some_and(|p| p != [0, 0]) {
-        let _ = set_wifi_power([0, 0]);
+    if let (Some(scheme), true) = (&scheme, wifi_before.is_some_and(|p| p != [0, 0])) {
+        let _ = set_wifi_power(scheme, [0, 0]);
     }
 
     let not_restarted = devices
@@ -168,7 +180,7 @@ pub fn apply() -> Result<Applied> {
 /// nothing if nothing was changed. Returns whether something was restored.
 /// A value that cannot be put back keeps the snapshot for another try.
 pub fn restore() -> Result<bool> {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _guard = crate::lock();
     let path = backup_path();
     let Some(snapshot) = read_snapshot(&path) else {
         let _ = std::fs::remove_file(&path);
@@ -185,7 +197,9 @@ pub fn restore() -> Result<bool> {
         }
     }
     if let Some(power) = snapshot.wifi_power {
-        let _ = set_wifi_power(power);
+        // Older snapshots did not name the plan: use the active one, as before.
+        let scheme = snapshot.wifi_scheme.clone().or_else(active_scheme).unwrap_or_else(|| "SCHEME_CURRENT".into());
+        let _ = set_wifi_power(&scheme, power);
     }
     for sub in &snapshot.devices {
         let _ = sys::restart_device(sub);
@@ -199,9 +213,27 @@ pub fn restore() -> Result<bool> {
     }
 }
 
-/// Wi-Fi power saving [mains, battery] in the active power plan.
-fn wifi_power() -> Option<[u32; 2]> {
-    let text = process::run("powercfg", &["/query", "SCHEME_CURRENT", WIFI_SUBGROUP, WIFI_POWER]).ok()?;
+/// The GUID of the active power plan.
+fn active_scheme() -> Option<String> {
+    let text = process::run(&system_tool("powercfg"), &["/getactivescheme"]).ok()?;
+    parse_scheme_guid(&text)
+}
+
+/// The GUID in `powercfg /getactivescheme` output; the words around it are
+/// localised, the GUID is not.
+fn parse_scheme_guid(text: &str) -> Option<String> {
+    text.split(|c: char| !(c.is_ascii_hexdigit() || c == '-')).find(|w| is_guid(w)).map(str::to_ascii_lowercase)
+}
+
+/// `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`.
+fn is_guid(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('-').collect();
+    parts.iter().map(|p| p.len()).eq([8, 4, 4, 4, 12]) && parts.iter().all(|p| p.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// Wi-Fi power saving [mains, battery] in the power plan `scheme`.
+fn wifi_power(scheme: &str) -> Option<[u32; 2]> {
+    let text = process::run(&system_tool("powercfg"), &["/query", scheme, WIFI_SUBGROUP, WIFI_POWER]).ok()?;
     parse_power_indices(&text)
 }
 
@@ -219,11 +251,14 @@ fn parse_power_indices(text: &str) -> Option<[u32; 2]> {
     }
 }
 
-fn set_wifi_power([ac, dc]: [u32; 2]) -> Result<()> {
+fn set_wifi_power(scheme: &str, [ac, dc]: [u32; 2]) -> Result<()> {
+    let powercfg = system_tool("powercfg");
     for (verb, value) in [("/setacvalueindex", ac), ("/setdcvalueindex", dc)] {
-        process::run("powercfg", &[verb, "SCHEME_CURRENT", WIFI_SUBGROUP, WIFI_POWER, &value.to_string()])?;
+        process::run(&powercfg, &[verb, scheme, WIFI_SUBGROUP, WIFI_POWER, &value.to_string()])?;
     }
-    process::run("powercfg", &["/setactive", "SCHEME_CURRENT"]).map(|_| ())
+    // Re-applying the active plan makes a change to it take effect now; a
+    // change to another plan waits until that plan is picked.
+    process::run(&powercfg, &["/setactive", "SCHEME_CURRENT"]).map(|_| ())
 }
 
 /// The default gateway of the first online adapter, for [`check`].
@@ -264,7 +299,8 @@ fn read_snapshot(path: &Path) -> Option<Snapshot> {
         place && value
     };
     let power = snapshot.wifi_power.is_none_or(|p| p.iter().all(|&i| i <= 3));
-    (snapshot.values.iter().all(ok) && snapshot.devices.iter().all(|d| subkey(d)) && power).then_some(snapshot)
+    let scheme = snapshot.wifi_scheme.as_deref().is_none_or(is_guid);
+    (snapshot.values.iter().all(ok) && snapshot.devices.iter().all(|d| subkey(d)) && power && scheme).then_some(snapshot)
 }
 
 /// Ping results for one target in [`check`].
@@ -366,7 +402,7 @@ mod sys {
     use std::net::Ipv4Addr;
     use std::ptr;
     use windows_sys::Win32::Devices::DeviceAndDriverInstallation::*;
-    use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_FILE_NOT_FOUND, NO_ERROR};
+    use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, NO_ERROR};
     use windows_sys::Win32::NetworkManagement::IpHelper::*;
     use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
     use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_UNSPEC};
@@ -458,6 +494,17 @@ mod sys {
         Key::open(key, KEY_READ).ok()?.query(name)
     }
 
+    /// Whether `name` is there at all, whatever its type or size.
+    pub fn exists(key: &str, name: &str) -> bool {
+        let Ok(k) = Key::open(key, KEY_READ) else { return false };
+        let name = wide(name);
+        // SAFETY: asks for the size only; no buffer is passed.
+        let status = unsafe {
+            RegQueryValueExW(k.0, name.as_ptr(), ptr::null(), ptr::null_mut(), ptr::null_mut(), ptr::null_mut())
+        };
+        status == NO_ERROR || status == ERROR_MORE_DATA
+    }
+
     pub fn write(key: &str, name: &str, value: &Value) -> Result<()> {
         let k = Key::open(key, KEY_SET_VALUE)?;
         let name = wide(name);
@@ -524,7 +571,19 @@ mod sys {
                 if SetupDiSetClassInstallParamsW(set, &data, header, std::mem::size_of_val(&params) as u32) != 0
                     && SetupDiCallClassInstaller(DIF_PROPERTYCHANGE, set, &data) != 0
                 {
-                    result = Ok(());
+                    // Windows may only take the change at the next restart.
+                    let mut install: SP_DEVINSTALL_PARAMS_W = std::mem::zeroed();
+                    install.cbSize = std::mem::size_of::<SP_DEVINSTALL_PARAMS_W>() as u32;
+                    let reboot = SetupDiGetDeviceInstallParamsW(set, &data, &mut install) != 0
+                        && install.Flags & (DI_NEEDREBOOT | DI_NEEDRESTART) != 0;
+                    result = if reboot {
+                        Err(Error::new(common::lang::tr(
+                            "Card mạng cần khởi động lại máy để nhận thiết lập.",
+                            "The network adapter needs a restart of Windows to take the change.",
+                        )))
+                    } else {
+                        Ok(())
+                    };
                 }
                 break;
             }
@@ -644,6 +703,10 @@ mod sys {
         None
     }
 
+    pub fn exists(_: &str, _: &str) -> bool {
+        false
+    }
+
     pub fn write(_: &str, _: &str, _: &Value) -> Result<()> {
         unsupported()
     }
@@ -679,6 +742,16 @@ Current DC Power Setting Index: 0x00000002
     }
 
     #[test]
+    fn reads_the_active_plan_in_any_language() {
+        let en = "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)\n";
+        assert_eq!(parse_scheme_guid(en).as_deref(), Some("381b4222-f694-41f0-9685-ff5bb260df2e"));
+        let vi = "GUID của sơ đồ nguồn: 8C5E7FDA-E8BF-4A96-9A85-A6E23A8C635C  (Hiệu suất cao)\n";
+        assert_eq!(parse_scheme_guid(vi).as_deref(), Some("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"));
+        assert_eq!(parse_scheme_guid("no plan"), None);
+        assert!(!is_guid("SCHEME_CURRENT"));
+    }
+
+    #[test]
     fn snapshot_round_trips_and_rejects_foreign_keys() {
         let dir = std::env::temp_dir().join(format!("erwin-latency-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -696,6 +769,7 @@ Current DC Power Setting Index: 0x00000002
             ],
             wifi_power: Some([0, 2]),
             devices: vec!["0007".into()],
+            wifi_scheme: Some("381b4222-f694-41f0-9685-ff5bb260df2e".into()),
         };
         write_snapshot(&path, &snapshot).unwrap();
         assert_eq!(read_snapshot(&path), Some(snapshot.clone()));
@@ -710,10 +784,19 @@ Current DC Power Setting Index: 0x00000002
         write_snapshot(&path, &bad).unwrap();
         assert_eq!(read_snapshot(&path), None);
 
-        let mut bad = snapshot;
+        let mut bad = snapshot.clone();
         bad.devices = vec![r"..\0007".into()];
         write_snapshot(&path, &bad).unwrap();
         assert_eq!(read_snapshot(&path), None);
+
+        let mut bad = snapshot;
+        bad.wifi_scheme = Some("SCHEME_MAX & calc".into());
+        write_snapshot(&path, &bad).unwrap();
+        assert_eq!(read_snapshot(&path), None);
+
+        // A snapshot from before the plan was saved still reads.
+        std::fs::write(&path, r#"{"values":[],"wifi_power":[0,2],"devices":[]}"#).unwrap();
+        assert_eq!(read_snapshot(&path).unwrap().wifi_scheme, None);
 
         let _ = std::fs::remove_dir_all(dir);
     }

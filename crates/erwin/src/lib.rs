@@ -15,17 +15,41 @@ use common::lang::tr;
 use common::{process, t, Congestion, Error, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 pub mod config;
 pub mod latency;
 pub mod probe;
 
-use probe::{Download, LinkStats};
+use probe::{LinkStats, Transfer};
 
 /// Serialises apply/restore, which run on worker threads.
 pub(crate) static LOCK: Mutex<()> = Mutex::new(());
+
+pub(crate) fn lock() -> MutexGuard<'static, ()> {
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Counts requests to change the controller (apply, restore, reset). An
+/// apply that finds a newer request once it holds [`LOCK`] steps aside, so
+/// switching on and off quickly ends in the state asked for last.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+fn next_generation() -> u64 {
+    GENERATION.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+/// Set by [`cancel_diagnose`]; a running [`diagnose`] stops at its next step.
+static CANCEL: AtomicBool = AtomicBool::new(false);
+
+/// Stops a running [`diagnose`] within a second or so; it then puts the
+/// settings back and returns an error. Call it before [`restore`] on exit, so
+/// the exit does not wait for the test to finish.
+pub fn cancel_diagnose() {
+    CANCEL.store(true, Ordering::SeqCst);
+}
 
 /// Congestion providers `netsh` can report. They are never localised, unlike
 /// the labels next to them, so they are matched by value rather than by label.
@@ -49,6 +73,9 @@ pub struct Applied {
     pub bbr2_unsupported: bool,
     /// Why `Congestion::Auto` chose what it chose.
     pub auto_reason: Option<String>,
+    /// A newer apply, restore or reset came in while this one was measuring,
+    /// so nothing was changed; the newer request decides the state.
+    pub superseded: bool,
 }
 
 /// A recommended controller and why, in words for the user.
@@ -61,12 +88,12 @@ pub struct Pick {
 /// Reads the active congestion-control provider from `netsh`, or `None` if it
 /// cannot be read.
 pub fn current_provider() -> Option<String> {
-    let text = process::run("netsh", &["int", "tcp", "show", "supplemental"]).ok()?;
+    let text = process::run(&system_tool("netsh"), &["int", "tcp", "show", "supplemental"]).ok()?;
     find_value(&text, &PROVIDERS)
 }
 
 fn current_pacing() -> Option<String> {
-    let text = process::run("netsh", &["int", "tcp", "show", "global"]).ok()?;
+    let text = process::run(&system_tool("netsh"), &["int", "tcp", "show", "global"]).ok()?;
     find_value(&text, &PACING)
 }
 
@@ -81,75 +108,108 @@ fn find_value(text: &str, known: &[&str]) -> Option<String> {
 /// Applies a congestion-control provider via `netsh`.
 ///
 /// `Congestion::Auto` pings for about a second and picks with
-/// [`pick_from_idle`]; if pings get no answer it uses BBRv2. Windows without
-/// BBRv2 (before Windows 11 22H2) falls back to CUBIC.
+/// [`pick_from_targets`]; if pings get no answer it uses BBRv2. Windows
+/// without BBRv2 (before Windows 11 22H2) falls back to CUBIC.
 pub fn apply_congestion(choice: Congestion) -> Result<Applied> {
+    let generation = next_generation();
     let auto = (choice == Congestion::Auto).then(|| {
-        probe::ping_all(8, Duration::from_millis(100))
+        probe::ping_each(8, Duration::from_millis(100))
             .ok()
-            .and_then(|stats| pick_from_idle(&stats))
+            .and_then(|stats| pick_from_targets(&stats))
             .unwrap_or_else(|| Pick {
                 choice: Congestion::Bbr2,
-                reason: common::lang::tr("không đo được ping, dùng BBRv2 mặc định", "no ping answers, BBRv2 by default").into(),
+                reason: tr("không đo được ping, dùng BBRv2 mặc định", "no ping answers, BBRv2 by default").into(),
             })
     });
 
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _guard = lock();
+    if GENERATION.load(Ordering::SeqCst) != generation {
+        return Ok(Applied {
+            provider: current_provider().unwrap_or_default(),
+            bbr2_unsupported: false,
+            auto_reason: None,
+            superseded: true,
+        });
+    }
     ensure_backup()?;
 
     let wanted = auto.as_ref().map_or(choice, |p| p.choice).provider().unwrap_or("bbr2");
+    let set = set_provider(wanted);
     let mut bbr2_unsupported = false;
-    let mut provider = set_provider(wanted).ok().and_then(|_| current_provider());
+    let mut provider = current_provider();
     if wanted == "bbr2" && provider.as_deref() != Some("bbr2") {
         bbr2_unsupported = true;
         set_provider("cubic")?;
         provider = current_provider();
+    } else {
+        // Say why netsh refused rather than that the value could not be read.
+        set?;
     }
-    let provider = provider.ok_or_else(|| Error::new(common::lang::tr(
-        "Không đọc lại được thuật toán TCP sau khi áp dụng.",
-        "Could not read the TCP algorithm back after applying it.",
-    )))?;
+    let provider = provider.ok_or_else(|| {
+        Error::new(tr("Không đọc lại được thuật toán TCP sau khi áp dụng.", "Could not read the TCP algorithm back after applying it."))
+    })?;
 
     // Pacing helps BBRv2; it only gets in the way of the loss-based controllers.
-    let pacing = if provider == "bbr2" { "always" } else { "off" };
-    let _ = set_pacing(pacing);
+    let _ = set_pacing(pacing_for(&provider));
 
-    Ok(Applied { provider, bbr2_unsupported, auto_reason: auto.map(|p| p.reason) })
+    Ok(Applied { provider, bbr2_unsupported, auto_reason: auto.map(|p| p.reason), superseded: false })
 }
 
-/// Saves the current settings before Yeager's first change.
-fn ensure_backup() -> Result<()> {
-    if !backup_path().exists() {
-        let snapshot = Snapshot {
-            provider: current_provider().unwrap_or_else(|| "cubic".into()),
-            pacing: current_pacing().unwrap_or_else(|| "off".into()),
-        };
-        write_snapshot(&backup_path(), &snapshot)?;
+fn pacing_for(provider: &str) -> &'static str {
+    if provider == "bbr2" { "always" } else { "off" }
+}
+
+/// Saves the current settings before Yeager's first change. A damaged saved
+/// copy is replaced. Returns whether it saved a new one.
+fn ensure_backup() -> Result<bool> {
+    if read_snapshot(&backup_path()).is_some() {
+        return Ok(false);
     }
-    Ok(())
+    let snapshot = Snapshot {
+        provider: current_provider().unwrap_or_else(|| "cubic".into()),
+        pacing: current_pacing().unwrap_or_else(|| "off".into()),
+    };
+    write_snapshot(&backup_path(), &snapshot)?;
+    Ok(true)
 }
 
-/// Above this share of lost echoes the link counts as lossy.
+/// Above this share of lost echoes the link counts as lossy...
 const LOSSY: f64 = 0.02;
+/// ...as long as at least this many were lost: one lost echo out of a few
+/// dozen is chance, and public resolvers rate-limit ICMP.
+const LOSSY_MIN: u32 = 2;
 /// Above this jitter (ms) the link counts as unstable, e.g. Wi-Fi or 4G.
 const JITTERY_MS: f64 = 10.0;
 /// Above this median round trip (ms) the path counts as long.
 const FAR_MS: u32 = 100;
 
-/// A quick guess from idle pings: BBRv2 for lossy, unstable or long paths,
-/// where it holds throughput better than loss-based CUBIC; CUBIC for a clean,
-/// short path, where the two perform alike and CUBIC is Windows' own default.
-/// `None` if no echo came back (ICMP blocked).
+/// [`pick_from_targets`] for a single set of pings.
 pub fn pick_from_idle(stats: &LinkStats) -> Option<Pick> {
-    let median = stats.median_ms()?;
-    let loss = stats.loss();
-    let jitter = stats.jitter_ms().unwrap_or(0.0);
+    pick_from_targets(std::slice::from_ref(stats))
+}
+
+/// A quick guess from idle pings, one [`LinkStats`] per target: BBRv2 for
+/// lossy, unstable or long paths, where it holds throughput better than
+/// loss-based CUBIC; CUBIC for a clean, short path, where the two perform
+/// alike and CUBIC is Windows' own default.
+///
+/// A target that never answers is left out (ICMP blocked there, not lost on
+/// the way). Jitter and round trip are taken from the steadiest and nearest
+/// target, since one server slowing its ICMP replies is not the link.
+/// `None` if no echo came back at all.
+pub fn pick_from_targets(targets: &[LinkStats]) -> Option<Pick> {
+    let answering: Vec<&LinkStats> = targets.iter().filter(|t| !t.rtts.is_empty()).collect();
+    let median = answering.iter().filter_map(|t| t.median_ms()).min()?;
+    let sent: u32 = answering.iter().map(|t| t.sent).sum();
+    let lost: u32 = answering.iter().map(|t| t.sent.saturating_sub(t.rtts.len() as u32)).sum();
+    let loss = if sent == 0 { 0.0 } else { lost as f64 / sent as f64 };
+    let jitter = answering.iter().filter_map(|t| t.jitter_ms()).min_by(f64::total_cmp).unwrap_or(0.0);
     let measured = t!(
         "ping {median} ms, dao động {jitter:.0} ms, mất gói {:.0}%",
         "ping {median} ms, jitter {jitter:.0} ms, loss {:.0}%",
         loss * 100.0
     );
-    let (choice, why) = if loss >= LOSSY {
+    let (choice, why) = if lost >= LOSSY_MIN && loss >= LOSSY {
         (Congestion::Bbr2, tr("mạng có mất gói", "packet loss"))
     } else if jitter >= JITTERY_MS {
         (Congestion::Bbr2, tr("độ trễ dao động mạnh", "unstable latency"))
@@ -165,9 +225,10 @@ pub fn pick_from_idle(stats: &LinkStats) -> Option<Pick> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trial {
     pub choice: Congestion,
-    pub download: Download,
+    /// The test uploads of every round, added up.
+    pub upload: Transfer,
     pub idle: LinkStats,
-    /// Pings sent while the download ran: latency under load (bufferbloat).
+    /// Pings sent while the uploads ran: latency under load (bufferbloat).
     pub loaded: LinkStats,
 }
 
@@ -179,75 +240,159 @@ pub struct Report {
     pub isp: Option<probe::Isp>,
 }
 
-const TEST_BYTES: u64 = 25_000_000;
-const TEST_TIME: Duration = Duration::from_secs(8);
+/// Each test upload aims at about this long.
+const TEST_TIME: Duration = Duration::from_secs(5);
+/// Test uploads stay between these sizes.
+const TEST_MIN_BYTES: u64 = 2_000_000;
+const TEST_MAX_BYTES: u64 = 15_000_000;
+/// Rounds over all controllers, the second in reverse order, so neither the
+/// first nor the last slot favours one controller.
+const ROUNDS: usize = 2;
 
-/// Tries CUBIC, CTCP, then BBRv2 (if this Windows has it): for each, idle
-/// pings, then a timed download with pings alongside. Leaves the settings as
-/// it found them; the caller applies the recommendation if the user wants it.
-/// Takes about 35 s and up to ~85 MB.
+/// Compares CUBIC, CTCP and BBRv2 (if this Windows has it) by uploading, since
+/// a congestion controller only paces what this PC sends; a download is paced
+/// by the server. Pings run alongside each upload to catch latency under
+/// load. Two rounds, the second in reverse order. Leaves the settings as it
+/// found them; the caller applies the recommendation if the user wants it.
+/// Takes about 40 s and up to ~90 MB of upload; [`cancel_diagnose`] stops it.
 pub fn diagnose(progress: impl Fn(String)) -> Result<Report> {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    ensure_backup()?;
+    CANCEL.store(false, Ordering::SeqCst);
+    let _guard = lock();
+    let saved_now = ensure_backup()?;
     let before = (current_provider(), current_pacing());
 
-    let result = (|| {
-        progress(tr("Đang xác định nhà mạng…", "Detecting the ISP…").into());
-        let isp = probe::isp().ok(); // also warms DNS and the route
-        progress(tr("Đang khởi động phép đo…", "Starting the test…").into());
-        let _ = probe::download(2_000_000, Duration::from_secs(3));
+    let result = run_trials(&progress);
 
-        let mut trials = Vec::new();
-        for choice in [Congestion::Cubic, Congestion::Ctcp, Congestion::Bbr2] {
+    let mut put_back = before.0.is_some();
+    if let Some(provider) = &before.0 {
+        put_back &= set_provider(provider).is_ok();
+    }
+    if let Some(pacing) = &before.1 {
+        let _ = set_pacing(pacing);
+    }
+    // TCP tuning was off: the copy saved for this test is not Yeager's
+    // change to undo later, and could undo a change the user makes later.
+    if saved_now && put_back {
+        let _ = std::fs::remove_file(backup_path());
+    }
+    result
+}
+
+fn run_trials(progress: &impl Fn(String)) -> Result<Report> {
+    let cancelled = || CANCEL.load(Ordering::Relaxed);
+    let check = || if cancelled() { Err(probe::cancelled()) } else { Ok(()) };
+
+    progress(tr("Đang xác định nhà mạng…", "Detecting the ISP…").into());
+    let isp = probe::isp().ok(); // also warms DNS and the route
+    check()?;
+    progress(tr("Đang đo độ trễ khi rảnh…", "Measuring idle latency…").into());
+    let idle = probe::ping_all(10, Duration::from_millis(100)).unwrap_or_default();
+    check()?;
+    progress(tr("Đang khởi động phép đo…", "Starting the test…").into());
+    let size = match probe::upload(1_000_000, Duration::from_secs(3), &CANCEL) {
+        Ok(warm) => test_size(warm.mbps()),
+        Err(_) => TEST_MIN_BYTES * 2,
+    };
+
+    let order = [Congestion::Cubic, Congestion::Ctcp, Congestion::Bbr2];
+    let mut results: Vec<(Congestion, Vec<Transfer>, LinkStats)> = Vec::new();
+    let mut missing: Vec<Congestion> = Vec::new();
+    let mut last_error = None;
+    for round in 0..ROUNDS {
+        let mut sequence = order.to_vec();
+        if round % 2 == 1 {
+            sequence.reverse();
+        }
+        for choice in sequence {
+            check()?;
+            if missing.contains(&choice) {
+                continue;
+            }
             let provider = choice.provider().unwrap_or("cubic");
             if set_provider(provider).is_err() || current_provider().as_deref() != Some(provider) {
-                continue; // e.g. BBRv2 missing on this Windows
+                missing.push(choice); // e.g. BBRv2 missing on this Windows
+                continue;
             }
-            let _ = set_pacing(if provider == "bbr2" { "always" } else { "off" });
+            let _ = set_pacing(pacing_for(provider));
 
-            progress(t!("Đang đo {}: độ trễ…", "Testing {}: latency…", choice.label()));
-            let idle = probe::ping_all(10, Duration::from_millis(100)).unwrap_or_default();
-
-            progress(t!("Đang đo {}: tải thử…", "Testing {}: download…", choice.label()));
-            let stop = std::sync::atomic::AtomicBool::new(false);
-            let (download, loaded) = std::thread::scope(|s| {
+            progress(t!(
+                "Đang đo {} (lượt {}/{}): tải lên…",
+                "Testing {} (round {}/{}): upload…",
+                choice.label(),
+                round + 1,
+                ROUNDS
+            ));
+            let stop = AtomicBool::new(false);
+            let (upload, loaded) = std::thread::scope(|s| {
                 let pings = s.spawn(|| {
                     probe::ping(probe::PING_TARGETS[0], u32::MAX, Duration::from_millis(200), &stop)
                 });
-                let download = probe::download(TEST_BYTES, TEST_TIME);
-                stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                let upload = probe::upload(size, TEST_TIME, &CANCEL);
+                stop.store(true, Ordering::Relaxed);
                 let loaded = pings.join().ok().and_then(|r| r.ok()).unwrap_or_default();
-                (download, loaded)
+                (upload, loaded)
             });
-            trials.push(Trial { choice, download: download?, idle, loaded });
+            check()?;
+            let entry = match results.iter_mut().find(|(c, ..)| *c == choice) {
+                Some(entry) => entry,
+                None => {
+                    results.push((choice, Vec::new(), LinkStats::default()));
+                    results.last_mut().expect("just pushed")
+                }
+            };
+            entry.2 = std::mem::take(&mut entry.2).merge(loaded);
+            match upload {
+                Ok(t) => entry.1.push(t),
+                // One failed run does not sink the whole test.
+                Err(e) => last_error = Some(e),
+            }
         }
-        let best = pick_best(&trials).ok_or_else(|| Error::new(tr("Không đo được thuật toán nào.", "No algorithm could be measured.")))?;
-        Ok(Report { trials, best, isp })
-    })();
+    }
 
-    if let Some(provider) = before.0 {
-        let _ = set_provider(&provider);
-    }
-    if let Some(pacing) = before.1 {
-        let _ = set_pacing(&pacing);
-    }
-    result
+    let trials: Vec<Trial> = results
+        .into_iter()
+        .filter(|(_, uploads, _)| !uploads.is_empty())
+        .map(|(choice, uploads, loaded)| Trial {
+            choice,
+            upload: uploads.iter().fold(Transfer { bytes: 0, elapsed: Duration::ZERO }, |a, t| Transfer {
+                bytes: a.bytes + t.bytes,
+                elapsed: a.elapsed + t.elapsed,
+            }),
+            idle: idle.clone(),
+            loaded,
+        })
+        .collect();
+    let best = pick_best(&trials).ok_or_else(|| {
+        last_error.unwrap_or_else(|| Error::new(tr("Không đo được thuật toán nào.", "No algorithm could be measured.")))
+    })?;
+    Ok(Report { trials, best, isp })
+}
+
+/// Bytes for one test upload: about [`TEST_TIME`] at the warm-up speed.
+fn test_size(warm_mbps: f64) -> u64 {
+    let bytes = warm_mbps * 1_000_000.0 / 8.0 * TEST_TIME.as_secs_f64();
+    (bytes as u64).clamp(TEST_MIN_BYTES, TEST_MAX_BYTES)
 }
 
 /// The fastest trial, unless another is nearly as fast (within 10%) with
 /// clearly lower latency under load (20% or more).
 pub fn pick_best(trials: &[Trial]) -> Option<Pick> {
-    let mut sorted: Vec<&Trial> = trials.iter().filter(|t| t.download.mbps() > 0.0).collect();
-    sorted.sort_by(|a, b| b.download.mbps().total_cmp(&a.download.mbps()));
+    let mut sorted: Vec<&Trial> = trials.iter().filter(|t| t.upload.mbps() > 0.0).collect();
+    sorted.sort_by(|a, b| b.upload.mbps().total_cmp(&a.upload.mbps()));
     let fastest = *sorted.first()?;
     let lag = |t: &Trial| t.loaded.median_ms().or(t.idle.median_ms());
     let calmer = sorted.iter().skip(1).find(|t| {
-        t.download.mbps() >= fastest.download.mbps() * 0.9
+        t.upload.mbps() >= fastest.upload.mbps() * 0.9
             && matches!((lag(t), lag(fastest)), (Some(a), Some(b)) if (a as f64) <= b as f64 * 0.8)
     });
     let describe = |t: &Trial| {
         let lag = lag(t).map_or("?".into(), |ms| format!("{ms} ms"));
-        t!("{} {:.0} Mbps, trễ khi tải {lag}", "{} {:.0} Mbps, {lag} under load", t.choice.label(), t.download.mbps())
+        t!(
+            "{} tải lên {:.0} Mbps, trễ khi tải {lag}",
+            "{} {:.0} Mbps up, {lag} under load",
+            t.choice.label(),
+            t.upload.mbps()
+        )
     };
     Some(match calmer {
         Some(t) => Pick {
@@ -270,7 +415,8 @@ pub fn pick_best(trials: &[Trial]) -> Option<Pick> {
 /// Puts back the settings saved before Yeager's first change. Does nothing if
 /// Yeager has not changed anything. Returns whether something was restored.
 pub fn restore() -> Result<bool> {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    next_generation();
+    let _guard = lock();
     let path = backup_path();
     let Some(snapshot) = read_snapshot(&path) else {
         let _ = std::fs::remove_file(&path);
@@ -285,7 +431,8 @@ pub fn restore() -> Result<bool> {
 /// Puts Windows' own defaults back (CUBIC, no pacing), whatever was set before
 /// Yeager, and forgets the saved snapshot so nothing is restored over it later.
 pub fn reset_defaults() -> Result<()> {
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    next_generation();
+    let _guard = lock();
     set_provider("cubic")?;
     let _ = set_pacing("off");
     let _ = std::fs::remove_file(backup_path());
@@ -294,14 +441,35 @@ pub fn reset_defaults() -> Result<()> {
 
 fn set_provider(provider: &str) -> Result<()> {
     process::run(
-        "netsh",
+        &system_tool("netsh"),
         &["int", "tcp", "set", "supplemental", "template=internet", &format!("congestionprovider={provider}")],
     )
     .map(|_| ())
 }
 
 fn set_pacing(profile: &str) -> Result<()> {
-    process::run("netsh", &["int", "tcp", "set", "global", &format!("pacingprofile={profile}")]).map(|_| ())
+    process::run(&system_tool("netsh"), &["int", "tcp", "set", "global", &format!("pacingprofile={profile}")]).map(|_| ())
+}
+
+/// The full path of a Windows tool in System32, so an elevated Yeager never
+/// runs a look-alike `netsh.exe` placed next to its own exe (Windows looks in
+/// the program's folder before System32 for a bare name).
+pub(crate) fn system_tool(name: &str) -> String {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+        let mut buf = [0u16; 260];
+        // SAFETY: `buf` holds the number of UTF-16 units passed.
+        let len = unsafe { GetSystemDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
+        if len > 0 && len < buf.len() {
+            return format!(r"{}\{name}.exe", String::from_utf16_lossy(&buf[..len]));
+        }
+        format!(r"C:\Windows\System32\{name}.exe")
+    }
+    #[cfg(not(windows))]
+    {
+        name.to_string()
+    }
 }
 
 fn backup_path() -> PathBuf {
@@ -325,18 +493,54 @@ const TASK_NAME: &str = "Yeager";
 
 /// Registers or removes a logon scheduled task so the elevated app can start at
 /// login (a plain Run key cannot elevate at boot).
+///
+/// The task runs with full rights and no prompt, so it is only created for an
+/// exe in a folder that needs administrator rights to change (Program Files,
+/// where the installer puts Yeager). Pointed at a portable copy in a folder
+/// the user can write, any program could swap the exe and get admin rights
+/// at the next sign-in.
 pub fn set_launch_at_login(enabled: bool, exe: &PathBuf) -> Result<()> {
+    let schtasks = system_tool("schtasks");
     if !enabled {
-        let _ = process::run("schtasks", &["/Delete", "/TN", TASK_NAME, "/F"]);
+        let _ = process::run(&schtasks, &["/Delete", "/TN", TASK_NAME, "/F"]);
         return Ok(());
+    }
+    if !in_protected_folder(exe, &protected_folders()) {
+        return Err(Error::new(tr(
+            "Chỉ bật được khởi động cùng Windows khi Yeager được cài bằng bộ cài (trong Program Files). Bản portable không bật được để tránh bị chiếm quyền admin.",
+            "Start with Windows needs Yeager installed with the installer (in Program Files). The portable copy cannot use it, so no other program can take its admin rights.",
+        )));
     }
     let exe = exe.to_string_lossy();
     process::run(
-        "schtasks",
+        &schtasks,
         &["/Create", "/TN", TASK_NAME, "/TR", &format!("\"{exe}\""), "/SC", "ONLOGON", "/RL", "HIGHEST", "/F"],
     )
     .map(|_| ())
     .map_err(|e| Error::new(t!("Không đặt được khởi động cùng Windows: {e}", "Could not set up start with Windows: {e}")))
+}
+
+/// Program Files folders, which only administrators can change.
+fn protected_folders() -> Vec<PathBuf> {
+    ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from)
+        .chain([PathBuf::from(r"C:\Program Files"), PathBuf::from(r"C:\Program Files (x86)")])
+        .collect()
+}
+
+/// Whether `exe` sits under one of `folders`, compared case-insensitively
+/// component by component (so `C:\Program Files Evil` does not count).
+fn in_protected_folder(exe: &Path, folders: &[PathBuf]) -> bool {
+    let lower = |p: &Path| p.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect::<Vec<_>>();
+    let exe = lower(exe);
+    let has_parent_dir = exe.iter().any(|c| c == "..");
+    !has_parent_dir
+        && folders.iter().any(|folder| {
+            let folder = lower(folder);
+            !folder.is_empty() && exe.len() > folder.len() && exe.starts_with(&folder)
+        })
 }
 
 #[cfg(test)]
@@ -387,7 +591,7 @@ Pacing Profile                      : off
     fn trial(choice: Congestion, mbps: u64, lag_ms: u32) -> Trial {
         Trial {
             choice,
-            download: Download { bytes: mbps * 1_000_000 / 8, elapsed: Duration::from_secs(1) },
+            upload: Transfer { bytes: mbps * 1_000_000 / 8, elapsed: Duration::from_secs(1) },
             idle: LinkStats::default(),
             loaded: LinkStats { sent: 3, rtts: vec![lag_ms; 3] },
         }
@@ -397,13 +601,51 @@ Pacing Profile                      : off
     fn picks_from_idle_pings() {
         let clean = LinkStats { sent: 16, rtts: vec![20; 16] };
         assert_eq!(pick_from_idle(&clean).unwrap().choice, Congestion::Cubic);
-        let lossy = LinkStats { sent: 16, rtts: vec![20; 15] };
+        // One lost echo is chance; two or more out of a few dozen is loss.
+        let one_lost = LinkStats { sent: 16, rtts: vec![20; 15] };
+        assert_eq!(pick_from_idle(&one_lost).unwrap().choice, Congestion::Cubic);
+        let lossy = LinkStats { sent: 16, rtts: vec![20; 14] };
         assert_eq!(pick_from_idle(&lossy).unwrap().choice, Congestion::Bbr2);
         let jittery = LinkStats { sent: 4, rtts: vec![20, 60, 20, 60] };
         assert_eq!(pick_from_idle(&jittery).unwrap().choice, Congestion::Bbr2);
         let far = LinkStats { sent: 4, rtts: vec![180; 4] };
         assert_eq!(pick_from_idle(&far).unwrap().choice, Congestion::Bbr2);
         assert_eq!(pick_from_idle(&LinkStats { sent: 8, rtts: vec![] }), None);
+    }
+
+    #[test]
+    fn picks_from_each_target() {
+        // A target that never answers blocks ICMP; it is not packet loss.
+        let silent = LinkStats { sent: 8, rtts: vec![] };
+        let clean = LinkStats { sent: 8, rtts: vec![20; 8] };
+        assert_eq!(pick_from_targets(&[clean.clone(), silent]).unwrap().choice, Congestion::Cubic);
+        // One target slow to answer ICMP does not make the link jittery.
+        let choppy = LinkStats { sent: 8, rtts: vec![30, 90, 30, 90, 30, 90, 30, 90] };
+        assert_eq!(pick_from_targets(&[clean.clone(), choppy.clone()]).unwrap().choice, Congestion::Cubic);
+        assert_eq!(pick_from_targets(&[choppy.clone(), choppy]).unwrap().choice, Congestion::Bbr2);
+        // Merging two targets used to read the step between them as jitter.
+        let far_and_near = [LinkStats { sent: 8, rtts: vec![5; 8] }, LinkStats { sent: 8, rtts: vec![40; 8] }];
+        assert_eq!(pick_from_targets(&far_and_near).unwrap().choice, Congestion::Cubic);
+        assert_eq!(pick_from_targets(&[]), None);
+    }
+
+    #[test]
+    fn sizes_test_uploads() {
+        assert_eq!(test_size(0.0), TEST_MIN_BYTES);
+        assert_eq!(test_size(10.0), 6_250_000);
+        assert_eq!(test_size(1000.0), TEST_MAX_BYTES);
+    }
+
+    #[test]
+    fn logon_task_only_from_protected_folders() {
+        let pf = PathBuf::from("C:").join("Program Files");
+        let folders = [pf.clone()];
+        assert!(in_protected_folder(&pf.join("Yeager").join("Yeager.exe"), &folders));
+        assert!(in_protected_folder(&PathBuf::from("c:").join("PROGRAM FILES").join("Yeager").join("y.exe"), &folders));
+        assert!(!in_protected_folder(&PathBuf::from("C:").join("Program Files Evil").join("y.exe"), &folders));
+        assert!(!in_protected_folder(&PathBuf::from("C:").join("Users").join("me").join("Downloads").join("y.exe"), &folders));
+        assert!(!in_protected_folder(&pf.join("..").join("Users").join("y.exe"), &folders));
+        assert!(!in_protected_folder(&pf, &folders));
     }
 
     #[test]

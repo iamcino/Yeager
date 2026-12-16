@@ -1261,6 +1261,8 @@ fn main() -> Result<(), slint::PlatformError> {
     drop(tray);
 
     engine::stop();
+    // Do not wait for a running TCP diagnosis to finish before exiting.
+    erwin::cancel_diagnose();
     let _ = erwin::restore();
     hange::disable();
     drop(update_timer);
@@ -1500,6 +1502,8 @@ fn apply_congestion(ui: &MainWindow, w: Weak<MainWindow>, choice: Congestion) {
         w,
         move || erwin::apply_congestion(choice),
         |ui, res| match res {
+            // A newer switch or choice came in meanwhile; it reports itself.
+            Ok(applied) if applied.superseded => {}
             Ok(applied) => {
                 let p = applied.provider.to_uppercase();
                 ui.set_log(if applied.bbr2_unsupported {

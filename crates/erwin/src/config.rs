@@ -88,8 +88,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("erwin-config-test-{}", std::process::id()));
         let path = dir.join("config.json");
 
-        let mut cfg = Config::default();
-        cfg.selected_hosts = vec!["example.com".into()];
+        let mut cfg = Config { selected_hosts: vec!["example.com".into()], ..Config::default() };
         save_to(&path, &cfg).unwrap();
         cfg.dark = false;
         save_to(&path, &cfg).unwrap();

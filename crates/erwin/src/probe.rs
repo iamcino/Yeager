@@ -71,8 +71,14 @@ pub fn ping(target: Ipv4Addr, count: u32, interval: Duration, stop: &AtomicBool)
     Ok(stats)
 }
 
-/// Pings every target in parallel, `count` echoes each.
+/// Pings every target in parallel, `count` echoes each, all results merged.
 pub fn ping_all(count: u32, interval: Duration) -> Result<LinkStats> {
+    Ok(ping_each(count, interval)?.into_iter().fold(LinkStats::default(), LinkStats::merge))
+}
+
+/// Pings every target in parallel, `count` echoes each, one result per
+/// target in the order of [`PING_TARGETS`].
+pub fn ping_each(count: u32, interval: Duration) -> Result<Vec<LinkStats>> {
     let stop = AtomicBool::new(false);
     std::thread::scope(|s| {
         let handles: Vec<_> = PING_TARGETS
@@ -85,18 +91,18 @@ pub fn ping_all(count: u32, interval: Duration) -> Result<LinkStats> {
         handles
             .into_iter()
             .map(|h| h.join().unwrap_or_else(|_| Err(Error::new(common::lang::tr("ping lỗi", "ping failed")))))
-            .try_fold(LinkStats::default(), |acc, r| Ok(acc.merge(r?)))
+            .collect()
     })
 }
 
-/// Bytes received and how long the body took.
+/// Bytes moved one way and how long it took.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Download {
+pub struct Transfer {
     pub bytes: u64,
     pub elapsed: Duration,
 }
 
-impl Download {
+impl Transfer {
     pub fn mbps(&self) -> f64 {
         let secs = self.elapsed.as_secs_f64();
         if secs <= 0.0 {
@@ -106,10 +112,10 @@ impl Download {
     }
 }
 
-/// Downloads up to `bytes` from Cloudflare's speed test on a fresh connection
-/// (so it uses the congestion controller in force now), stopping after
-/// `max_time`.
-pub fn download(bytes: u64, max_time: Duration) -> Result<Download> {
+/// Downloads up to `bytes` from Cloudflare's speed test on a fresh
+/// connection, stopping after `max_time`. Cloudflare's congestion controller
+/// paces a download, not this PC's: compare controllers with [`upload`].
+pub fn download(bytes: u64, max_time: Duration) -> Result<Transfer> {
     let err = |e: &dyn std::fmt::Display| Error::new(common::t!("Không tải thử được: {e}", "Test download failed: {e}"));
     let (mut conn, mut sock) = connect().map_err(|e| err(&e))?;
     let mut tls = rustls::Stream::new(&mut conn, &mut sock);
@@ -141,7 +147,57 @@ pub fn download(bytes: u64, max_time: Duration) -> Result<Download> {
     if received < 64 * 1024 {
         return Err(err(&common::lang::tr("máy chủ không trả dữ liệu", "the server sent no data")));
     }
-    Ok(Download { bytes: received, elapsed })
+    Ok(Transfer { bytes: received, elapsed })
+}
+
+/// Uploads `bytes` to Cloudflare's speed test on a fresh connection, so the
+/// congestion controller in force now is the one sending. Timed from the
+/// first byte of the body until the server answers, which it does once every
+/// byte has arrived, so data still queued in the PC's send buffer is not
+/// counted as sent. Stops early, and counts what was written, if the link
+/// is so slow that it takes more than twice `max_time`. `cancel` stops it.
+pub fn upload(bytes: u64, max_time: Duration, cancel: &AtomicBool) -> Result<Transfer> {
+    let err = |e: &dyn std::fmt::Display| Error::new(common::t!("Không tải lên thử được: {e}", "Test upload failed: {e}"));
+    let (mut conn, mut sock) = connect().map_err(|e| err(&e))?;
+    let mut tls = rustls::Stream::new(&mut conn, &mut sock);
+
+    let head = format!(
+        "POST /__up HTTP/1.1\r\nHost: {SPEED_HOST}\r\nUser-Agent: Yeager\r\nContent-Type: application/octet-stream\r\nContent-Length: {bytes}\r\nConnection: close\r\n\r\n"
+    );
+    // Also completes the TCP and TLS handshakes, which are not timed.
+    tls.write_all(head.as_bytes()).and_then(|_| tls.flush()).map_err(|e| err(&e))?;
+
+    // TLS encrypts the zeros, so nothing on the way can compress them.
+    let chunk = vec![0u8; 64 * 1024];
+    let started = Instant::now();
+    let mut sent = 0u64;
+    while sent < bytes {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(cancelled());
+        }
+        if started.elapsed() >= max_time * 2 {
+            return Ok(Transfer { bytes: sent, elapsed: started.elapsed() });
+        }
+        let n = chunk.len().min((bytes - sent) as usize);
+        tls.write_all(&chunk[..n]).map_err(|e| err(&e))?;
+        sent += n as u64;
+    }
+    tls.flush().map_err(|e| err(&e))?;
+
+    let mut reply = [0u8; 512];
+    let n = tls.read(&mut reply).map_err(|e| err(&e))?;
+    let elapsed = started.elapsed();
+    let status: Option<u16> = std::str::from_utf8(&reply[..n]).ok().and_then(|t| t.split_whitespace().nth(1)?.parse().ok());
+    match status {
+        Some(200..=299) => Ok(Transfer { bytes: sent, elapsed }),
+        Some(code) => Err(err(&format!("HTTP {code}"))),
+        None => Err(err(&common::lang::tr("phản hồi không hợp lệ", "invalid response"))),
+    }
+}
+
+/// The error a cancelled measurement ends with.
+pub fn cancelled() -> Error {
+    Error::new(common::lang::tr("Đã huỷ phép đo.", "Measurement cancelled."))
 }
 
 /// A fresh TLS connection to the speed-test host, trusting the Windows
@@ -164,14 +220,23 @@ fn connect_over(ipv6: Option<bool>, timeout: Duration) -> Result<(rustls::Client
     let name = SPEED_HOST.try_into().map_err(|e| err(&e))?;
     let conn = rustls::ClientConnection::new(Arc::new(config), name).map_err(|e| err(&e))?;
 
-    let addr = (SPEED_HOST, 443)
-        .to_socket_addrs()
-        .map_err(|e| err(&e))?
-        .find(|a| ipv6.is_none_or(|v6| a.is_ipv6() == v6))
-        .ok_or_else(|| err(&common::lang::tr("không phân giải được tên miền", "could not resolve the host")))?;
-    let sock = TcpStream::connect_timeout(&addr, timeout).map_err(|e| err(&e))?;
-    sock.set_read_timeout(Some(timeout)).map_err(|e| err(&e))?;
-    Ok((conn, sock))
+    let mut addrs: Vec<SocketAddr> =
+        (SPEED_HOST, 443).to_socket_addrs().map_err(|e| err(&e))?.filter(|a| ipv6.is_none_or(|v6| a.is_ipv6() == v6)).collect();
+    // With no family asked for, IPv4 first: the pings Erwin compares against
+    // go over IPv4, and a broken IPv6 route would otherwise cost a timeout.
+    addrs.sort_by_key(|a| a.is_ipv6());
+    let mut last = err(&common::lang::tr("không phân giải được tên miền", "could not resolve the host"));
+    for addr in addrs.iter().take(4) {
+        match TcpStream::connect_timeout(addr, timeout) {
+            Ok(sock) => {
+                sock.set_read_timeout(Some(timeout)).map_err(|e| err(&e))?;
+                sock.set_write_timeout(Some(timeout)).map_err(|e| err(&e))?;
+                return Ok((conn, sock));
+            }
+            Err(e) => last = err(&e),
+        }
+    }
+    Err(last)
 }
 
 /// The network the connection comes from, as Cloudflare sees it.
@@ -484,7 +549,7 @@ mod tests {
 
     #[test]
     fn mbps() {
-        let d = Download { bytes: 12_500_000, elapsed: Duration::from_secs(2) };
+        let d = Transfer { bytes: 12_500_000, elapsed: Duration::from_secs(2) };
         assert!((d.mbps() - 50.0).abs() < 1e-9);
     }
 }
