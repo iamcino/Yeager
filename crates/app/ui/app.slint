@@ -324,8 +324,7 @@ export component MainWindow inherits Window {
     // Status changes from Rust show as a short toast instead of a footer.
     changed log => { toast.shown = true; }
     property <string> profile-name: [Lang.t("Tự động", "Auto"), Lang.t("Nhanh", "Fast"), Lang.t("Tăng cường", "Hardened"), Lang.t("Chỉ quan sát", "Observe only")][root.transport-profile];
-    property <string> doh-name: (root.doh-provider == 0 ? "Cloudflare" : root.doh-provider == 1 ? "Google" : root.doh-provider == 2 ? "AdGuard" : root.doh-provider == 3 ? "Quad9" : root.doh-provider == 4 ? "Control D" : root.doh-provider == 5 ? "OpenDNS" : Lang.t("DNS tự động", "Auto DNS"))
-        + (root.doh-http3 ? " · HTTP/3" : "");
+    property <string> doh-name: (root.doh-provider == 0 ? "Cloudflare" : root.doh-provider == 1 ? "Google" : root.doh-provider == 2 ? "AdGuard" : root.doh-provider == 3 ? "Quad9" : root.doh-provider == 4 ? "Control D" : root.doh-provider == 5 ? "OpenDNS" : Lang.t("DNS tự động", "Auto DNS"));
 
     // Rounded, bordered shell from the kit. Corners: Auto in platform.rs
     // (DWM rounds on Windows 11 with a GPU, the GDI region elsewhere).

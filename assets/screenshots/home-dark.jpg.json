@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "source_commit": "e7cb02e7b7b43b22c6cfdf5768f526c4b660e8e2",
+  "source_commit": "release-1.4.0 (master e7cb02e plus the DNS chip fix)",
   "executable": "none (rendered from the Slint source, not a running yeager.exe)",
-  "image_sha256": "d2b3ba519fc1f0c893fbfd621cb643733f00ac4cddae8fdccc3da83435cb4faf",
+  "image_sha256": "74b9384d91ecf65a5447f2ba35f37b587f000c4c9ceec3af4630bdfa246675e6",
   "image_format": "JPEG",
   "capture_method": "Slint software renderer (MinimalSoftwareWindow) from crates/app/ui at scale 1.5, 1380x960 resized to 920x640; Slint-drawn title bar, no Windows frame or shadow",
-  "sample_data": "made-up figures for the shot (ISP VNPT, 318/7/42 engine counts, DNS 18 ms Cloudflare over HTTP/3, CUBIC); version label 1.4.0",
+  "sample_data": "made-up figures for the shot (ISP VNPT, 318/7/42 engine counts, Cloudflare at 18 ms over HTTP/3, ad blocking Pro, CUBIC); version label 1.4.0",
   "theme": "dark",
   "locale": "en",
   "window_logical_size": [
@@ -17,6 +17,6 @@
     640
   ],
   "dpi_scale": 1.5,
-  "captured_at": "2026-12-16T09:50:08Z",
+  "captured_at": "2026-12-16T10:20:46Z",
   "behavior": "Screenshot proves appearance only; it is not a capture of the app running on Windows"
 }
