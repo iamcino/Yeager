@@ -163,11 +163,11 @@ export component MainWindow inherits Window {
     in property <bool> dns-ecs: true;
     in property <bool> dns-prefer-ipv4: false;
     in property <string> dns-ping: "…";
-    // Per DNS provider row (Cloudflare, Google, AdGuard): "HTTP/3 · 32 ms".
+    // Per DNS provider row, same order as the rows below: "HTTP/3 · 32 ms".
     in property <[string]> dns-stats: ["-", "-", "-"];
     // How many DoH providers the engine offers (rows 0..count-1 below).
-    // 3 today (Cloudflare, Google, AdGuard); the engine work adds Quad9 and
-    // Mullvad as 3 and 4.
+    // 3 today (Cloudflare, Google, AdGuard); the engine work adds Quad9,
+    // Control D and OpenDNS as 3, 4 and 5.
     in property <int> dns-provider-count: 3;
 
     // Ad blocking with HaGeZi DNS blocklists. Names follow the plan in the
@@ -289,7 +289,7 @@ export component MainWindow inherits Window {
     // Status changes from Rust show as a short toast instead of a footer.
     changed log => { toast.shown = true; }
     property <string> profile-name: [Lang.t("Tự động", "Auto"), Lang.t("Nhanh", "Fast"), Lang.t("Tăng cường", "Hardened"), Lang.t("Chỉ quan sát", "Observe only")][root.transport-profile];
-    property <string> doh-name: (root.doh-provider == 0 ? "Cloudflare" : root.doh-provider == 1 ? "Google" : root.doh-provider == 2 ? "AdGuard" : root.doh-provider == 3 ? "Quad9" : root.doh-provider == 4 ? "Mullvad" : Lang.t("DNS tự động", "Auto DNS"))
+    property <string> doh-name: (root.doh-provider == 0 ? "Cloudflare" : root.doh-provider == 1 ? "Google" : root.doh-provider == 2 ? "AdGuard" : root.doh-provider == 3 ? "Quad9" : root.doh-provider == 4 ? "Control D" : root.doh-provider == 5 ? "OpenDNS" : Lang.t("DNS tự động", "Auto DNS"))
         + (root.doh-http3 ? " · HTTP/3" : "");
 
     // Rounded, bordered shell from the kit. Corners: Auto in platform.rs
@@ -1124,11 +1124,19 @@ export component MainWindow inherits Window {
                                 }
                                 if root.dns-provider-count > 4: RowSeparator { }
                                 if root.dns-provider-count > 4: RadioRow {
-                                    title: "Mullvad DNS";
-                                    subtitle: Lang.t("Chú trọng quyền riêng tư", "Privacy-focused");
+                                    title: "Control D";
+                                    subtitle: Lang.t("Có nhiều bộ lọc để chọn thêm", "Optional filter profiles");
                                     badge: root.dns-stats[4];
                                     selected: root.doh-provider == 4;
                                     clicked => { root.doh-provider = 4; root.set-doh-provider(4); }
+                                }
+                                if root.dns-provider-count > 5: RowSeparator { }
+                                if root.dns-provider-count > 5: RadioRow {
+                                    title: "OpenDNS";
+                                    subtitle: Lang.t("Của Cisco, ổn định lâu năm", "By Cisco, long-running and stable");
+                                    badge: root.dns-stats[5];
+                                    selected: root.doh-provider == 5;
+                                    clicked => { root.doh-provider = 5; root.set-doh-provider(5); }
                                 }
                                 RowSeparator { }
                                 Row {

@@ -80,7 +80,7 @@ not affiliated with or endorsed by the creator, the publisher or any licensee.
 All trademarks belong to their respective owners. The wing logo
 (`assets/logo/yeager.svg`) and the ad-blocking mark (`assets/logo/adblock.svg`)
 are original artwork made for Yeager. DNS providers (Cloudflare, Google Public
-DNS, AdGuard DNS, Quad9, Mullvad DNS) are named in plain text only; Yeager shows
+DNS, AdGuard DNS, Quad9, Control D, OpenDNS) are named in plain text only; Yeager shows
 none of their logos and is not affiliated with or endorsed by them.
 
 ---
@@ -139,5 +139,5 @@ kết và không được tác giả, nhà phát hành hay bên được cấp p
 nhãn hiệu thuộc về chủ sở hữu tương ứng. Logo đôi cánh (`assets/logo/yeager.svg`)
 và biểu tượng chặn quảng cáo (`assets/logo/adblock.svg`) là hình vẽ riêng của
 Yeager. Các nhà cung cấp DNS (Cloudflare, Google Public DNS, AdGuard DNS, Quad9,
-Mullvad DNS) chỉ được ghi tên bằng chữ; Yeager không dùng logo của họ và không
+Control D, OpenDNS) chỉ được ghi tên bằng chữ; Yeager không dùng logo của họ và không
 liên kết hay được họ bảo trợ.
