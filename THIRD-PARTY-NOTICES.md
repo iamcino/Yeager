@@ -23,7 +23,7 @@ which remain under their own licenses. Full license texts are in the
   the embedded copies with your own build of WinDivert by placing your files in
   `assets/engine/` and rebuilding Yeager from source.
 
-### Slint 1.18
+### Slint 1.19
 
 - **Use:** user interface toolkit
 - **Copyright:** © SixtyFPS GmbH
@@ -48,7 +48,7 @@ which remain under their own licenses. Full license texts are in the
 ### Rust crates
 
 Yeager links a number of open-source Rust crates from
-[crates.io](https://crates.io). At version 1.0.0 their licenses are:
+[crates.io](https://crates.io). At version 1.4.0 their licenses are:
 
 | License | Notable crates |
 |---------|----------------|
@@ -142,7 +142,7 @@ phần này giữ nguyên giấy phép riêng. Toàn văn giấy phép nằm tro
   bằng bản WinDivert tự build bằng cách đặt file vào `assets/engine/` và build
   lại Yeager từ mã nguồn.
 
-**Slint 1.18**
+**Slint 1.19**
 - Dùng cho: giao diện người dùng.
 - Bản quyền: © SixtyFPS GmbH.
 - Giấy phép: Slint Royalty-free License 2.0 (Slint có ba lựa chọn giấy phép:

@@ -143,7 +143,7 @@ signed-in `gh` account. No secret is printed.
 ```powershell
 python tools\mirror-to-gitlab.py            # dry run: master, tags, latest release assets
 python tools\mirror-to-gitlab.py -Push      # fast-forward GitLab and mirror assets
-python tools\mirror-to-gitlab.py -Tag v1.3.6 -Push
+python tools\mirror-to-gitlab.py -Tag v1.4.0 -Push
 ```
 
 The stable link to the newest installer on GitLab is

@@ -127,7 +127,7 @@ cặp đã bằng nhau không thay đổi gì. Token GitLab (project access toke
 ```powershell
 python tools\mirror-to-gitlab.py            # chạy thử: master, tag, file của bản mới nhất
 python tools\mirror-to-gitlab.py -Push      # fast-forward GitLab và mirror file
-python tools\mirror-to-gitlab.py -Tag v1.3.6 -Push
+python tools\mirror-to-gitlab.py -Tag v1.4.0 -Push
 ```
 
 Đường dẫn cố định tới bộ cài mới nhất trên GitLab là
