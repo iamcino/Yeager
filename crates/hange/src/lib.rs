@@ -49,25 +49,105 @@ struct Active {
 }
 
 static SPLIT_TICK_CONFIG: Mutex<Option<system::ApplyConfig>> = Mutex::new(None);
-static SPLIT_TICK_STOP: Mutex<Option<std::sync::mpsc::Sender<()>>> = Mutex::new(None);
+static SPLIT_TICK_STOP: Mutex<Option<std::sync::mpsc::Sender<Wake>>> = Mutex::new(None);
 static SPLIT_TICK_THREAD: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
+static GUARD_STOP: Mutex<Option<std::sync::mpsc::Sender<Wake>>> = Mutex::new(None);
+static GUARD_THREAD: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
+
+/// How often the ticks look again when nothing reports a change.
+const TICK_EVERY: Duration = Duration::from_secs(30);
+/// After Windows reports a network change, how long to let it settle
+/// (DHCP, gateway, resolvers) before looking.
+const CHANGE_SETTLE: Duration = Duration::from_secs(2);
+
+/// What wakes a tick before [`TICK_EVERY`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wake {
+    Stop,
+    NetworkChanged,
+}
+
+/// Waits for the next round of a tick. False when the tick should end.
+fn tick_wait(rx: &std::sync::mpsc::Receiver<Wake>) -> bool {
+    use std::sync::mpsc::RecvTimeoutError;
+    match rx.recv_timeout(TICK_EVERY) {
+        Ok(Wake::Stop) | Err(RecvTimeoutError::Disconnected) => false,
+        Err(RecvTimeoutError::Timeout) => true,
+        Ok(Wake::NetworkChanged) => {
+            // Changes come in bursts: settle, then drop the rest.
+            match rx.recv_timeout(CHANGE_SETTLE) {
+                Ok(Wake::Stop) | Err(RecvTimeoutError::Disconnected) => return false,
+                _ => {}
+            }
+            loop {
+                match rx.try_recv() {
+                    Ok(Wake::Stop) => return false,
+                    Ok(Wake::NetworkChanged) => continue,
+                    Err(std::sync::mpsc::TryRecvError::Empty) => return true,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => return false,
+                }
+            }
+        }
+    }
+}
+
+/// Called by Windows on any IP address change.
+fn network_changed() {
+    detect::forget_mesh_cache();
+    for slot in [&SPLIT_TICK_STOP, &GUARD_STOP] {
+        if let Some(tx) = slot.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            let _ = tx.send(Wake::NetworkChanged);
+        }
+    }
+}
+
+/// Called when Windows signs out or shuts down: give every adapter its own
+/// resolvers back, as quitting the app does.
+fn session_ending() {
+    disable();
+}
+
+/// Keeps adapters that join later (Wi-Fi after Ethernet, a USB tether, a
+/// docking station) on Yeager's resolvers when Split DNS is not running:
+/// otherwise they would resolve in plaintext until the next enable.
+fn start_guard_tick() {
+    stop_guard_tick();
+    let (tx, rx) = std::sync::mpsc::channel::<Wake>();
+    *GUARD_STOP.lock().unwrap() = Some(tx);
+    let handle = std::thread::spawn(move || {
+        while tick_wait(&rx) {
+            if SPLIT_TICK_THREAD.lock().unwrap().is_some() {
+                continue; // the split tick looks after the adapters
+            }
+            let current = active().as_ref().map(|a| (a.provider, a.local.clone()));
+            if let Some((provider, local)) = current {
+                let local: Vec<&str> = local.iter().map(String::as_str).collect();
+                system::cover(provider, &local);
+            }
+        }
+    });
+    *GUARD_THREAD.lock().unwrap() = Some(handle);
+}
+
+fn stop_guard_tick() {
+    if let Some(tx) = GUARD_STOP.lock().unwrap().take() {
+        let _ = tx.send(Wake::Stop);
+    }
+    if let Some(h) = GUARD_THREAD.lock().unwrap().take() {
+        let _ = h.join();
+    }
+}
 
 /// The provider Windows is pointed at for `choice`: in Auto mode the stub
-/// picks, and Windows keeps Google (when ECS is enabled) or Cloudflare behind it.
+/// picks, and Windows keeps the first Auto provider behind it.
 pub fn system_provider(choice: Choice) -> DohProvider {
     system_provider_with_options(choice, Options::default())
 }
 
-pub fn system_provider_with_options(choice: Choice, opts: Options) -> DohProvider {
+pub fn system_provider_with_options(choice: Choice, _opts: Options) -> DohProvider {
     match choice {
         Choice::Fixed(p) => p,
-        Choice::Auto => {
-            if opts.ecs_enabled {
-                DohProvider::Google
-            } else {
-                AUTO_PROVIDERS[0]
-            }
-        }
+        Choice::Auto => AUTO_PROVIDERS[0],
     }
 }
 
@@ -82,7 +162,9 @@ fn active() -> std::sync::MutexGuard<'static, Option<Active>> {
 /// Runtime optimization options for the local DNS stub.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
-    /// Attach EDNS Client Subnet (/24) and prefer Google in Auto mode for nearest CDN PoPs.
+    /// Attach EDNS Client Subnet (/24 of the public IPv4) to queries sent to
+    /// providers that use it (Google), so CDNs answer with a nearby server.
+    /// Off by default: it tells the provider roughly where you are.
     pub ecs_enabled: bool,
     /// Suppress AAAA (IPv6) responses for public hosts to prevent broken-IPv6 stalls.
     pub prefer_ipv4: bool,
@@ -96,7 +178,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
-            ecs_enabled: true,
+            ecs_enabled: false,
             prefer_ipv4: false,
             dns_split_enabled: true,
             dns_split_lan_enabled: true,
@@ -122,6 +204,9 @@ pub fn enable_with_options(choice: Choice, local: bool, opts: Options) -> Result
     // split writes during the stub swap below. The guard is never held
     // across start/stop_split_tick.
     stop_split_tick();
+    stop_guard_tick();
+    system::watch_network(network_changed);
+    system::on_session_end(session_ending);
     let (applied, listeners) = {
         let mut active = active();
         *active = None; // stop an earlier stub first: it holds port 53
@@ -149,12 +234,15 @@ pub fn enable_with_options(choice: Choice, local: bool, opts: Options) -> Result
         (applied, listeners)
     };
     // Start split DNS tick if configured (no active() guard held here).
-    if opts.dns_split_enabled {
+    // Split DNS routes names inside the stub, so it needs one: without it
+    // the adapters keep the encrypted-only setup applied above.
+    if opts.dns_split_enabled && !listeners.is_empty() {
         set_split_config(system::apply_config_from_options(&opts, listeners));
         start_split_tick();
     } else {
         *SPLIT_TICK_CONFIG.lock().unwrap() = None;
     }
+    start_guard_tick();
     Ok(applied)
 }
 
@@ -175,6 +263,7 @@ pub fn set_ecs_ip(ip: Option<Ipv4Addr>) {
 /// Puts DNS back to DHCP and stops the stub. A no-op if nothing is enabled.
 pub fn disable() {
     stop_split_tick();
+    stop_guard_tick();
     let mut active = active();
     if active.take().is_some() {
         system::reset();
@@ -411,7 +500,7 @@ pub fn start_split_tick() {
     if !cfg.lan_enabled && !cfg.netbird_enabled && !cfg.tailscale_enabled {
         // still allow if master enabled? ApplyConfig has no master; run anyway
     }
-    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    let (tx, rx) = std::sync::mpsc::channel::<Wake>();
     *SPLIT_TICK_STOP.lock().unwrap() = Some(tx);
     let handle = std::thread::spawn(move || {
         let mut state = system::TickState::default();
@@ -427,12 +516,29 @@ pub fn start_split_tick() {
                     }
                 }
             }
+            // What is live now, not what was configured when the tick
+            // started: the stub's listeners and the provider behind it.
+            let (stub_present, live_listeners, provider) = {
+                let guard = active();
+                match guard.as_ref() {
+                    Some(a) => (
+                        a.stub.is_some(),
+                        a.stub
+                            .as_ref()
+                            .map(|s| s.addrs.iter().map(|a| a.ip()).collect())
+                            .unwrap_or_default(),
+                        Some(a.provider),
+                    ),
+                    None => (false, Vec::new(), None),
+                }
+            };
+            cfg_now.stub_listeners = live_listeners;
+            cfg_now.provider = provider.filter(|_| stub_present);
             let snapshot = detect::refresh_detection_snapshot(
                 &mut state.hysteresis,
                 &mut state.component_cache,
                 &mut state.lan_snapshots,
             );
-            let stub_present = active().as_ref().is_some_and(|a| a.stub.is_some());
             let mut effects = system::tick_step(&mut state, snapshot.clone(), &cfg_now, stub_present);
             if effects.semantic_change && stub_present {
                 if let Some(stub) = active().as_ref().and_then(|a| a.stub.as_ref()) {
@@ -456,8 +562,8 @@ pub fn start_split_tick() {
             if let Err(e) = system::verify_split_system(&state.last_applied, cfg_apply.deferred) {
                 eprintln!("split tick: verify_split_system failed: {}", e);
             }
-            // wait 30s or stop
-            if rx.recv_timeout(std::time::Duration::from_secs(30)).is_ok() {
+            // wait for the next round, a network change, or stop
+            if !tick_wait(&rx) {
                 break;
             }
         }
@@ -467,7 +573,7 @@ pub fn start_split_tick() {
 
 pub fn stop_split_tick() {
     if let Some(tx) = SPLIT_TICK_STOP.lock().unwrap().take() {
-        let _ = tx.send(());
+        let _ = tx.send(Wake::Stop);
     }
     if let Some(h) = SPLIT_TICK_THREAD.lock().unwrap().take() {
         let _ = h.join();

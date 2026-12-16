@@ -117,16 +117,36 @@ pub enum DohProvider {
     /// AdGuard's default (filtering) resolver: blocks ads and trackers.
     #[serde(rename = "adguard")]
     AdGuard,
+    /// Quad9: Swiss non-profit, blocks known malware domains, keeps no IP addresses.
+    Quad9,
+    /// Control D's free unfiltered resolver (`p0`), no query logs.
+    #[serde(rename = "controld")]
+    ControlD,
+    /// Cisco OpenDNS Standard.
+    #[serde(rename = "opendns")]
+    OpenDns,
 }
 
 impl DohProvider {
-    pub const ALL: [DohProvider; 3] = [DohProvider::Cloudflare, DohProvider::Google, DohProvider::AdGuard];
+    /// Order shown to the user. New providers go at the end so saved
+    /// choices and UI indexes keep their meaning.
+    pub const ALL: [DohProvider; 6] = [
+        DohProvider::Cloudflare,
+        DohProvider::Google,
+        DohProvider::AdGuard,
+        DohProvider::Quad9,
+        DohProvider::ControlD,
+        DohProvider::OpenDns,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             DohProvider::Cloudflare => "Cloudflare",
             DohProvider::Google => "Google",
             DohProvider::AdGuard => "AdGuard",
+            DohProvider::Quad9 => "Quad9",
+            DohProvider::ControlD => "Control D",
+            DohProvider::OpenDns => "OpenDNS",
         }
     }
 
@@ -136,6 +156,9 @@ impl DohProvider {
             DohProvider::Cloudflare => "cloudflare-dns.com",
             DohProvider::Google => "dns.google",
             DohProvider::AdGuard => "dns.adguard-dns.com",
+            DohProvider::Quad9 => "dns.quad9.net",
+            DohProvider::ControlD => "freedns.controld.com",
+            DohProvider::OpenDns => "doh.opendns.com",
         }
     }
 
@@ -144,10 +167,30 @@ impl DohProvider {
             DohProvider::Cloudflare => "https://cloudflare-dns.com/dns-query",
             DohProvider::Google => "https://dns.google/dns-query",
             DohProvider::AdGuard => "https://dns.adguard-dns.com/dns-query",
+            DohProvider::Quad9 => "https://dns.quad9.net/dns-query",
+            DohProvider::ControlD => "https://freedns.controld.com/p0",
+            DohProvider::OpenDns => "https://doh.opendns.com/dns-query",
         }
     }
 
-    /// Resolver addresses, IPv4 first then IPv6.
+    /// The HTTP path of [`Self::template`], for example `/dns-query`.
+    pub fn path(self) -> &'static str {
+        let t = self.template();
+        let host_at = t.find("://").map_or(0, |i| i + 3);
+        t[host_at..].find('/').map_or("/", |i| &t[host_at + i..])
+    }
+
+    /// What the resolver filters on its own, if anything, so the app can say
+    /// what is lost when it falls back to another provider.
+    pub fn filters(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            DohProvider::AdGuard => Some(("quảng cáo", "ads")),
+            DohProvider::Quad9 => Some(("tên miền độc hại", "malicious domains")),
+            _ => None,
+        }
+    }
+
+    /// Resolver addresses: two IPv4, then two IPv6.
     pub fn servers(self) -> &'static [&'static str] {
         match self {
             DohProvider::Cloudflare => &[
@@ -168,6 +211,49 @@ impl DohProvider {
                 "2a10:50c0::ad1:ff",
                 "2a10:50c0::ad2:ff",
             ],
+            DohProvider::Quad9 => &["9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9"],
+            DohProvider::ControlD => &["76.76.2.0", "76.76.10.0", "2606:1a40::", "2606:1a40:1::"],
+            DohProvider::OpenDns => &[
+                "208.67.222.222",
+                "208.67.220.220",
+                "2620:119:35::35",
+                "2620:119:53::53",
+            ],
+        }
+    }
+}
+
+#[cfg(test)]
+mod doh_provider_tests {
+    use super::DohProvider;
+
+    #[test]
+    fn every_provider_has_two_v4_then_two_v6() {
+        for p in DohProvider::ALL {
+            let ips: Vec<std::net::IpAddr> = p.servers().iter().map(|s| s.parse().unwrap()).collect();
+            assert_eq!(ips.len(), 4, "{p:?}");
+            assert!(ips[0].is_ipv4() && ips[1].is_ipv4(), "{p:?}");
+            assert!(ips[2].is_ipv6() && ips[3].is_ipv6(), "{p:?}");
+            assert!(p.template().starts_with(&format!("https://{}/", p.server_name())), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn path_comes_from_template() {
+        assert_eq!(DohProvider::Cloudflare.path(), "/dns-query");
+        assert_eq!(DohProvider::ControlD.path(), "/p0");
+    }
+
+    #[test]
+    fn saved_names_stay_stable() {
+        for (p, name) in [
+            (DohProvider::Cloudflare, "\"cloudflare\""),
+            (DohProvider::AdGuard, "\"adguard\""),
+            (DohProvider::Quad9, "\"quad9\""),
+            (DohProvider::ControlD, "\"controld\""),
+            (DohProvider::OpenDns, "\"opendns\""),
+        ] {
+            assert_eq!(serde_json::to_string(&p).unwrap(), name);
         }
     }
 }
@@ -209,8 +295,8 @@ pub struct Config {
     pub compatibility_mode_enabled: bool,
     /// User-defined domains excluded from transport resilience (raw pass-through).
     pub custom_excluded_domains: Vec<String>,
-    /// Attach EDNS Client Subnet (/24) and prefer ECS-capable DoH (Google) in Auto mode
-    /// so CDNs route to the nearest PoP.
+    /// Attach EDNS Client Subnet (/24) when the provider uses it (Google), so
+    /// CDNs route to the nearest PoP. Off by default for privacy.
     pub dns_ecs_enabled: bool,
     /// Suppress AAAA (IPv6) answers on the local DNS stub to prevent stalls on broken IPv6 routes.
     pub dns_prefer_ipv4: bool,
@@ -268,7 +354,7 @@ impl Default for Config {
             window_size: None,
             compatibility_mode_enabled: true,
             custom_excluded_domains: Vec::new(),
-            dns_ecs_enabled: true,
+            dns_ecs_enabled: false,
             dns_prefer_ipv4: false,
             dns_split_enabled: true,
             dns_split_lan_enabled: true,

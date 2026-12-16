@@ -87,7 +87,7 @@ fn provider_index(cfg: &Config) -> i32 {
 }
 
 fn dns_choice(cfg: &Config) -> hange::Choice {
-    if cfg.doh_auto || (cfg.dns_ecs_enabled && cfg.doh_provider == DohProvider::Cloudflare) {
+    if cfg.doh_auto {
         hange::Choice::Auto
     } else {
         hange::Choice::Fixed(cfg.doh_provider)
@@ -737,10 +737,6 @@ fn main() -> Result<(), slint::PlatformError> {
                 cfg.doh_auto = i < 0;
                 if let Some(&p) = usize::try_from(i).ok().and_then(|i| DohProvider::ALL.get(i)) {
                     cfg.doh_provider = p;
-                    // Cloudflare strips EDNS Client Subnet; turn off ECS if user explicitly picks Cloudflare.
-                    if p == DohProvider::Cloudflare {
-                        cfg.dns_ecs_enabled = false;
-                    }
                 }
                 config::save(&cfg);
             }
@@ -771,26 +767,15 @@ fn main() -> Result<(), slint::PlatformError> {
         let w = ui.as_weak();
         let cfg = cfg.clone();
         ui.on_set_dns_ecs(move |on| {
-            let switched_to_auto = {
+            // ECS only reaches providers that use it (Google); the choice of
+            // provider stays the user's.
+            {
                 let mut cfg = cfg.borrow_mut();
                 cfg.dns_ecs_enabled = on;
-                // Cloudflare strips ECS; automatically switch to Auto (Google + Cloudflare failover)
-                // when ECS is enabled while Cloudflare was selected.
-                let switched = on && !cfg.doh_auto && cfg.doh_provider == DohProvider::Cloudflare;
-                if switched {
-                    cfg.doh_auto = true;
-                }
                 config::save(&cfg);
-                switched
-            };
+            }
             if let Some(ui) = w.upgrade() {
                 ui.set_dns_ecs(on);
-                let c = cfg.borrow();
-                ui.set_doh_provider(provider_index(&c));
-                if switched_to_auto && c.doh_enabled {
-                    enable_doh(&ui, w.clone(), dns_choice(&c), c.doh_http3, dns_options(&c));
-                    return;
-                }
             }
             hange::set_options(dns_options(&cfg.borrow()));
         });
@@ -1647,8 +1632,8 @@ fn show_dns_stats(ui: &MainWindow, live: Option<hange::PoolStatus>, stats: &DnsS
         if live.on_backup && !stats.on_backup {
             let chosen = cfg.doh_provider;
             let mut text = t!("{} không phản hồi, tạm dùng {}", "{} is not answering, using {} for now", chosen.label(), live.provider.label());
-            if chosen == DohProvider::AdGuard {
-                text += tr(" (không chặn quảng cáo)", " (ads not blocked)");
+            if let Some((vi, en)) = chosen.filters() {
+                text += &t!(" (không chặn {})", " ({} not blocked)", tr(vi, en));
             }
             ui.set_dns_status(text.clone().into());
             ui.set_log(text.into());

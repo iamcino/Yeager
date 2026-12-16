@@ -20,7 +20,9 @@ use std::net::IpAddr;
 pub fn apply(provider: DohProvider, local: &[&str]) -> Result<Vec<String>> {
     reset();
     let encrypted = encrypted_servers(provider, local);
-    let online: Vec<_> = win::adapters()?.into_iter().filter(|a| a.online).collect();
+    let all = win::adapters()?;
+    save_originals(&all);
+    let online: Vec<_> = all.into_iter().filter(|a| a.online).collect();
     if online.is_empty() {
         return Err(Error::new(common::lang::tr(
             "Không tìm thấy card mạng đang có kết nối Internet.",
@@ -43,11 +45,18 @@ pub fn apply(provider: DohProvider, local: &[&str]) -> Result<Vec<String>> {
             .collect();
         for adapter in &online {
             let set = win::set_dns(&adapter.guid, ipv6, &servers, &doh, provider.template());
-            // IPv6 may be switched off on the adapter; IPv4 must work.
-            if !ipv6 {
-                set.map_err(|e| {
-                    Error::new(common::t!("Không đặt được DNS cho {}: {e}", "Could not set DNS on {}: {e}", adapter.name))
-                })?;
+            // IPv6 may be switched off on the adapter, and then setting its
+            // resolvers fails harmlessly. But if the adapter still lists IPv6
+            // resolvers of its own, Windows would keep asking them in
+            // plaintext: that is a leak, not a detail.
+            if let Err(e) = set {
+                if !ipv6 || adapter.dns.iter().copied().any(is_real_ipv6_resolver) {
+                    return Err(Error::new(common::t!(
+                        "Không đặt được DNS cho {}: {e}",
+                        "Could not set DNS on {}: {e}",
+                        adapter.name
+                    )));
+                }
             }
         }
     }
@@ -66,15 +75,195 @@ pub fn reset() {
     let Ok(adapters) = win::adapters() else {
         return;
     };
+    let saved = load_backup();
+    let mut left = false;
     for adapter in adapters
         .iter()
-        .filter(|a| a.dns.iter().any(|ip| ours.contains(ip)))
+        .filter(|a| a.dns.iter().any(|ip| ip.is_loopback() || ours.contains(ip)))
     {
-        for ipv6 in [false, true] {
-            let _ = win::set_dns(&adapter.guid, ipv6, &[], &[], "");
-        }
+        let key = normalize_guid(&win::guid_key(&adapter.guid));
+        left |= !restore_adapter(&adapter.guid, saved.get(&key));
+    }
+    if !left {
+        forget_backup();
     }
     win::flush_cache();
+}
+
+// ---------- What each adapter used before Yeager ----------
+
+/// One adapter's resolvers before Yeager changed them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SavedDns {
+    /// Static resolvers per family; empty means "from DHCP".
+    pub v4: Vec<String>,
+    pub v6: Vec<String>,
+    /// Resolvers in effect, static or from DHCP: where the LAN resolver
+    /// is found once Yeager's own servers have replaced them.
+    pub effective: Vec<String>,
+}
+
+/// `%LOCALAPPDATA%\Yeager\dns-backup.json`: kept on disk so a crash or a
+/// shutdown with Yeager on still restores the user's own resolvers.
+fn backup_path() -> std::path::PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("Yeager")
+        .join("dns-backup.json")
+}
+
+fn load_backup() -> HashMap<String, SavedDns> {
+    std::fs::read(backup_path())
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+fn forget_backup() {
+    let _ = std::fs::remove_file(backup_path());
+}
+
+/// Records what every adapter uses now, unless it already points at the
+/// stub (then an earlier record, if any, is the original and is kept).
+fn save_originals(adapters: &[win::Adapter]) {
+    #[cfg(windows)]
+    {
+        let mut saved = load_backup();
+        for a in adapters {
+            let key = normalize_guid(&win::guid_key(&a.guid));
+            let v4 = win::static_servers(&a.guid, false).unwrap_or_default();
+            let v6 = win::static_servers(&a.guid, true).unwrap_or_default();
+            if let Some(entry) = original_entry(&a.dns, v4, v6) {
+                saved.insert(key, entry);
+            }
+        }
+        let path = backup_path();
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(json) = serde_json::to_vec_pretty(&saved) {
+            let tmp = path.with_extension("json.tmp");
+            if std::fs::write(&tmp, json).is_ok() {
+                let _ = std::fs::rename(&tmp, &path);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = adapters;
+}
+
+/// The record to keep for an adapter whose resolvers are `effective` and
+/// whose static lists are `v4` and `v6`, or `None` if they are Yeager's.
+pub fn original_entry(effective: &[IpAddr], v4: Vec<String>, v6: Vec<String>) -> Option<SavedDns> {
+    let stub = |s: &String| s.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback());
+    if effective.iter().any(IpAddr::is_loopback) || v4.iter().any(stub) || v6.iter().any(stub) {
+        return None;
+    }
+    Some(SavedDns {
+        v4,
+        v6,
+        effective: effective.iter().map(IpAddr::to_string).collect(),
+    })
+}
+
+/// The static resolvers to write back per family (`false` = IPv4), empty
+/// meaning DHCP. Never Yeager's own stub.
+pub fn restore_plan(saved: Option<&SavedDns>) -> [(bool, Vec<String>); 2] {
+    let keep = |list: &[String]| -> Vec<String> {
+        list.iter()
+            .filter(|s| s.parse::<IpAddr>().is_ok_and(|ip| !ip.is_loopback()))
+            .cloned()
+            .collect()
+    };
+    match saved {
+        Some(s) => [(false, keep(&s.v4)), (true, keep(&s.v6))],
+        None => [(false, Vec::new()), (true, Vec::new())],
+    }
+}
+
+/// Gives one adapter back its own resolvers. False if a write failed.
+fn restore_adapter(guid: &win::Guid, saved: Option<&SavedDns>) -> bool {
+    let mut ok = true;
+    for (ipv6, servers) in restore_plan(saved) {
+        let servers: Vec<&str> = servers.iter().map(String::as_str).collect();
+        ok &= win::set_dns(guid, ipv6, &servers, &[], "").is_ok();
+    }
+    ok
+}
+
+/// The resolvers an adapter used before Yeager, for finding the LAN one.
+pub fn original_dns(guid: &str) -> Vec<IpAddr> {
+    load_backup()
+        .get(&normalize_guid(guid))
+        .map(|s| s.effective.iter().filter_map(|x| x.parse().ok()).collect())
+        .unwrap_or_default()
+}
+
+/// Points adapters that came online after [`apply`] (or that something
+/// else re-pointed) at the same resolvers, so a new network never starts
+/// out on plaintext DNS. VPN and mesh adapters, which manage their own DNS,
+/// are left alone. Returns how many adapters were set.
+pub fn cover(provider: DohProvider, local: &[&str]) -> usize {
+    let encrypted = encrypted_servers(provider, local);
+    let allowed: Vec<IpAddr> = local
+        .iter()
+        .chain(&encrypted)
+        .filter_map(|s| s.parse().ok())
+        .collect();
+    let Ok(all) = win::adapters() else {
+        return 0;
+    };
+    let managed_elsewhere: Vec<String> = crate::detect::enumerate_adapters()
+        .into_iter()
+        .filter(crate::detect::tier1_skip)
+        .map(|a| normalize_guid(&a.guid))
+        .collect();
+    let stray: Vec<&win::Adapter> = all
+        .iter()
+        .filter(|a| a.online && a.dns.iter().any(|ip| !allowed.contains(ip)))
+        .filter(|a| !managed_elsewhere.contains(&normalize_guid(&win::guid_key(&a.guid))))
+        .collect();
+    if stray.is_empty() {
+        return 0;
+    }
+    save_originals(&all);
+    let mut set = 0;
+    for adapter in stray {
+        let mut ok = true;
+        for ipv6 in [false, true] {
+            let servers: Vec<&str> = local
+                .iter()
+                .chain(&encrypted)
+                .copied()
+                .filter(|s| s.contains(':') == ipv6)
+                .collect();
+            let doh: Vec<usize> = servers
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| !local.contains(s))
+                .map(|(i, _)| i)
+                .collect();
+            if win::set_dns(&adapter.guid, ipv6, &servers, &doh, provider.template()).is_err() && !ipv6 {
+                ok = false;
+            }
+        }
+        set += usize::from(ok);
+    }
+    if set > 0 {
+        win::flush_cache();
+    }
+    set
+}
+
+/// See [`win::watch_network`].
+pub fn watch_network(f: fn()) {
+    win::watch_network(f);
+}
+
+/// See [`win::on_session_end`].
+pub fn on_session_end(f: fn()) {
+    win::on_session_end(f);
 }
 
 /// Checks that Windows itself resolves through Yeager: every online adapter
@@ -125,6 +314,16 @@ pub fn verify(provider: DohProvider, local: &[&str]) -> Result<Vec<String>> {
         }
     }
     Ok(online.into_iter().map(|a| a.name).collect())
+}
+
+/// An IPv6 resolver Windows would really query. `fec0:0:0:ffff::1-3` are the
+/// site-local placeholders Windows lists when IPv6 is on but nothing
+/// configured a resolver; they answer nowhere.
+fn is_real_ipv6_resolver(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V6(v6) => (v6.segments()[0] & 0xffc0) != 0xfec0 && !v6.is_loopback(),
+        IpAddr::V4(_) => false,
+    }
 }
 
 /// With a stub in front, one resolver per address family is enough as the
@@ -318,6 +517,133 @@ mod win {
             .collect())
     }
 
+    pub type Guid = GUID;
+
+    static ON_CHANGE: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+    unsafe extern "system" fn address_changed(
+        _: *const core::ffi::c_void,
+        _: *const MIB_UNICASTIPADDRESS_ROW,
+        _: MIB_NOTIFICATION_TYPE,
+    ) {
+        if let Some(f) = ON_CHANGE.get() {
+            f();
+        }
+    }
+
+    /// Calls `f` (on a system thread) whenever an IP address is added or
+    /// removed: a network joined, a DHCP lease, an adapter plugged in. Set
+    /// once for the life of the process.
+    pub fn watch_network(f: fn()) {
+        if ON_CHANGE.set(f).is_err() {
+            return;
+        }
+        let mut handle: windows_sys::Win32::Foundation::HANDLE = ptr::null_mut();
+        unsafe {
+            NotifyUnicastIpAddressChange(AF_UNSPEC, Some(address_changed), ptr::null(), 0, &mut handle);
+        }
+    }
+
+    static ON_END: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+    unsafe extern "system" fn session_proc(
+        hwnd: windows_sys::Win32::Foundation::HWND,
+        msg: u32,
+        wparam: windows_sys::Win32::Foundation::WPARAM,
+        lparam: windows_sys::Win32::Foundation::LPARAM,
+    ) -> windows_sys::Win32::Foundation::LRESULT {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        match msg {
+            WM_QUERYENDSESSION => 1,
+            WM_ENDSESSION => {
+                if wparam != 0 {
+                    if let Some(f) = ON_END.get() {
+                        f();
+                    }
+                }
+                0
+            }
+            _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+        }
+    }
+
+    /// Calls `f` when Windows signs out, restarts or shuts down, before
+    /// the process is ended. Windows sends that only to top-level windows,
+    /// so a hidden one listens on its own thread. Set once per process.
+    pub fn on_session_end(f: fn()) {
+        if ON_END.set(f).is_err() {
+            return;
+        }
+        let _ = std::thread::Builder::new().name("hange-session".into()).spawn(|| unsafe {
+            use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+            use windows_sys::Win32::UI::WindowsAndMessaging::*;
+            let instance = GetModuleHandleW(ptr::null());
+            let class = wide("YeagerHangeSession");
+            let wc = WNDCLASSW {
+                style: 0,
+                lpfnWndProc: Some(session_proc),
+                cbClsExtra: 0,
+                cbWndExtra: 0,
+                hInstance: instance,
+                hIcon: ptr::null_mut(),
+                hCursor: ptr::null_mut(),
+                hbrBackground: ptr::null_mut(),
+                lpszMenuName: ptr::null(),
+                lpszClassName: class.as_ptr(),
+            };
+            if RegisterClassW(&wc) == 0 {
+                return;
+            }
+            let hwnd = CreateWindowExW(
+                0,
+                class.as_ptr(),
+                class.as_ptr(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                instance,
+                ptr::null(),
+            );
+            if hwnd.is_null() {
+                return;
+            }
+            let mut msg: MSG = std::mem::zeroed();
+            while GetMessageW(&mut msg, ptr::null_mut(), 0, 0) > 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        });
+    }
+
+    pub fn guid_key(guid: &GUID) -> String {
+        guid_to_string(guid)
+    }
+
+    /// The resolvers set by hand (or by Yeager) for one family; empty when
+    /// the adapter takes them from DHCP.
+    pub fn static_servers(guid: &GUID, ipv6: bool) -> Result<Vec<String>> {
+        let mut settings: DNS_INTERFACE_SETTINGS3 = unsafe { std::mem::zeroed() };
+        settings.Version = DNS_INTERFACE_SETTINGS_VERSION3;
+        settings.Flags = if ipv6 { DNS_SETTING_IPV6 as u64 } else { 0 };
+        let status = unsafe {
+            GetInterfaceDnsSettings(*guid, (&mut settings as *mut DNS_INTERFACE_SETTINGS3).cast())
+        };
+        if status != NO_ERROR {
+            return Err(Error::new(common::t!("GetInterfaceDnsSettings lỗi {status}.", "GetInterfaceDnsSettings failed ({status}).")));
+        }
+        let servers = unsafe { wstr(settings.NameServer) }
+            .split([',', ' '])
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect();
+        unsafe { FreeInterfaceDnsSettings((&mut settings as *mut DNS_INTERFACE_SETTINGS3).cast()) };
+        Ok(servers)
+    }
+
     pub fn flush_cache() {
         use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryA};
         unsafe {
@@ -417,6 +743,7 @@ mod win {
 #[cfg(not(windows))]
 mod win {
     use common::{Error, Result};
+    use std::net::IpAddr;
 
     pub struct Adapter {
         pub guid: (),
@@ -438,6 +765,21 @@ mod win {
     }
 
     pub fn servers_without_doh(_: &(), _: bool, _: &[&str]) -> Result<Vec<String>> {
+        unsupported()
+    }
+
+    pub type Guid = ();
+
+    pub fn watch_network(_: fn()) {}
+
+    pub fn on_session_end(_: fn()) {}
+
+    pub fn guid_key(_: &()) -> String {
+        String::new()
+    }
+
+    #[allow(dead_code)]
+    pub fn static_servers(_: &(), _: bool) -> Result<Vec<String>> {
         unsupported()
     }
 
@@ -491,6 +833,11 @@ pub struct ApplyConfig {
     pub custom_server_probe_ok: Option<bool>,
     pub stub_listeners: Vec<IpAddr>,
     pub deferred: bool,
+    /// The provider whose resolvers sit behind the stub on every adapter,
+    /// with Windows' DoH required, so a stub that stops answering falls back
+    /// to encrypted DNS and never to plaintext. Filled in by the tick from
+    /// what [`crate::enable_with_options`] applied; `None` writes nothing.
+    pub provider: Option<DohProvider>,
 }
 
 impl Default for ApplyConfig {
@@ -503,6 +850,7 @@ impl Default for ApplyConfig {
             custom_server_probe_ok: None,
             stub_listeners: Vec::new(),
             deferred: false,
+            provider: None,
         }
     }
 }
@@ -516,6 +864,7 @@ pub fn apply_config_from_options(opts: &crate::Options, stub_listeners: Vec<IpAd
         custom_server_probe_ok: None,
         stub_listeners,
         deferred: false,
+        provider: None,
     }
 }
 
@@ -528,6 +877,7 @@ pub fn apply_config_from_common(cfg: &common::Config, stub_listeners: Vec<IpAddr
         custom_server_probe_ok: None,
         stub_listeners,
         deferred: false,
+        provider: None,
     }
 }
 
@@ -536,119 +886,68 @@ pub fn apply_config_from_common(cfg: &common::Config, stub_listeners: Vec<IpAddr
 pub struct AdapterAction {
     pub guid: String,
     pub write: bool,
+    /// The stub's loopback listeners of this family, asked first.
     pub primary_v4: Vec<String>,
     pub primary_v6: Vec<String>,
+    /// The provider's resolver for this family, with DoH required.
     pub secondary_v4: Option<String>,
     pub secondary_v6: Option<String>,
+    /// Windows' DoH template for the secondaries.
+    pub doh_template: String,
     pub capture_lan_snapshot: bool,
     pub risk_no_secondary: bool,
 }
 
+/// What Split DNS writes on each managed adapter: the stub first, then the
+/// provider's resolver for that family with Windows' DoH required, exactly as
+/// [`apply`] does. LAN and mesh names are routed by the stub itself (see
+/// [`crate::split::SplitDnsTable`]), so no plaintext resolver is ever listed
+/// on an adapter: Windows sends queries to a later resolver whenever the
+/// first one is slow, which leaked public names to the router in plaintext.
+///
+/// Nothing is written without a running stub (no listener) or a provider:
+/// Split DNS needs the stub, and without one the adapters keep what
+/// [`apply`] set.
 pub fn apply_decision(
     snapshot: &crate::detect::DetectionSnapshot,
     config: &ApplyConfig,
 ) -> Vec<AdapterAction> {
-    let gws_all: Vec<IpAddr> = snapshot.lan_snapshots.values().flat_map(|s| s.gateways.clone()).collect();
-    // validated candidates carried in snapshot (already probed); filter stub/yeager here (no probe)
-    let mut validated: Vec<IpAddr> = Vec::new();
-    for ip in &snapshot.validated_lan_candidates {
-        if ip.is_loopback() || ip.is_unspecified() { continue; }
-        if config.stub_listeners.contains(ip) { continue; }
-        if crate::detect::is_yeager_doh_ip(*ip) { continue; }
-        if !validated.contains(ip) { validated.push(*ip); }
-    }
-    // order by trust class
-    validated.sort_by_key(|ip| match crate::detect::classify_candidate(*ip, &gws_all) {
-        crate::detect::TrustClass::Gateway => 0,
-        crate::detect::TrustClass::PrivateIp => 1,
-        crate::detect::TrustClass::PublicIp => 2,
-    });
-    let mut deduped: Vec<IpAddr> = Vec::new();
-    for ip in validated {
-        if !deduped.contains(&ip) { deduped.push(ip); }
-    }
-    let validated = deduped;
+    let stub_v4: Vec<String> = config
+        .stub_listeners
+        .iter()
+        .filter(|ip| ip.is_ipv4() && ip.is_loopback())
+        .map(IpAddr::to_string)
+        .collect();
+    let stub_v6: Vec<String> = config
+        .stub_listeners
+        .iter()
+        .filter(|ip| ip.is_ipv6() && ip.is_loopback())
+        .map(IpAddr::to_string)
+        .collect();
+    let provider = config.provider.filter(|_| !stub_v4.is_empty() || !stub_v6.is_empty());
 
     let mut actions = Vec::new();
     for g in &snapshot.managed_guids {
-        let captured = snapshot.lan_snapshots.get(g);
-        let has_snap = captured.is_some();
-        let write = !config.deferred;
-
-        let mut secondary_v4 = None;
-        let mut secondary_v6 = None;
-        let mut risk = false;
-
-        if write {
-            let mut used_custom = false;
-            if let Some(custom) = &config.custom_server {
-                let stubs = config.stub_listeners.clone();
-                if crate::detect::validate_lan_custom_server(custom, &stubs) {
-                    if let Ok(ip) = custom.trim().parse::<IpAddr>() {
-                        // A custom server is used only after a successful live
-                        // probe (Some(true)); None means never probed.
-                        let probe_ok = config.custom_server_probe_ok == Some(true);
-                        if probe_ok {
-                            if ip.is_ipv4() {
-                                secondary_v4 = Some(ip.to_string());
-                            } else {
-                                secondary_v6 = Some(ip.to_string());
-                            }
-                            used_custom = true;
-                        } else {
-                            if let Some(first) = validated.first() {
-                                if first.is_ipv4() {
-                                    secondary_v4 = Some(first.to_string());
-                                } else {
-                                    secondary_v6 = Some(first.to_string());
-                                }
-                            }
-                        }
-                    }
-                } else if let Some(first) = validated.first() {
-                    if first.is_ipv4() {
-                        secondary_v4 = Some(first.to_string());
-                    } else {
-                        secondary_v6 = Some(first.to_string());
-                    }
-                }
+        let has_snap = snapshot.lan_snapshots.contains_key(g);
+        let write = !config.deferred && provider.is_some();
+        let (secondary_v4, secondary_v6, doh_template) = match provider.filter(|_| write) {
+            Some(p) => {
+                let encrypted = encrypted_servers(p, &["stub"]);
+                let pick = |v6: bool| encrypted.iter().find(|s| s.contains(':') == v6).map(|s| s.to_string());
+                (pick(false), pick(true), p.template().to_string())
             }
-            if !used_custom && secondary_v4.is_none() && secondary_v6.is_none() {
-                if let Some(first) = validated.first() {
-                    if first.is_ipv4() {
-                        secondary_v4 = Some(first.to_string());
-                    } else {
-                        secondary_v6 = Some(first.to_string());
-                    }
-                } else {
-                    risk = true;
-                }
-            }
-            if secondary_v4.is_none() && secondary_v6.is_none() {
-                risk = true;
-            }
-        }
-
-        let primary_v4 = if write {
-            vec!["127.0.0.1".to_string()]
-        } else {
-            Vec::new()
+            None => (None, None, String::new()),
         };
-        let primary_v6 = if write {
-            vec!["::1".to_string()]
-        } else {
-            Vec::new()
-        };
-
         actions.push(AdapterAction {
             guid: g.clone(),
             write,
-            primary_v4,
-            primary_v6,
+            primary_v4: if write { stub_v4.clone() } else { Vec::new() },
+            primary_v6: if write { stub_v6.clone() } else { Vec::new() },
             secondary_v4,
             secondary_v6,
+            doh_template,
             capture_lan_snapshot: write && !has_snap,
-            risk_no_secondary: if write { risk } else { false },
+            risk_no_secondary: false,
         });
     }
     let _ = config.lan_enabled;
@@ -831,6 +1130,7 @@ where
         last_norm.insert(crate::detect::normalize_guid(k), v.clone());
     }
 
+    let originals = if pre_takeover.is_none() { load_backup() } else { HashMap::new() };
     let mut writes = 0usize;
     for a in adapters {
         if crate::detect::tier1_skip(a) {
@@ -880,8 +1180,9 @@ where
                 }
             }
             None => {
-                for ipv6 in [false, true] {
-                    if writer(&a.guid, ipv6, &[], &[], "").is_ok() {
+                for (ipv6, servers) in restore_plan(originals.get(&gnorm)) {
+                    let servers: Vec<&str> = servers.iter().map(String::as_str).collect();
+                    if writer(&a.guid, ipv6, &servers, &[], "").is_ok() {
                         writes += 1;
                     }
                 }
@@ -924,6 +1225,7 @@ pub fn reset_split(last_applied: &HashMap<String, DnsTuple>) {
         for (k, v) in last_applied {
             last_norm.insert(normalize_guid(k), v.clone());
         }
+        let originals = load_backup();
         let mut restored = false;
         for adapter in &adapters {
             let guid_str = win::guid_to_string(&adapter.guid);
@@ -946,9 +1248,7 @@ pub fn reset_split(last_applied: &HashMap<String, DnsTuple>) {
             }
             let current = DnsTuple { v4, v6 };
             if reset_should_restore(&current, last) {
-                for ipv6 in [false, true] {
-                    let _ = win::set_dns(&adapter.guid, ipv6, &[], &[], "");
-                }
+                restore_adapter(&adapter.guid, originals.get(&gnorm));
                 restored = true;
             } else if last.is_some() || is_yeager_signature(&current) {
                 // Log only adapters we once managed (or that still carry our
@@ -1165,12 +1465,12 @@ where
         // v4
         if !action.primary_v4.is_empty() || action.secondary_v4.is_some() {
             let mut servers: Vec<&str> = action.primary_v4.iter().map(String::as_str).collect();
+            let mut doh: Vec<usize> = Vec::new();
             if let Some(s) = &action.secondary_v4 {
+                doh.push(servers.len());
                 servers.push(s.as_str());
             }
-            let doh: Vec<usize> = Vec::new();
-            let template = "";
-            if writer(&action.guid, false, &servers, &doh, template).is_ok() {
+            if writer(&action.guid, false, &servers, &doh, &action.doh_template).is_ok() {
                 writes += 1;
             } else {
                 ok_all = false;
@@ -1179,12 +1479,12 @@ where
         // v6
         if !action.primary_v6.is_empty() || action.secondary_v6.is_some() {
             let mut servers: Vec<&str> = action.primary_v6.iter().map(String::as_str).collect();
+            let mut doh: Vec<usize> = Vec::new();
             if let Some(s) = &action.secondary_v6 {
+                doh.push(servers.len());
                 servers.push(s.as_str());
             }
-            let doh: Vec<usize> = Vec::new();
-            let template = "";
-            if writer(&action.guid, true, &servers, &doh, template).is_ok() {
+            if writer(&action.guid, true, &servers, &doh, &action.doh_template).is_ok() {
                 writes += 1;
             } else {
                 ok_all = false;
@@ -1211,7 +1511,7 @@ pub fn win_set_dns(guid: &str, ipv6: bool, servers: &[&str], doh: &[usize], temp
     #[cfg(not(windows))]
     {
         let _ = (guid, ipv6, servers, doh, template);
-        Err(common::Error::new("windows only".into()))
+        Err(common::Error::new("windows only"))
     }
 }
 
@@ -1226,6 +1526,36 @@ mod split_dns_tests {
 
     fn ip(s: &str) -> IpAddr {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn backup_never_saves_yeager_own_settings() {
+        assert!(original_entry(&[ip("127.0.0.1")], Vec::new(), Vec::new()).is_none());
+        assert!(original_entry(&[ip("192.168.1.1")], vec!["127.0.0.1".into()], Vec::new()).is_none());
+        let saved = original_entry(&[ip("192.168.1.1")], Vec::new(), vec!["fd00::1".into()]).unwrap();
+        assert_eq!(saved.effective, vec!["192.168.1.1".to_string()]);
+    }
+
+    #[test]
+    fn restore_plan_writes_back_static_or_dhcp() {
+        // No backup: both families back to DHCP.
+        assert_eq!(restore_plan(None), [(false, Vec::new()), (true, Vec::new())]);
+        // Static IPv4 kept, IPv6 from DHCP; a stray loopback is dropped.
+        let saved = SavedDns {
+            v4: vec!["192.168.1.53".into(), "127.0.0.1".into()],
+            v6: Vec::new(),
+            effective: Vec::new(),
+        };
+        assert_eq!(restore_plan(Some(&saved)), [(false, vec!["192.168.1.53".to_string()]), (true, Vec::new())]);
+    }
+
+    /// A running stub on both families, sending to Cloudflare.
+    fn live_cfg() -> ApplyConfig {
+        ApplyConfig {
+            stub_listeners: vec![ip("127.0.0.1"), ip("::1")],
+            provider: Some(DohProvider::Cloudflare),
+            ..ApplyConfig::default()
+        }
     }
 
     fn empty_detection_pair() -> (NetBirdDetection, TailscaleDetection) {
@@ -1292,7 +1622,7 @@ mod split_dns_tests {
         let mut state = TickState::default();
         assert_eq!(state.table.route_epoch, 0);
         let snap = snapshot_for("g1", &["192.168.1.1"], &["192.168.1.1"], &["192.168.1.1"], true);
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let fx = tick_step(&mut state, snap, &cfg, true);
         assert!(fx.semantic_change);
         assert!(fx.bump_epoch);
@@ -1304,7 +1634,7 @@ mod split_dns_tests {
     #[test]
     fn tick_no_change_no_side_effects() {
         let mut state = TickState::default();
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let snap = snapshot_for("g1", &["192.168.1.1"], &["192.168.1.1"], &["192.168.1.1"], true);
         let _ = tick_step(&mut state, snap.clone(), &cfg, true);
         assert_eq!(state.table.route_epoch, 1);
@@ -1320,7 +1650,7 @@ mod split_dns_tests {
     fn tick_stub_none_reports_no_route_table() {
         let mut state = TickState::default();
         let snap = snapshot_for("g1", &["192.168.1.1"], &["192.168.1.1"], &["192.168.1.1"], true);
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         // Stub-less tick completes and stays honest: no route-table claim.
         let fx = tick_step(&mut state, snap, &cfg, false);
         assert!(fx.semantic_change);
@@ -1331,7 +1661,7 @@ mod split_dns_tests {
     #[test]
     fn tick_route_removal_flushes() {
         let mut state = TickState::default();
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let snap_on = snapshot_for("g1", &["192.168.1.1"], &["192.168.1.1"], &["192.168.1.1"], true);
         let _ = tick_step(&mut state, snap_on, &cfg, true);
         assert_eq!(state.table.route_epoch, 1);
@@ -1361,7 +1691,7 @@ mod split_dns_tests {
         let guid = "exec-deferred-1";
         let mut state = counting_state(guid, &["192.168.1.1"], &["192.168.1.1"]);
         let snap = snapshot_for(guid, &["192.168.1.1"], &["192.168.1.1"], &["192.168.1.1"], false);
-        let mut cfg = ApplyConfig::default();
+        let mut cfg = live_cfg();
         cfg.deferred = true;
         let actions = apply_decision(&snap, &cfg);
         assert!(actions.iter().all(|a| !a.write));
@@ -1380,7 +1710,7 @@ mod split_dns_tests {
         let guid = "exec-defer-exit-1";
         let mut state = counting_state(guid, &["192.168.1.1"], &["192.168.1.1"]);
         let snap = snapshot_for(guid, &["192.168.1.1"], &["192.168.1.1"], &[], false);
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let actions = apply_decision(&snap, &cfg);
         let mut calls = 0usize;
         let fx = execute_apply(&mut state, &actions, |_, _, _, _, _| {
@@ -1395,15 +1725,16 @@ mod split_dns_tests {
     #[test]
     fn executor_already_desired_zero_calls() {
         let guid = "exec-desired-1";
-        let mut state = counting_state(guid, &["127.0.0.1", "192.168.1.1", "::1"], &["192.168.1.1"]);
+        let desired = ["127.0.0.1", "1.1.1.1", "::1", "2606:4700:4700::1111"];
+        let mut state = counting_state(guid, &desired, &["192.168.1.1"]);
         let snap = snapshot_for(
             guid,
-            &["127.0.0.1", "192.168.1.1", "::1"],
+            &desired,
             &["192.168.1.1"],
             &["192.168.1.1"],
             false,
         );
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let actions = apply_decision(&snap, &cfg);
         let mut calls = 0usize;
         let fx = execute_apply(&mut state, &actions, |_, _, _, _, _| {
@@ -1419,7 +1750,7 @@ mod split_dns_tests {
         let guid = "exec-diff-1";
         let mut state = counting_state(guid, &["192.168.1.1"], &["192.168.1.1"]);
         let snap = snapshot_for(guid, &["192.168.1.1"], &["192.168.1.1"], &[], false);
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let actions = apply_decision(&snap, &cfg);
         let mut calls = 0usize;
         let fx = execute_apply(&mut state, &actions, |_, _, _, _, _| {
@@ -1430,8 +1761,8 @@ mod split_dns_tests {
         assert_eq!(fx.writes, 2);
         assert_eq!(fx.recorded, 1);
         let rec = state.last_applied.get(guid).expect("recorded");
-        assert_eq!(rec.v4, vec!["127.0.0.1".to_string()]);
-        assert_eq!(rec.v6, vec!["::1".to_string()]);
+        assert_eq!(rec.v4, vec!["127.0.0.1".to_string(), "1.1.1.1".to_string()]);
+        assert_eq!(rec.v6, vec!["::1".to_string(), "2606:4700:4700::1111".to_string()]);
     }
 
     #[test]
@@ -1446,6 +1777,7 @@ mod split_dns_tests {
             secondary_v6: None,
             capture_lan_snapshot: false,
             risk_no_secondary: false,
+            doh_template: String::new(),
         }];
         let mut calls = 0usize;
         let fx = execute_apply(&mut state, &actions, |_, _, _, _, _| {
@@ -1462,7 +1794,7 @@ mod split_dns_tests {
         let guid = "exec-fail-1";
         let mut state = counting_state(guid, &["192.168.1.1"], &["192.168.1.1"]);
         let snap = snapshot_for(guid, &["192.168.1.1"], &["192.168.1.1"], &[], false);
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let actions = apply_decision(&snap, &cfg);
         let mut calls = 0usize;
         let fx = execute_apply(&mut state, &actions, |_, _, _, _, _| {
@@ -1487,7 +1819,7 @@ mod split_dns_tests {
         let guid = "exec-idem-1";
         let mut state = counting_state(guid, &["192.168.1.1"], &["192.168.1.1"]);
         let snap = snapshot_for(guid, &["192.168.1.1"], &["192.168.1.1"], &[], false);
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let actions = apply_decision(&snap, &cfg);
         let mut calls = 0usize;
         let _ = execute_apply(&mut state, &actions, |_, _, _, _, _| {
@@ -1501,7 +1833,7 @@ mod split_dns_tests {
         state.lan_snapshots.insert(
             guid.to_string(),
             LanSnapshot {
-                dns_servers: vec![ip("127.0.0.1"), ip("::1")],
+                dns_servers: vec![ip("127.0.0.1"), ip("1.1.1.1"), ip("::1"), ip("2606:4700:4700::1111")],
                 gateways: vec![ip("192.168.1.1")],
                 captured: true,
             },
@@ -1520,7 +1852,7 @@ mod split_dns_tests {
         let guid = "exec-drift-1";
         let mut state = counting_state(guid, &["192.168.1.1"], &["192.168.1.1"]);
         let snap = snapshot_for(guid, &["192.168.1.1"], &["192.168.1.1"], &[], false);
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let actions = apply_decision(&snap, &cfg);
         let _ = execute_apply(&mut state, &actions, |_, _, _, _, _| Ok(()));
         assert!(state.last_applied.get(guid).is_some());
@@ -1543,8 +1875,8 @@ mod split_dns_tests {
         assert_eq!(calls, 2);
         assert_eq!(fx.writes, 2);
         let rec = state.last_applied.get(guid).expect("re-recorded");
-        assert_eq!(rec.v4, vec!["127.0.0.1".to_string()]);
-        assert_eq!(rec.v6, vec!["::1".to_string()]);
+        assert_eq!(rec.v4, vec!["127.0.0.1".to_string(), "1.1.1.1".to_string()]);
+        assert_eq!(rec.v6, vec!["::1".to_string(), "2606:4700:4700::1111".to_string()]);
     }
 
     // ---- Group B: config derivation (G3) ----
@@ -1699,7 +2031,7 @@ mod split_dns_tests {
         );
         let mut snap = snap;
         snap.lan_snapshots = lan;
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let st = build_status(&snap, &table, &cfg, true);
         assert!(matches!(st.lan.state, LanBadgeState::Active));
         assert_eq!(st.lan.ip.as_deref(), Some("192.168.1.1"));
@@ -1710,7 +2042,7 @@ mod split_dns_tests {
     fn badge_lan_warning_with_public_isp_resolver() {
         let (snap, mut table) = status_snapshot();
         table.lan_resolvers = vec!["8.8.8.8".to_string()];
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let st = build_status(&snap, &table, &cfg, true);
         assert!(matches!(st.lan.state, LanBadgeState::WarningIspDns));
         assert_eq!(st.lan.ip.as_deref(), Some("8.8.8.8"));
@@ -1719,7 +2051,7 @@ mod split_dns_tests {
     #[test]
     fn badge_lan_no_local_and_custom_probe_pending() {
         let (snap, table) = status_snapshot();
-        let mut cfg = ApplyConfig::default();
+        let mut cfg = live_cfg();
         cfg.custom_server = Some("192.168.1.7".to_string());
         cfg.custom_server_probe_ok = Some(false);
         let st = build_status(&snap, &table, &cfg, true);
@@ -1734,7 +2066,7 @@ mod split_dns_tests {
         snap.netbird.peer_domain = Some("peer.cino.io.vn".to_string());
         snap.netbird.resolvers = vec!["10.47.0.1".to_string()];
         snap.netbird.domains = vec!["cino.io.vn".to_string(), "apps.cino.io.vn".to_string()];
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let st = build_status(&snap, &table, &cfg, true);
         assert!(st.netbird.active);
         assert_eq!(st.netbird.ip.as_deref(), Some("10.47.0.1"));
@@ -1747,7 +2079,7 @@ mod split_dns_tests {
         snap.tailscale.backend_running = true;
         snap.tailscale.magic_dns_enabled = true;
         snap.tailscale.magic_dns_suffix = Some("tail123.ts.net".to_string());
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let st = build_status(&snap, &table, &cfg, true);
         assert!(st.tailscale.active);
         assert_eq!(st.tailscale.ip.as_deref(), Some("100.100.100.100"));
@@ -1767,7 +2099,7 @@ mod split_dns_tests {
             owner: crate::detect::CatchAllOwner::Tailscale,
             catch_all_keys: vec!["tailscale".to_string()],
         };
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let st = build_status(&snap, &table, &cfg, false);
         assert!(st.deferral_banner);
         assert!(st.stub_less);
@@ -1777,7 +2109,7 @@ mod split_dns_tests {
     fn status_getter_populated_after_tick() {
         let mut state = TickState::default();
         let snap = snapshot_for("g-stat", &["192.168.1.1"], &["192.168.1.1"], &["192.168.1.1"], true);
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let _ = tick_step(&mut state, snap, &cfg, true);
         assert!(state.status.is_some());
         // Global reader path used by Unit 6 UI.
@@ -1791,31 +2123,33 @@ mod split_dns_tests {
         let guid = "exec-custom-1";
         let snap = snapshot_for(guid, &["192.168.1.1"], &["192.168.1.1"], &["192.168.1.9"], false);
         // Probe None (never probed): custom must not be used, fallback wins.
-        let mut cfg = ApplyConfig::default();
+        let mut cfg = live_cfg();
         cfg.custom_server = Some("192.168.1.7".to_string());
         cfg.custom_server_probe_ok = None;
         let actions = apply_decision(&snap, &cfg);
         let a = actions.iter().find(|a| a.guid == guid).unwrap();
-        assert_eq!(a.secondary_v4.as_deref(), Some("192.168.1.9"));
+        assert_eq!(a.secondary_v4.as_deref(), Some("1.1.1.1"));
         let table = crate::detect::build_table(&snap, true, false, false, Some("192.168.1.7"), &[], None);
         assert_eq!(table.lan_resolvers, vec!["192.168.1.9".to_string()]);
         // Probe Some(true): custom is used on both layers.
-        let mut cfg_ok = ApplyConfig::default();
+        let mut cfg_ok = live_cfg();
         cfg_ok.custom_server = Some("192.168.1.7".to_string());
         cfg_ok.custom_server_probe_ok = Some(true);
         let actions_ok = apply_decision(&snap, &cfg_ok);
         let a_ok = actions_ok.iter().find(|a| a.guid == guid).unwrap();
-        assert_eq!(a_ok.secondary_v4.as_deref(), Some("192.168.1.7"));
+        // The custom server only routes LAN names in the stub; Windows'
+        // fallback stays the encrypted provider.
+        assert_eq!(a_ok.secondary_v4.as_deref(), Some("1.1.1.1"));
         let table_ok =
             crate::detect::build_table(&snap, true, false, false, Some("192.168.1.7"), &[], Some(true));
         assert_eq!(table_ok.lan_resolvers, vec!["192.168.1.7".to_string()]);
         // Probe Some(false): fallback wins on both layers.
-        let mut cfg_bad = ApplyConfig::default();
+        let mut cfg_bad = live_cfg();
         cfg_bad.custom_server = Some("192.168.1.7".to_string());
         cfg_bad.custom_server_probe_ok = Some(false);
         let actions_bad = apply_decision(&snap, &cfg_bad);
         let a_bad = actions_bad.iter().find(|a| a.guid == guid).unwrap();
-        assert_eq!(a_bad.secondary_v4.as_deref(), Some("192.168.1.9"));
+        assert_eq!(a_bad.secondary_v4.as_deref(), Some("1.1.1.1"));
         let table_bad =
             crate::detect::build_table(&snap, true, false, false, Some("192.168.1.7"), &[], Some(false));
         assert_eq!(table_bad.lan_resolvers, vec!["192.168.1.9".to_string()]);
@@ -1825,14 +2159,14 @@ mod split_dns_tests {
     fn hygiene_loopback_candidate_rejected() {
         assert!(!crate::detect::validate_secondary_candidate(ip("127.0.0.1")));
         let snap = snapshot_for("g-hyg", &["192.168.1.1"], &["192.168.1.1"], &["127.0.0.1"], false);
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let actions = apply_decision(&snap, &cfg);
         let a = actions.iter().find(|a| a.guid == "g-hyg").unwrap();
         assert!(a.secondary_v4.is_none() || a.secondary_v4.as_deref() != Some("127.0.0.1"));
     }
 
     #[test]
-    fn hygiene_gateway_beats_public_in_ordering() {
+    fn secondary_is_provider_doh_never_plain_lan() {
         let snap = snapshot_for(
             "g-ord",
             &["192.168.1.1"],
@@ -1840,16 +2174,21 @@ mod split_dns_tests {
             &["8.8.8.8", "192.168.1.1"],
             false,
         );
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let actions = apply_decision(&snap, &cfg);
         let a = actions.iter().find(|a| a.guid == "g-ord").unwrap();
-        assert_eq!(a.secondary_v4.as_deref(), Some("192.168.1.1"));
+        // Split DNS used to put a plaintext LAN resolver second; Windows
+        // then sent public names to it whenever the stub was slow.
+        assert_eq!(a.secondary_v4.as_deref(), Some("1.1.1.1"));
+        assert_eq!(a.secondary_v6.as_deref(), Some("2606:4700:4700::1111"));
+        assert_eq!(a.doh_template, DohProvider::Cloudflare.template());
+        assert!(!a.risk_no_secondary);
     }
 
     #[test]
     fn hygiene_lan_disabled_still_selects_secondary_or_risk() {
         let snap = snapshot_for("g-off", &["192.168.1.1"], &["192.168.1.1"], &["192.168.1.1"], false);
-        let mut cfg = ApplyConfig::default();
+        let mut cfg = live_cfg();
         cfg.lan_enabled = false;
         let actions = apply_decision(&snap, &cfg);
         let a = actions.iter().find(|a| a.guid == "g-off").unwrap();
@@ -1895,7 +2234,7 @@ mod split_dns_tests {
             s.dns_servers = pre_takeover_dns.clone();
         }
         let snap = snapshot_for(guid, &["172.16.1.1"], &["172.16.1.1"], &["172.16.1.1"], true);
-        let cfg = ApplyConfig::default();
+        let cfg = live_cfg();
         let actions = apply_decision(&snap, &cfg);
 
         // Step 1: apply split DNS via execute_apply, mutating fake_adapter.
@@ -1909,7 +2248,8 @@ mod split_dns_tests {
         };
         let eff = execute_apply(&mut state, &actions, &mut apply_to_fake);
         assert!(eff.writes > 0);
-        assert!(fake_adapter.dns_servers.contains(&ip("172.16.1.1")));
+        assert!(fake_adapter.dns_servers.contains(&ip("1.1.1.1")));
+        assert!(!fake_adapter.dns_servers.contains(&ip("172.16.1.1")));
         assert!(!fake_adapter.dns_servers.contains(&ip("8.8.8.8")));
 
         // Verify split system accepts the split-applied LAN secondary.

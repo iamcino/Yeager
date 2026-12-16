@@ -31,6 +31,10 @@ const MAX_TTL: u32 = 86_400;
 const MIN_TTL: u32 = 60;
 /// TTL for negative answers that carry no SOA.
 const NEGATIVE_TTL: u32 = 60;
+/// Negative answers are never kept longer than this (RFC 2308 §5 suggests
+/// one to three hours at most; shorter, since a name the user just created
+/// should start working soon).
+const MAX_NEGATIVE_TTL: u32 = 900;
 /// How long past its TTL an answer may still be served when the upstream
 /// cannot answer (RFC 8767 suggests one to three days).
 const MAX_STALE: u32 = 86_400;
@@ -132,9 +136,6 @@ impl Stub {
             .spawn(move || {
                 runtime.block_on(async move {
                     tokio::spawn(served.clone().keep_warm());
-                    if opts_bg.ecs_enabled.load(Ordering::Relaxed) {
-                        tokio::spawn(discover_ecs_subnet(opts_bg.clone()));
-                    }
                     for (udp, tcp) in sockets {
                         tokio::spawn(serve_udp(
                             Arc::new(udp),
@@ -175,9 +176,16 @@ impl Stub {
         }
     }
 
+    /// Sets the public address whose /24 goes out as EDNS Client Subnet. The
+    /// app looks it up over TLS; the stub never asks in plaintext. When the
+    /// network changes, cached answers were picked for the old location, so
+    /// they are dropped.
     pub fn set_ecs_ip(&self, ip: Option<Ipv4Addr>) {
         let masked = ip.map_or(0, mask_v4_24);
-        self.opts.ecs_subnet_v4.store(masked, Ordering::Relaxed);
+        let before = self.opts.ecs_subnet_v4.swap(masked, Ordering::Relaxed);
+        if before != masked && self.opts.ecs_enabled.load(Ordering::Relaxed) {
+            self.cache.clear();
+        }
     }
 
     pub fn set_route_table(&self, table: crate::split::SplitDnsTable) {
@@ -274,7 +282,9 @@ fn mask_v4_24(ip: Ipv4Addr) -> u32 {
 
 fn attach_ecs(query: &Message, pool: &Pool, opts: &StubOptions) -> Message {
     if !opts.ecs_enabled.load(Ordering::Relaxed)
-        || pool.current_provider() == DohProvider::Cloudflare
+        // Only Google uses ECS; every other provider drops it or keeps
+        // it out on privacy grounds, so it would only leak the subnet.
+        || pool.current_provider() != DohProvider::Google
     {
         return query.clone();
     }
@@ -292,32 +302,6 @@ fn attach_ecs(query: &Message, pool: &Pool, opts: &StubOptions) -> Message {
         )));
     }
     out
-}
-
-/// Discovers the caller's public IPv4 once in the background and stores its /24
-/// prefix for EDNS Client Subnet (RFC 7871) Geo-DNS routing.
-async fn discover_ecs_subnet(opts: Arc<StubOptions>) {
-    let fetch = async {
-        let mut stream = TcpStream::connect(("1.1.1.1", 80)).await.ok()?;
-        stream
-            .write_all(b"GET /cdn-cgi/trace HTTP/1.1\r\nHost: 1.1.1.1\r\nConnection: close\r\n\r\n")
-            .await
-            .ok()?;
-        let mut buf = Vec::with_capacity(1024);
-        stream.read_to_end(&mut buf).await.ok()?;
-        let text = std::str::from_utf8(&buf).ok()?;
-        for line in text.lines() {
-            if let Some(ip_str) = line.strip_prefix("ip=") {
-                if let Ok(ip) = ip_str.trim().parse::<Ipv4Addr>() {
-                    return Some(ip);
-                }
-            }
-        }
-        None
-    };
-    if let Ok(Some(ip)) = tokio::time::timeout(Duration::from_secs(3), fetch).await {
-        opts.ecs_subnet_v4.store(mask_v4_24(ip), Ordering::Relaxed);
-    }
 }
 
 /// Resolves an uncached query upstream, coalescing concurrent identical lookups
@@ -342,10 +326,15 @@ async fn resolve_upstream(
             }
         };
         if let Some(mut rx) = maybe_rx {
-            return match rx.recv().await {
-                Ok(res) => res,
-                Err(_) => Err("coalesced query cancelled".into()),
-            };
+            match rx.recv().await {
+                Ok(res) => return res,
+                // The leading lookup went away without an answer (its task
+                // was cancelled): ask on our own rather than fail.
+                Err(_) => {
+                    let upstream_query = attach_ecs(&query, &pool, &opts);
+                    return pool.query(&upstream_query).await.map(|(answer, _)| answer);
+                }
+            }
         }
     }
 
@@ -359,8 +348,10 @@ async fn resolve_upstream(
     if let (Ok(answer), Some(k)) = (&res, &key) {
         cache.put(k.clone(), answer, crate::split::Route::Public);
     }
+    // Leave the map and answer the waiters under one lock, so no query can
+    // join after the answer went out and then wait for nothing.
     if let Some(ref k) = key {
-        if let Some(tx) = inflight.lock().unwrap().get(k) {
+        if let Some(tx) = inflight.lock().unwrap().remove(k) {
             let _ = tx.send(res.clone());
         }
     }
@@ -468,19 +459,21 @@ async fn handle(
                 fail
             } else if route != crate::split::Route::Public {
                 let table = opts.route_table.lock().unwrap().clone();
-                let resolver = table.as_ref().and_then(|t| match route {
-                    crate::split::Route::Lan => t.lan_resolvers.first().cloned(),
-                    crate::split::Route::NetBird => t.netbird_resolvers.first().cloned(),
-                    crate::split::Route::Tailscale => t.tailscale_resolvers.first().cloned(),
-                    _ => None,
-                });
+                let resolvers: Vec<String> = table
+                    .as_ref()
+                    .map(|t| match route {
+                        crate::split::Route::Lan => t.lan_resolvers.clone(),
+                        crate::split::Route::NetBird => t.netbird_resolvers.clone(),
+                        crate::split::Route::Tailscale => t.tailscale_resolvers.clone(),
+                        _ => Vec::new(),
+                    })
+                    .unwrap_or_default();
                 let stripped = crate::split::strip_ecs(&query);
                 let budget = crate::split::route_budget(route);
-                let mut answer = if let Some(srv) = resolver.as_deref() {
-                    let srv = srv.to_string();
+                let mut answer = if !resolvers.is_empty() {
                     let stripped = stripped.clone();
                     let fwd = tokio::task::spawn_blocking(move || {
-                        crate::split::forward_udp(&srv, &stripped, budget)
+                        crate::split::forward_udp_any(&resolvers, &stripped, budget)
                     });
                     let outcome = match tokio::time::timeout(Duration::from_millis(budget), fwd).await {
                         Ok(Ok(res)) => res,
@@ -554,6 +547,8 @@ async fn handle(
             }
         }
     };
+    let mut answer = answer;
+    fit_edns(&mut answer, &query);
     let mut bytes = answer.to_vec().ok()?;
     if udp && bytes.len() > query.max_payload() as usize {
         bytes = answer.truncate().to_vec().ok()?;
@@ -683,7 +678,7 @@ pub fn cache_ttl(route: crate::split::Route, answer: &Message) -> Option<u32> {
         }
         ResponseCode::NoError | ResponseCode::NXDomain => {
             if is_public {
-                answer.authorities.iter().map(|r| r.ttl).min().unwrap_or(NEGATIVE_TTL)
+                negative_ttl(answer)
             } else {
                 5
             }
@@ -691,6 +686,34 @@ pub fn cache_ttl(route: crate::split::Route, answer: &Message) -> Option<u32> {
         _ => return None,
     };
     (ttl > 0).then_some(ttl)
+}
+
+/// RFC 2308 §5: a negative answer lives for the lesser of the SOA record's
+/// own TTL and its MINIMUM field, capped at [`MAX_NEGATIVE_TTL`].
+fn negative_ttl(answer: &Message) -> u32 {
+    answer
+        .authorities
+        .iter()
+        .find_map(|r| match &r.data {
+            RData::SOA(soa) => Some(r.ttl.min(soa.minimum)),
+            _ => None,
+        })
+        .unwrap_or(NEGATIVE_TTL)
+        .min(MAX_NEGATIVE_TTL)
+}
+
+/// Fits the EDNS section of `answer` to what the client sent (RFC 6891
+/// §7): no OPT record unless the query had one, and never the upstream's
+/// Client Subnet option, which is about the stub's request, not the
+/// client's.
+fn fit_edns(answer: &mut Message, query: &Message) {
+    match (&query.edns, answer.edns.as_mut()) {
+        (None, _) => answer.edns = None,
+        (Some(_), Some(edns)) => {
+            edns.options_mut().options.retain(|opt| !matches!(opt, (_, EdnsOption::Subnet(_))));
+        }
+        (Some(_), None) => {}
+    }
 }
 
 #[cfg(test)]
@@ -708,6 +731,44 @@ mod tests {
         q.metadata.id = 42;
         q.add_query(Query::query(Name::from_str(name).unwrap(), RecordType::A));
         q
+    }
+
+    fn with_soa(ttl: u32, minimum: u32) -> Message {
+        use hickory_proto::rr::rdata::SOA;
+        let mut m = query("missing.example.");
+        m.metadata.message_type = MessageType::Response;
+        m.metadata.response_code = ResponseCode::NXDomain;
+        let n = Name::from_str("example.").unwrap();
+        m.authorities.push(Record::from_rdata(n.clone(), ttl, RData::SOA(SOA::new(n.clone(), n, 1, 7200, 900, 1209600, minimum))));
+        m
+    }
+
+    #[test]
+    fn negative_ttl_is_lesser_of_soa_ttl_and_minimum_capped() {
+        assert_eq!(negative_ttl(&with_soa(3600, 300)), 300);
+        assert_eq!(negative_ttl(&with_soa(60, 3600)), 60);
+        assert_eq!(negative_ttl(&with_soa(86400, 86400)), MAX_NEGATIVE_TTL);
+        assert_eq!(negative_ttl(&query("x.example.")), NEGATIVE_TTL);
+    }
+
+    #[test]
+    fn edns_fits_the_client() {
+        let subnet = || EdnsOption::Subnet(ClientSubnet::new(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 0)), 24, 24));
+        let mut upstream = query("a.example.");
+        upstream.edns.get_or_insert_with(Edns::new).options_mut().insert(subnet());
+
+        // Client sent no OPT: none comes back.
+        let mut answer = upstream.clone();
+        fit_edns(&mut answer, &query("a.example."));
+        assert!(answer.edns.is_none());
+
+        // Client sent OPT: it stays, without the upstream's ECS option.
+        let mut client = query("a.example.");
+        client.edns = Some(Edns::new());
+        let mut answer = upstream.clone();
+        fit_edns(&mut answer, &client);
+        let edns = answer.edns.expect("OPT kept");
+        assert!(edns.option(hickory_proto::rr::rdata::opt::EdnsCode::Subnet).is_none());
     }
 
     fn answer(name: &str, ttl: u32) -> Message {
