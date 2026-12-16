@@ -315,8 +315,8 @@ export component MainWindow inherits Window {
                 drag => { root.drag-window(); }
 
                 // Brand: logo and name. Sits in the drag strip, so it is not
-                // a button; "Home" below opens page 0. Version and author
-                // sit at the foot of the sidebar.
+                // a button; "Home" below opens page 0. The version sits at
+                // the foot of the sidebar.
                 HorizontalLayout {
                     height: 48px;
                     padding-left: 6px;
@@ -387,13 +387,14 @@ export component MainWindow inherits Window {
                     update-ta := TouchArea { clicked => { root.update-dialog = 1; } }
                 }
 
-                // Foot: version and author, quiet, below everything else.
+                // Foot: the version, quiet, below everything else. The author is on
+                // the General page.
                 HorizontalLayout {
                     height: 28px;
                     padding-left: 12px;
                     padding-top: 6px;
                     Text {
-                        text: root.version == "" ? "Cino" : Lang.t("Phiên bản ", "Version ") + root.version + " · Cino";
+                        text: root.version == "" ? "" : Lang.t("Phiên bản ", "Version ") + root.version;
                         font-size: Theme.fs-caption;
                         color: Theme.label3;
                         vertical-alignment: center;
@@ -616,23 +617,47 @@ export component MainWindow inherits Window {
                                 }
                                 GroupBox {
                                     title: Lang.t("Thông tin", "About");
-                                    Row {
-                                        title: Lang.t("Phiên bản", "Version");
-                                        Text {
-                                            text: root.version;
-                                            color: Theme.label2;
-                                            font-size: Theme.fs-body;
-                                            vertical-alignment: center;
+                                    // Identity, in the manner of a macOS About
+                                    // window: icon, name, version, one line on
+                                    // what Yeager does, who made it.
+                                    VerticalLayout {
+                                        padding-top: Theme.sp-6;
+                                        padding-bottom: Theme.sp-6;
+                                        padding-left: Theme.sp-4;
+                                        padding-right: Theme.sp-4;
+                                        spacing: Theme.sp-1;
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            BrandMark { width: 72px; height: 72px; }
                                         }
-                                    }
-                                    RowSeparator { }
-                                    Row {
-                                        title: Lang.t("Tác giả", "Author");
+                                        Rectangle { height: Theme.sp-2; }
                                         Text {
-                                            text: "Cino";
+                                            text: "Yeager";
+                                            font-size: Theme.fs-page;
+                                            font-weight: 700;
+                                            color: Theme.label;
+                                            horizontal-alignment: center;
+                                        }
+                                        Text {
+                                            text: root.version == "" ? "" : Lang.t("Phiên bản ", "Version ") + root.version;
+                                            font-size: Theme.fs-sub;
                                             color: Theme.label2;
+                                            horizontal-alignment: center;
+                                        }
+                                        Rectangle { height: Theme.sp-2; }
+                                        Text {
+                                            text: Lang.t("Internet mượt và thông thoáng hơn trên Windows 11, chỉ với một nút bấm.", "A smoother, more open Internet on Windows 11, in one switch.");
                                             font-size: Theme.fs-body;
-                                            vertical-alignment: center;
+                                            color: Theme.label;
+                                            horizontal-alignment: center;
+                                            wrap: word-wrap;
+                                        }
+                                        Rectangle { height: Theme.sp-1; }
+                                        Text {
+                                            text: Lang.t("Phát triển bởi Cino", "Made by Cino");
+                                            font-size: Theme.fs-caption;
+                                            color: Theme.label3;
+                                            horizontal-alignment: center;
                                         }
                                     }
                                     RowSeparator { }
@@ -660,17 +685,36 @@ export component MainWindow inherits Window {
                             }
                         }
 
+                        // Page 6: the license, reached from General > About.
                         if root.page == 6: Page {
+                            width: parent.width;
+                            height: parent.height;
                             top-inset: Theme.sp-1;
-                            PillButton {
-                                text: Lang.t("Quay lại", "Back");
-                                clicked => { root.page = 1; }
-                            }
-                            Text {
-                                text: root.license-text;
-                                color: Theme.label;
-                                font-size: Theme.fs-body;
-                                wrap: word-wrap;
+                            description: root.license-label;
+                            VerticalLayout {
+                                spacing: Theme.sp-4;
+                                HorizontalLayout {
+                                    alignment: start;
+                                    PillButton {
+                                        text: Lang.t("‹ Chung", "‹ General");
+                                        clicked => { root.page = 1; }
+                                    }
+                                }
+                                Rectangle {
+                                    background: Theme.group;
+                                    border-radius: Theme.r-group;
+                                    border-width: 1px;
+                                    border-color: Theme.separator;
+                                    VerticalLayout {
+                                        padding: Theme.sp-6;
+                                        Text {
+                                            text: root.license-text;
+                                            color: Theme.label2;
+                                            font-size: Theme.fs-sub;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                }
                             }
                         }
 
