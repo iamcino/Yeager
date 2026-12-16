@@ -81,23 +81,30 @@ All trademarks belong to their respective owners. The wing logo
 (`assets/logo/yeager.svg`) and the ad-blocking mark (`assets/logo/adblock.svg`)
 are original artwork made for Yeager. Yeager is not affiliated with or endorsed
 by any DNS provider it lists (Cloudflare, Google Public DNS, AdGuard DNS, Quad9,
-Control D, OpenDNS). Each logo in `assets/dns/` only names that provider's
-server, and is used as published by its owner:
+Control D, OpenDNS). Each icon in `assets/dns/` only names that provider's
+server. Every icon sits on the same square canvas beside the provider's name set
+in Inter, so the list reads as one style; the artwork itself is not changed:
 
-- Cloudflare: `cloudflare.svg` is Cloudflare's color logo from its own repository
-  `cloudflare/workerd` (`site/public/brand/cloudflare-logo-color.svg`, commit
-  a28e38f). `cloudflare-dark.svg` is the same file with the dark wordmark set to
-  white for dark mode, as in Cloudflare's own white-text version. Cloudflare and
-  the Cloudflare logo are trademarks of Cloudflare, Inc.
-- AdGuard DNS: `adguard-dns.svg` and `adguard-dns-dark.svg` are unaltered copies of
-  the AdGuard DNS logo from AdGuard's repository `AdguardTeam/KnowledgeBaseDNS`
-  (`static/img/logo.svg` and `logo_dark.svg`, commit fe8af01). TM and © Adguard
-  Software Ltd.
-- Quad9: `quad9.svg` and `quad9-dark.svg` are unaltered copies of the Quad9 logo
-  from Quad9's repository `Quad9DNS/documentation` (`docs/images/quad9_logo_dark.svg`
-  and `quad9_logo_light.svg`, commit 66107219). Quad9 is a trademark of the Quad9
-  Foundation.
-- Google Public DNS, Control D and OpenDNS are shown by name only.
+- Cloudflare: `cloudflare.svg` is the cloud from Cloudflare's color logo in its own
+  repository `cloudflare/workerd` (`site/public/brand/cloudflare-logo-color.svg`,
+  commit a28e38f), without the wordmark. Cloudflare and the Cloudflare logo are
+  trademarks of Cloudflare, Inc.
+- Google Public DNS: `google-public-dns.svg` is the Google Public DNS server icon,
+  redrawn as vector shapes. Google is a trademark of Google LLC.
+- AdGuard DNS: `adguard-dns.svg` is the blue cloud and check from the AdGuard DNS
+  logo in AdGuard's repository `AdguardTeam/KnowledgeBaseDNS` (`static/img/logo.svg`,
+  commit fe8af01), without the wordmark. TM and © Adguard Software Ltd.
+- Quad9: `quad9.svg` is the Quad9 icon from Simple Icons
+  (<https://github.com/simple-icons/simple-icons>, `icons/quad9.svg`, CC0 1.0) in
+  Quad9's brand color #DC205E. Quad9 is a trademark of the Quad9 Foundation.
+- Control D: `controld.svg` and `controld-dark.svg` are the Control D mark, redrawn
+  as vector shapes from the published icon (navy on light, light blue on dark).
+  Control D is a trademark of Control D Inc.
+- OpenDNS: `opendns.svg` is the OpenDNS icon from selfh.st/icons
+  (<https://github.com/selfhst/icons>, `svg/opendns.svg`), licensed under CC BY 4.0
+  (<https://creativecommons.org/licenses/by/4.0/>); it is placed on the square
+  canvas with a margin and otherwise unchanged. OpenDNS is a trademark of Cisco
+  Systems, Inc.
 
 ---
 
@@ -156,18 +163,26 @@ nhãn hiệu thuộc về chủ sở hữu tương ứng. Logo đôi cánh (`ass
 và biểu tượng chặn quảng cáo (`assets/logo/adblock.svg`) là hình vẽ riêng của
 Yeager. Yeager không liên kết và không được nhà cung cấp DNS nào trong danh sách
 bảo trợ (Cloudflare, Google Public DNS, AdGuard DNS, Quad9, Control D, OpenDNS).
-Mỗi logo trong `assets/dns/` chỉ để gọi tên máy chủ của bên đó, và được dùng
-đúng như chủ sở hữu công bố:
+Mỗi biểu tượng trong `assets/dns/` chỉ để gọi tên máy chủ của bên đó. Các biểu
+tượng đặt trên cùng một khung vuông, cạnh tên nhà cung cấp viết bằng font Inter,
+để danh sách đồng bộ một kiểu; bản thân hình vẽ không bị thay đổi:
 
-- Cloudflare: `cloudflare.svg` là logo màu của Cloudflare lấy từ kho
+- Cloudflare: `cloudflare.svg` là đám mây trong logo màu của Cloudflare, lấy từ kho
   `cloudflare/workerd` của chính Cloudflare (`site/public/brand/cloudflare-logo-color.svg`,
-  commit a28e38f). `cloudflare-dark.svg` là cùng file đó với chữ tối đổi sang trắng
-  cho chế độ tối, giống bản chữ trắng của Cloudflare. Cloudflare và logo Cloudflare
-  là nhãn hiệu của Cloudflare, Inc.
-- AdGuard DNS: `adguard-dns.svg` và `adguard-dns-dark.svg` là bản sao nguyên vẹn logo
-  AdGuard DNS từ kho `AdguardTeam/KnowledgeBaseDNS` của AdGuard (`static/img/logo.svg`
-  và `logo_dark.svg`, commit fe8af01). TM and © Adguard Software Ltd.
-- Quad9: `quad9.svg` và `quad9-dark.svg` là bản sao nguyên vẹn logo Quad9 từ kho
-  `Quad9DNS/documentation` của Quad9 (`docs/images/quad9_logo_dark.svg` và
-  `quad9_logo_light.svg`, commit 66107219). Quad9 là nhãn hiệu của Quad9 Foundation.
-- Google Public DNS, Control D và OpenDNS chỉ hiện bằng tên.
+  commit a28e38f), bỏ phần chữ. Cloudflare và logo Cloudflare là nhãn hiệu của
+  Cloudflare, Inc.
+- Google Public DNS: `google-public-dns.svg` là biểu tượng máy chủ của Google Public
+  DNS, vẽ lại thành hình vector. Google là nhãn hiệu của Google LLC.
+- AdGuard DNS: `adguard-dns.svg` là đám mây xanh và dấu tích trong logo AdGuard DNS,
+  lấy từ kho `AdguardTeam/KnowledgeBaseDNS` của AdGuard (`static/img/logo.svg`, commit
+  fe8af01), bỏ phần chữ. TM and © Adguard Software Ltd.
+- Quad9: `quad9.svg` là biểu tượng Quad9 từ Simple Icons
+  (<https://github.com/simple-icons/simple-icons>, `icons/quad9.svg`, CC0 1.0) với màu
+  thương hiệu #DC205E của Quad9. Quad9 là nhãn hiệu của Quad9 Foundation.
+- Control D: `controld.svg` và `controld-dark.svg` là biểu tượng Control D, vẽ lại thành
+  hình vector từ biểu tượng công bố (xanh đậm trên nền sáng, xanh nhạt trên nền tối).
+  Control D là nhãn hiệu của Control D Inc.
+- OpenDNS: `opendns.svg` là biểu tượng OpenDNS từ selfh.st/icons
+  (<https://github.com/selfhst/icons>, `svg/opendns.svg`), cấp phép CC BY 4.0
+  (<https://creativecommons.org/licenses/by/4.0/>); chỉ đặt vào khung vuông có lề,
+  ngoài ra giữ nguyên. OpenDNS là nhãn hiệu của Cisco Systems, Inc.
