@@ -8,7 +8,13 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thêm
+- Hai chủ đề ở trang Giao diện: Cinder, kiểu đặc Windows 11 như Yeager hiện nay, và Liquid Glass, kính trong mờ thấy hình nền desktop phía sau. Liquid Glass có ba kiểu kính (Regular, Clear, Crystal) và thanh chỉnh độ đục.
+- Công tắc Nền mờ: kính đục hơn ở Liquid Glass để chữ dễ đọc trên mọi hình nền, và lấy màu hình nền (Mica) ở Cinder trên Windows 11 khi góc cửa sổ bo mịn.
+- Khi Windows tắt Hiệu ứng trong suốt hoặc bật Tương phản cao, Liquid Glass dùng bề mặt đặc, tương phản cao thay cho kính.
+
 ### Thay đổi
+- Cino-UI 0.7.2: Cinder vẫn là mặc định và cấu hình cũ mở ra vẫn là Cinder, thẻ có mép trên sáng hơn như thẻ Windows 11, và vệt tối mảnh ở góc bo cửa sổ khi dùng giao diện tối không còn.
 - Cino-UI 0.6.0: giao diện tối dùng màu xám than của Windows 11 thay cho nền gần đen pha xanh, giao diện sáng dùng màu nền xám của Windows 11.
 - Cửa sổ không thu hẹp được nhỏ hơn mức trang chính cần, nên địa chỉ IPv6 công cộng trên thẻ Mạng luôn nằm trên một dòng, kể cả khi dài nhất. Cột Mạng ở trang chính được tính đủ rộng cho địa chỉ đó, chiều rộng tối thiểu khoảng 960 px.
 

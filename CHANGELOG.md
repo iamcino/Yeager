@@ -8,7 +8,13 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Two themes on the Appearance page: Cinder, the solid Windows 11 look Yeager has today, and Liquid Glass, with see-through glass over your desktop wallpaper. Liquid Glass has three glass styles (Regular, Clear, Crystal) and an opacity slider.
+- A Frosted background switch: denser glass in Liquid Glass so text reads on any wallpaper, and the Mica wallpaper tint in Cinder on Windows 11 with smooth window corners.
+- When Windows' Transparency effects are off or High Contrast is on, Liquid Glass uses solid, high-contrast surfaces instead of glass.
+
 ### Changed
+- Cino-UI 0.7.2: Cinder stays the default and older settings open on it, cards have a lighter top edge like Windows 11 cards, and the thin dark line at the rounded window corners in dark mode is gone.
 - Cino-UI 0.6.0: the dark theme now uses the Windows 11 charcoal greys instead of a cool near-black, and the light theme uses the Windows 11 base grey.
 - The window can no longer be made narrower than the Home page needs, so the public IPv6 address on the Network card always stays on one line, even in its widest form. The Network column on Home is sized to fit it, and the minimum width is about 960 px.
 

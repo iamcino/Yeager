@@ -1,6 +1,6 @@
 import { Theme, Lang, WindowFrame } from "@cino-ui";
 import { Icons } from "@cino-ui";
-import { GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, Swatch, TextField, ValueRow, LinkRow, PowerButton, FocusRing, InputModality, Motion, SidebarItem, SidebarSection, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Badge, BadgeTone, StatTile, SummaryCard, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
+import { GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, Slider, PillButton, RadioRow, Swatch, TextField, ValueRow, LinkRow, PowerButton, FocusRing, InputModality, Motion, SidebarItem, SidebarSection, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Badge, BadgeTone, StatTile, SummaryCard, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
 import { BrandMark, BlockMark } from "brand.slint";
 export { Theme, Lang } from "@cino-ui";
 
@@ -393,6 +393,13 @@ export component MainWindow inherits Window {
     callback set-connect-on-launch(bool);
     callback set-launch-login(bool);
     callback set-dark(bool);
+    // Cino-UI theme (index into Theme.families), Liquid Glass style and
+    // opacity, and the frosted background. Rust saves them and updates the
+    // DWM backdrop behind the window.
+    callback set-family(int);
+    callback set-glass-style(int);
+    callback set-glass-opacity(float);
+    callback set-frosted(bool);
     callback set-accent(color);
     callback set-language(bool);
     callback check-update();
@@ -1406,11 +1413,78 @@ export component MainWindow inherits Window {
                             width: parent.width;
                             height: parent.height;
                             top-inset: Theme.sp-1;
-                            description: Lang.t("Sáng hay tối, ngôn ngữ và màu nhấn", "Light or dark, language and accent color");
+                            description: Lang.t("Chủ đề, sáng hay tối, ngôn ngữ và màu nhấn", "Theme, light or dark, language and accent color");
                             VerticalLayout {
                                 spacing: Theme.sp-6;
                                 GroupBox {
                                     title: Lang.t("Hiển thị", "Display");
+                                    Row {
+                                        title: Lang.t("Chủ đề", "Theme");
+                                        subtitle: Theme.glass
+                                            ? Lang.t("Kính trong mờ, thấy hình nền phía sau", "See-through glass over your wallpaper")
+                                            : Lang.t("Bề mặt đặc kiểu Windows 11", "Solid Windows 11 surfaces");
+                                        Segmented {
+                                            width: 220px;
+                                            options: Theme.families;
+                                            current: Theme.family;
+                                            selected(i) => {
+                                                Theme.family = i;
+                                                root.set-family(i);
+                                            }
+                                        }
+                                    }
+                                    if Theme.glass: RowSeparator { }
+                                    if Theme.glass: Row {
+                                        title: Lang.t("Kiểu kính", "Glass style");
+                                        subtitle: Lang.t("Đổi kiểu thì độ đục về mức của kiểu đó", "Picking a style resets the opacity to its level");
+                                        Segmented {
+                                            width: 220px;
+                                            options: Theme.glass-styles;
+                                            current: Theme.glass-style;
+                                            selected(i) => {
+                                                Theme.glass-style = i;
+                                                Theme.glass-opacity = i == 0 ? 0.45 : (i == 1 ? 0.20 : 0.05);
+                                                root.set-glass-style(i);
+                                                root.set-glass-opacity(Theme.glass-opacity);
+                                            }
+                                        }
+                                    }
+                                    if Theme.glass: RowSeparator { }
+                                    if Theme.glass: Row {
+                                        title: Lang.t("Độ đục kính", "Glass opacity");
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            alignment: end;
+                                            Text {
+                                                text: Math.round(Theme.glass-opacity * 100) + "%";
+                                                font-size: Theme.fs-sub;
+                                                color: Theme.label2;
+                                                width: 36px;
+                                                horizontal-alignment: right;
+                                                vertical-alignment: center;
+                                            }
+                                            Slider {
+                                                width: 174px;
+                                                value <=> Theme.glass-opacity;
+                                                minimum: 0.0;
+                                                maximum: 1.0;
+                                                changed(v) => { root.set-glass-opacity(v); }
+                                            }
+                                        }
+                                    }
+                                    RowSeparator { }
+                                    ToggleRow {
+                                        title: Lang.t("Nền mờ", "Frosted background");
+                                        subtitle: Theme.glass
+                                            ? Lang.t("Kính đục hơn để chữ dễ đọc trên mọi nền", "Denser glass so text reads on any background")
+                                            : (root.frame.native && root.frame.smooth
+                                                ? Lang.t("Lấy màu hình nền desktop (Mica)", "Tinted by your desktop wallpaper (Mica)")
+                                                : Lang.t("Cần Windows 11 và góc cửa sổ bo mịn", "Needs Windows 11 with smooth window corners"));
+                                        enabled: Theme.glass || (root.frame.native && root.frame.smooth);
+                                        checked <=> Theme.frosted;
+                                        toggled(on) => { root.set-frosted(on); }
+                                    }
+                                    RowSeparator { }
                                     Row {
                                         title: Lang.t("Giao diện", "Appearance");
                                         subtitle: Lang.t("Đổi ngay, không cần mở lại", "Changes at once, no restart");

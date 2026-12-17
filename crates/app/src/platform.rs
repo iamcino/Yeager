@@ -1,7 +1,8 @@
 //! Windows-only platform glue: the system tray (icon + context menu), the
 //! window/taskbar icon, and rounded window corners (a round-rect window
 //! region, plus the DWM round preference). The system backdrop stays off
-//! (`DWMSBT_NONE`) so the corner cut shows the desktop.
+//! (`DWMSBT_NONE`) under Cinder; Liquid Glass gets the kit's `ClearGlass`
+//! backdrop and Cinder's frosted background gets Mica ([`apply_backdrop`]).
 
 use crate::{MainWindow, Theme, WindowFrame};
 use common::lang::tr;
@@ -219,9 +220,46 @@ fn shown(ui: &MainWindow) -> Shown {
 }
 
 
+/// The DWM backdrop for the saved theme: `ClearGlass` under Liquid Glass,
+/// Mica under Cinder with the frosted background on a DWM-rounded frame, none
+/// otherwise (and whenever Windows asks for less transparency). Sets
+/// `Theme.mica-active` only once Mica is really behind the window, so Cinder
+/// never turns see-through on a frame without it.
+fn backdrop_for(ui: &MainWindow) -> (cino_ui::windows::BackdropMode, bool) {
+    use cino_ui::windows::BackdropMode;
+    let theme = ui.global::<Theme>();
+    let reduce = theme.get_reduced_transparency();
+    let frame = ui.get_frame();
+    let want_mica = theme.get_family() == 0 && theme.get_frosted() && !reduce && frame.native && frame.smooth;
+    let mode = if theme.get_family() == 1 && !reduce {
+        BackdropMode::ClearGlass
+    } else if want_mica {
+        BackdropMode::Mica
+    } else {
+        BackdropMode::None
+    };
+    (mode, want_mica)
+}
+
+/// Applies [`backdrop_for`] to the window. Call after a theme, frosted or
+/// (while Mica is on, since Mica takes its tint when applied) light/dark change.
+pub fn apply_backdrop(ui: &MainWindow) {
+    let (mode, want_mica) = backdrop_for(ui);
+    let theme = ui.global::<Theme>();
+    let applied = cino_ui::windows::set_window_backdrop(ui.window(), mode, theme.get_dark()).is_ok();
+    theme.set_mica_active(want_mica && applied);
+}
+
 /// One native binding for the lifetime of the window. Geometry and visual state
 /// are supplied by the kit, while the brand remains an app action.
 pub fn bind_frame(ui: &MainWindow) -> slint::Timer {
+    // Liquid Glass starts on its backdrop from the first frame. Mica waits for
+    // the first native frame state: it needs to know DWM rounds the corners.
+    let (backdrop, _) = backdrop_for(ui);
+    let mica_pending = Cell::new({
+        let theme = ui.global::<Theme>();
+        theme.get_family() == 0 && theme.get_frosted()
+    });
     let config = cino_ui::windows::FrameConfig {
         radius: ui.global::<Theme>().get_r_window() as i32,
         // Unified title row: the caption strip is as tall as the sidebar's brand
@@ -230,9 +268,10 @@ pub fn bind_frame(ui: &MainWindow) -> slint::Timer {
         button_height: 40,
         // Smooth DWM corners on Windows 11 with a real GPU, the GDI region elsewhere.
         corners: cino_ui::windows::CornerMode::Auto,
+        backdrop,
         ..Default::default()
     };
-    cino_ui::windows::bind_frame(ui, config, |ui, config, state| {
+    cino_ui::windows::bind_frame(ui, config, move |ui, config, state| {
         ui.set_frame(WindowFrame {
             native: state.native,
             active: state.active,
@@ -246,7 +285,16 @@ pub fn bind_frame(ui: &MainWindow) -> slint::Timer {
             button_height: config.button_height as f32,
             hover_hit: state.hover_hit,
             pressed_hit: state.pressed_hit,
+            smooth: state.smooth,
         });
+        if state.native && mica_pending.replace(false) {
+            let w = ui.as_weak();
+            slint::Timer::single_shot(Duration::ZERO, move || {
+                if let Some(ui) = w.upgrade() {
+                    apply_backdrop(&ui);
+                }
+            });
+        }
     })
 }
 

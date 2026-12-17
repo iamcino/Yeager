@@ -283,6 +283,14 @@ pub struct Config {
     pub dark: bool,
     /// Accent color as `#rrggbb`.
     pub accent: String,
+    /// Cino-UI theme: 0 Cinder (default), 1 Liquid Glass.
+    pub theme_family: u8,
+    /// Liquid Glass style: 0 Regular, 1 Clear, 2 Crystal.
+    pub glass_style: u8,
+    /// Liquid Glass opacity in percent (0 to 100).
+    pub glass_opacity: u8,
+    /// Frosted background: denser glass in Liquid Glass, Mica in Cinder.
+    pub frosted: bool,
     /// Look for a new release at start and every few hours.
     pub check_updates: bool,
     /// UI language; `None` until the user picks one, then follows Windows.
@@ -355,6 +363,10 @@ impl Default for Config {
             launch_at_login: false,
             dark: true,
             accent: "#0a7aff".into(),
+            theme_family: 0,
+            glass_style: 0,
+            glass_opacity: 45,
+            frosted: false,
             check_updates: true,
             language: None,
             transport_profile: TransportProfile::default(),
@@ -440,6 +452,16 @@ mod tests {
         assert!(cfg_sub.dns_split_tailscale_enabled);
         assert!(cfg_sub.dns_lan_custom_server.is_none());
         assert!(!cfg_sub.dns_split_upgrade_prompt_dismissed);
+    }
+
+    #[test]
+    fn theme_defaults_to_cinder_for_old_configs() {
+        // A config saved before Liquid Glass keeps today's look.
+        let cfg: Config = serde_json::from_str(r#"{"dark": false}"#).unwrap();
+        assert_eq!(cfg.theme_family, 0);
+        assert_eq!(cfg.glass_style, 0);
+        assert_eq!(cfg.glass_opacity, 45);
+        assert!(!cfg.frosted);
     }
 
     #[test]
