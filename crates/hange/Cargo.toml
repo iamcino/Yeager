@@ -9,11 +9,11 @@ license.workspace = true
 common.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-hickory-proto = "0.26"
-hickory-net = { version = "0.26", features = ["h3-ring", "https-ring", "rustls-platform-verifier"] }
-futures-util = { version = "0.3", default-features = false }
-lru = "0.19"
-tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros"] }
+hickory-proto = "0.26.4"
+hickory-net = { version = "0.26.4", features = ["h3-ring", "https-ring", "rustls-platform-verifier"] }
+futures-util = { version = "0.3.34", default-features = false }
+lru = "0.19.2"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "net", "time", "sync", "macros"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101", features = [

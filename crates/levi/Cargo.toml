@@ -22,4 +22,4 @@ windows-sys = { version = "0.101", features = [
 ] }
 
 [build-dependencies]
-embed-resource = "3"
+embed-resource = "3.0.12"
