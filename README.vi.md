@@ -112,7 +112,7 @@ cảnh báo, xem [Cảnh báo của Windows và phần mềm diệt virus](#cả
 
 ### Ứng dụng
 
-- Giao diện tiếng Việt hoặc tiếng Anh, sáng hoặc tối, tùy chọn màu nhấn.
+- Giao diện tiếng Việt hoặc tiếng Anh, sáng hoặc tối, chủ đề Cinder hoặc Liquid Glass, tùy chọn màu nhấn.
 - **Tự kết nối khi mở** và **khởi động cùng Windows** mà không hỏi UAC mỗi lần đăng nhập (khởi động cùng Windows cần bản cài bằng bộ cài).
 - Khung cửa sổ native trên Windows 11 với các nút thu nhỏ, phóng to, đóng, hỗ trợ Windows Snap và Snap Layouts; đóng cửa sổ (`Close` hoặc `Alt+F4`) sẽ ẩn xuống system tray tùy biến của ứng dụng, còn **Thoát** trong menu khay mới tắt hẳn.
 - Hiện nhà mạng của bạn ở thanh bên.

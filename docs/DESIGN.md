@@ -68,6 +68,7 @@ yeager/
 - Slint UI with pages Home, System, Engine, TCP, DNS and Appearance;
   Vietnamese and English text.
 - Kit-defined native window frame (`WindowShell`, `TitleBar`, `ResizeFrame`) with minimize, maximize, and close buttons plus native Windows Snap and Snap Layouts.
+- Two Cino-UI themes, picked on the Appearance page and saved in the config: Cinder (default, solid) and Liquid Glass (DWM `ClearGlass` backdrop behind see-through surfaces). The software renderer has no in-app `backdrop-blur`, so glass cards keep their tint, rim and sheen over the DWM blur. The frosted background adds Mica under Cinder on a DWM-rounded frame. Windows' reduce-transparency and High Contrast settings switch glass to solid surfaces.
 - Custom system tray menu (`tray-icon` + `muda`); closing the window (caption button, `Alt+F4`, or system menu) hides it to the tray, and *Quit* exits.
 - Long operations run on background threads and report back to the UI thread.
 - On exit: stop the engine, restore TCP settings, disable DoH.

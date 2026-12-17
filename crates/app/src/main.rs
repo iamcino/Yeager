@@ -151,8 +151,29 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     if let Some(c) = parse_hex_color(&cfg.accent) {
         ui.global::<Theme>().set_accent(c);
     }
+    apply_theme_to_ui(ui, cfg);
     ui.set_check_updates(cfg.check_updates);
     ui.set_english(lang::is_en());
+}
+
+/// The saved Cino-UI theme: Cinder or Liquid Glass, the glass style and
+/// opacity, and the frosted background. Out-of-range values fall back to
+/// Cinder and the Regular style.
+fn apply_theme_to_ui(ui: &MainWindow, cfg: &Config) {
+    let theme = ui.global::<Theme>();
+    theme.set_family(if cfg.theme_family == 1 { 1 } else { 0 });
+    theme.set_glass_style(i32::from(cfg.glass_style.min(2)));
+    theme.set_glass_opacity(f32::from(cfg.glass_opacity.min(100)) / 100.0);
+    theme.set_frosted(cfg.frosted);
+    // Windows' "Transparency effects" off or High Contrast on: glass drops the
+    // see-through look for solid, high-contrast surfaces.
+    #[cfg(windows)]
+    theme.set_reduced_transparency(cino_ui::windows::should_reduce_transparency());
+}
+
+/// Glass opacity as the whole percent the config keeps.
+fn opacity_percent(v: f32) -> u8 {
+    (v.clamp(0.0, 1.0) * 100.0).round() as u8
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -1144,9 +1165,63 @@ fn main() -> Result<(), slint::PlatformError> {
     // --- Appearance ---
     {
         let cfg = cfg.clone();
+        #[cfg(windows)]
+        let w = ui.as_weak();
         ui.on_set_dark(move |on| {
             cfg.borrow_mut().dark = on;
             config::save(&cfg.borrow());
+            // Mica takes its light or dark tint when it is applied.
+            #[cfg(windows)]
+            if let Some(ui) = w.upgrade()
+                && ui.global::<Theme>().get_mica_active()
+            {
+                platform::apply_backdrop(&ui);
+            }
+        });
+    }
+    {
+        #[cfg(windows)]
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_set_family(move |i| {
+            cfg.borrow_mut().theme_family = if i == 1 { 1 } else { 0 };
+            config::save(&cfg.borrow());
+            #[cfg(windows)]
+            if let Some(ui) = w.upgrade() {
+                platform::apply_backdrop(&ui);
+            }
+        });
+    }
+    {
+        let cfg = cfg.clone();
+        ui.on_set_glass_style(move |i| {
+            cfg.borrow_mut().glass_style = i.clamp(0, 2) as u8;
+            config::save(&cfg.borrow());
+        });
+    }
+    {
+        // The slider moves in 5% steps, so a drag writes the file at most a
+        // few times, and only when the percent really changes.
+        let cfg = cfg.clone();
+        ui.on_set_glass_opacity(move |v| {
+            let pct = opacity_percent(v);
+            if cfg.borrow().glass_opacity != pct {
+                cfg.borrow_mut().glass_opacity = pct;
+                config::save(&cfg.borrow());
+            }
+        });
+    }
+    {
+        #[cfg(windows)]
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_set_frosted(move |on| {
+            cfg.borrow_mut().frosted = on;
+            config::save(&cfg.borrow());
+            #[cfg(windows)]
+            if let Some(ui) = w.upgrade() {
+                platform::apply_backdrop(&ui);
+            }
         });
     }
     {
@@ -1960,7 +2035,15 @@ fn restart_engine_if_active(ui: &MainWindow, cfg: &Config) {
 
 #[cfg(test)]
 mod tests {
-    use super::without_grade;
+    use super::{opacity_percent, without_grade};
+
+    #[test]
+    fn glass_opacity_saves_as_whole_percent() {
+        assert_eq!(opacity_percent(0.45), 45);
+        assert_eq!(opacity_percent(0.049), 5);
+        assert_eq!(opacity_percent(-1.0), 0);
+        assert_eq!(opacity_percent(2.0), 100);
+    }
 
     #[test]
     fn diagnosis_reason_drops_the_grade_sentence() {
