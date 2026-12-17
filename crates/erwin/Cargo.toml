@@ -9,8 +9,8 @@ license.workspace = true
 common.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-rustls-platform-verifier = "0.7"
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "0.7.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101", features = [
