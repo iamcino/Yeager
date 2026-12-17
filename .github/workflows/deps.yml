@@ -9,10 +9,10 @@ name: Deps update
 # - Semver-major crate releases and newer GitHub Actions majors are only
 #   listed in the PR body: majors can change APIs, and the workflow token
 #   cannot push changes to workflow files.
-# - A PR opened with GITHUB_TOKEN does not start pull_request workflows, so
-#   this job dispatches ci.yml on the branch; its checks show on the PR.
-# - Repo settings needed: "Allow GitHub Actions to create and approve pull
-#   requests" and "Allow rebase merging".
+# - GITHUB_TOKEN creates approval-gated PR runs. Use an iamcino fine-grained
+#   YEAGER_DEPS_TOKEN restricted to Yeager (Contents and Pull requests:
+#   read/write) for both push and PR creation. Normal pull_request events
+#   then cover opened and synchronize, including path-filtered checks.
 # - cino-ui stays as written: its pin and [patch] rev follow the kit's own
 #   release order (Cino-UI AGENTS.md).
 on:
@@ -21,9 +21,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
-  actions: write
+  contents: read
 
 concurrency:
   group: deps-update
@@ -32,17 +30,17 @@ concurrency:
 jobs:
   update:
     name: Refresh dependencies
-    if: github.repository == 'iamcino/Yeager'
+    if: github.repository == 'iamcino/Yeager' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     env:
       BASE: master
       BRANCH: deps/auto
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: master
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Raise Rust pin and crate requirements
         run: python3 tools/deps_update.py apply --exclude cino-ui --state "$RUNNER_TEMP/deps.json"
@@ -57,12 +55,20 @@ jobs:
         run: python3 tools/deps_update.py report --state "$RUNNER_TEMP/deps.json" --cargo-log "$RUNNER_TEMP/cargo-update.log" --out "$RUNNER_TEMP/body.md"
 
       - name: Commit, push and open or refresh the pull request
+        env:
+          GH_TOKEN: ${{ secrets.YEAGER_DEPS_TOKEN }}
         run: |
           set -euo pipefail
           if git diff --quiet; then
             echo "Everything is already on the newest compatible releases."
             exit 0
           fi
+          : "${GH_TOKEN:?Set YEAGER_DEPS_TOKEN for iamcino}"
+          if [ "$(gh api user --jq .login)" != iamcino ]; then
+            echo "::error::YEAGER_DEPS_TOKEN must authenticate as iamcino"
+            exit 1
+          fi
+          gh auth setup-git --hostname github.com
           git config user.name "Cino"
           git config user.email "duongtheson@proton.me"
           git switch -C "$BRANCH"
@@ -71,7 +77,6 @@ jobs:
             echo "deps/auto already holds these changes; nothing to push."
           else
             git push --force origin "HEAD:refs/heads/$BRANCH"
-            gh workflow run ci.yml --ref "$BRANCH"
           fi
           pr=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
           if [ -z "$pr" ]; then
