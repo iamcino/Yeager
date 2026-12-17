@@ -2,7 +2,7 @@
 
 [English](DESIGN.md) · **Tiếng Việt**
 
-> Phiên bản 1.4.0 · Windows 11 x64 · Rust + Slint + WinDivert
+> Phiên bản 1.5.0 · Windows 11 x64 · Rust + Slint + WinDivert
 
 Tài liệu này mô tả cấu trúc của Yeager và các nguyên tắc mã nguồn tuân theo.
 Hướng dẫn cài đặt và sử dụng xem ở [README](../README.vi.md).

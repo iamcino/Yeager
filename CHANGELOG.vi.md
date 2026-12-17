@@ -8,6 +8,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-17
+
 ### Thêm
 - Hai chủ đề ở trang Giao diện: Cinder, kiểu đặc Windows 11 như Yeager hiện nay, và Liquid Glass, kính trong mờ thấy hình nền desktop phía sau. Liquid Glass có ba kiểu kính (Regular, Clear, Crystal) và thanh chỉnh độ đục.
 - Công tắc Nền mờ: kính đục hơn ở Liquid Glass để chữ dễ đọc trên mọi hình nền, và lấy màu hình nền (Mica) ở Cinder trên Windows 11 khi góc cửa sổ bo mịn.
@@ -385,7 +387,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/iamcino/Yeager/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/iamcino/Yeager/compare/v1.3.9...v1.4.0
 [1.3.9]: https://github.com/iamcino/Yeager/compare/v1.3.8...v1.3.9
 [1.3.8]: https://github.com/iamcino/Yeager/compare/v1.3.7...v1.3.8

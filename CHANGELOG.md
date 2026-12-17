@@ -8,6 +8,8 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-17
+
 ### Added
 - Two themes on the Appearance page: Cinder, the solid Windows 11 look Yeager has today, and Liquid Glass, with see-through glass over your desktop wallpaper. Liquid Glass has three glass styles (Regular, Clear, Crystal) and an opacity slider.
 - A Frosted background switch: denser glass in Liquid Glass so text reads on any wallpaper, and the Mica wallpaper tint in Cinder on Windows 11 with smooth window corners.
@@ -385,7 +387,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/iamcino/Yeager/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/iamcino/Yeager/compare/v1.3.9...v1.4.0
 [1.3.9]: https://github.com/iamcino/Yeager/compare/v1.3.8...v1.3.9
 [1.3.8]: https://github.com/iamcino/Yeager/compare/v1.3.7...v1.3.8
