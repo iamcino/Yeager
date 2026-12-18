@@ -23,6 +23,11 @@ Thumbs.db
 CLAUDE.md
 .claude/
 
+# Agent handoff material (CI junk-guard is the backstop)
+/.agents/
+/.claude/
+note_for_agent*
+
 # Local testing tools & private diagnostics (not for public repo)
 tools/test-*.ps1
 tools/local-*

@@ -11,11 +11,13 @@ permissions:
 
 jobs:
   # --------------------------------------------------------------- junk guard
-  # Generated mass and scratch files must never be tracked again (Cino
-  # 2026-12-10). tools/junk-guard.py scans `git ls-files` once against a generic
-  # pattern list (*.log anywhere, *-artifacts/ and dist/ paths, root-level
-  # *-spec.md outside docs/) and fails on any match. Cheap: no toolchain, just
-  # checkout + Python. Twin of the GitLab junk-guard job (.gitlab-ci.yml).
+  # Generated mass, scratch and agent handoff files must never be tracked
+  # again (Cino 2026-12-10). tools/junk-guard.py scans `git ls-files` once
+  # against a generic pattern list (*.log anywhere, *-artifacts/ and dist/
+  # paths, .agents/ and .claude/ at any depth, note_for_agent* anywhere,
+  # root-level *-spec.md/*-census.md/*-notes.md/*-scratch.md/*-tmp.md
+  # outside docs/) and fails on any match. Cheap: no toolchain, just
+  # checkout + Python.
   junk-guard:
     name: Junk guard
     runs-on: ubuntu-latest
@@ -23,6 +25,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: No tracked junk files
         run: python3 tools/junk-guard.py
+      - name: Junk guard fixture tests
+        run: python3 tools/test-junk-guard.py
       - name: Retired release tools stay retired
         run: python3 tools/retired_guard.py
       - name: Retired release tool guard fixtures

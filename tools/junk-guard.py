@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Junk guard: no generated mass or scratch files are tracked.
+"""Junk guard: no generated mass, scratch, or agent handoff files tracked.
 
 Fails when a file in `git ls-files` matches one of the junk patterns
 below. The pattern list is the whole policy, so the same script rolls
@@ -29,11 +29,31 @@ JUNK_PATTERNS = [
     "dist/",
 ]
 
-# Root-level scratch specs are junk; product documentation lives in
-# docs/. Matched only at the repository root (no directory part).
-ROOT_SPEC_PATTERN = "*-spec.md"
+# Agent handoff material must never be tracked, at any depth and in
+# any case (Windows checkouts are case-insensitive): agent config
+# directories and note_for_agent* handoff notes. These are checked
+# before EXEMPT_PREFIXES - no exemption applies to them.
+AGENT_DIR_PATTERNS = [
+    ".agents/",
+    ".claude/",
+]
+AGENT_FILE_PATTERNS = [
+    "note_for_agent*",
+    "note_for_agents*",
+]
 
-# Paths exempt from the patterns above: committed evidence the
+# Root-level scratch notes are junk; product documentation lives in
+# docs/. Matched only at the repository root (no directory part),
+# case-insensitively.
+ROOT_SCRATCH_PATTERNS = [
+    "*-spec.md",
+    "*-census.md",
+    "*-notes.md",
+    "*-scratch.md",
+    "*-tmp.md",
+]
+
+# Paths exempt from JUNK_PATTERNS / ROOT_SCRATCH_PATTERNS: evidence the
 # repository deliberately keeps. Keep this list as short as possible;
 # every entry is a hole in the guard.
 EXEMPT_PREFIXES = [
@@ -49,10 +69,19 @@ def is_exempt(path):
 
 def junk_reason(path):
     """The junk pattern that matches path, or None."""
-    if is_exempt(path):
-        return None
     parts = PurePosixPath(path).parts
     name = parts[-1]
+    lower_parts = [part.lower() for part in parts]
+    lower_name = lower_parts[-1]
+    for pattern in AGENT_DIR_PATTERNS:
+        directory = pattern[:-1]
+        if any(fnmatch.fnmatchcase(part, directory) for part in lower_parts[:-1]):
+            return pattern
+    for pattern in AGENT_FILE_PATTERNS:
+        if fnmatch.fnmatchcase(lower_name, pattern):
+            return pattern
+    if is_exempt(path):
+        return None
     for pattern in JUNK_PATTERNS:
         if pattern.endswith("/"):
             directory = pattern[:-1]
@@ -60,8 +89,10 @@ def junk_reason(path):
                 return pattern
         elif fnmatch.fnmatchcase(name, pattern):
             return pattern
-    if len(parts) == 1 and fnmatch.fnmatchcase(name, ROOT_SPEC_PATTERN):
-        return "root-level " + ROOT_SPEC_PATTERN
+    if len(parts) == 1:
+        for pattern in ROOT_SCRATCH_PATTERNS:
+            if fnmatch.fnmatchcase(lower_name, pattern):
+                return "root-level " + pattern
     return None
 
 
