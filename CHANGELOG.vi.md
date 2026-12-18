@@ -8,6 +8,18 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-18
+
+### Thêm
+- Yeager ghi nhớ kiểu biểu tượng bạn đã chọn cho giao diện Liquid Glass khi bạn mở lại ứng dụng.
+
+### Thay đổi
+- Cập nhật Cino-UI lên phiên bản 0.9.1.
+
+### Sửa lỗi
+- Khắc phục lỗi cửa sổ đôi khi không hiện lại sau khi bạn thu nhỏ hoặc ẩn cửa sổ.
+- Sửa lỗi hiển thị độ trong suốt của nền Mica và Liquid Glass trên Windows.
+
 ## [1.5.0] - 2026-12-17
 
 ### Thêm
@@ -387,7 +399,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/iamcino/Yeager/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/iamcino/Yeager/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/iamcino/Yeager/compare/v1.3.9...v1.4.0
 [1.3.9]: https://github.com/iamcino/Yeager/compare/v1.3.8...v1.3.9

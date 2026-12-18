@@ -8,6 +8,18 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-18
+
+### Added
+- Yeager now remembers your Liquid Glass icon style when you reopen the app.
+
+### Changed
+- Updated Cino-UI to 0.9.1.
+
+### Fixed
+- Restoring a minimized or hidden window brings it back into view more reliably.
+- Fixed transparency issues with the Mica and Liquid Glass backgrounds on Windows.
+
 ## [1.5.0] - 2026-12-17
 
 ### Added
@@ -387,7 +399,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/iamcino/Yeager/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/iamcino/Yeager/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/iamcino/Yeager/compare/v1.3.9...v1.4.0
 [1.3.9]: https://github.com/iamcino/Yeager/compare/v1.3.8...v1.3.9
