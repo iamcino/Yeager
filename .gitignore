@@ -54,3 +54,16 @@ __pycache__/
 *.p12
 *.key
 *.pvk
+
+# Agent/internal material - leak guard backstop in CI + pre-push
+.agents/
+.claude/
+.codex/
+.cursor/
+note_for_agent*
+*-census.md
+*-scratch.md
+*-handoff.md
+.env
+.env.*
+!.env.example

@@ -594,9 +594,9 @@ mod tests {
     #[test]
     fn classify_netbird_domain() {
         let mut t = SplitDnsTable::default();
-        t.netbird_peer_domain = Some("garen-pc.cino.io.vn".into());
+        t.netbird_peer_domain = Some("example.cino.io.vn".into());
         t.netbird_match_domains = vec!["cino.io.vn".into()];
-        assert_eq!(t.classify("peer.garen-pc.cino.io.vn."), Route::NetBird);
+        assert_eq!(t.classify("peer.example.cino.io.vn."), Route::NetBird);
         assert_eq!(t.classify("x.cino.io.vn."), Route::NetBird);
     }
 

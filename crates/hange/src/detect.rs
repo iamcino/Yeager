@@ -933,9 +933,9 @@ mod tests {
 
     #[test]
     fn netbird_fqdn_fixtures() {
-        assert_eq!(peer_domain_from_fqdn("host.garen-pc.cino.io.vn"), Some("garen-pc.cino.io.vn".into()));
-        assert_eq!(peer_domain_from_fqdn("HOST.GAREN-PC.CINO.IO.VN"), Some("garen-pc.cino.io.vn".into()));
-        assert_eq!(peer_domain_from_fqdn("host.garen-pc.cino.io.vn."), Some("garen-pc.cino.io.vn".into()));
+        assert_eq!(peer_domain_from_fqdn("host.example.cino.io.vn"), Some("example.cino.io.vn".into()));
+        assert_eq!(peer_domain_from_fqdn("HOST.EXAMPLE.CINO.IO.VN"), Some("example.cino.io.vn".into()));
+        assert_eq!(peer_domain_from_fqdn("host.example.cino.io.vn."), Some("example.cino.io.vn".into()));
         assert_eq!(peer_domain_from_fqdn("nodot"), None);
         assert_eq!(peer_domain_from_fqdn("a."), None);
         assert_eq!(peer_domain_from_fqdn(".b"), None);
@@ -945,8 +945,8 @@ mod tests {
     fn netbird_parse_fixture() {
         let json = r#"{
             "daemonStatus": "Connected",
-            "fqdn": "peer.garen-pc.cino.io.vn",
-            "netbirdIp": "10.47.45.21",
+            "fqdn": "peer.example.cino.io.vn",
+            "netbirdIp": "10.0.0.21",
             "dnsServers": [
                 {"enabled": true, "servers": ["100.64.0.1:53"], "domains": ["cino.io.vn"]},
                 {"enabled": false, "servers": ["1.1.1.1"], "domains": null},
@@ -955,8 +955,8 @@ mod tests {
         }"#;
         let r = parse_netbird_status(json).unwrap();
         assert!(r.daemon_connected);
-        assert_eq!(r.peer_domain.as_deref(), Some("garen-pc.cino.io.vn"));
-        assert_eq!(r.netbird_ip.as_deref(), Some("10.47.45.21"));
+        assert_eq!(r.peer_domain.as_deref(), Some("example.cino.io.vn"));
+        assert_eq!(r.netbird_ip.as_deref(), Some("10.0.0.21"));
         assert_eq!(r.resolvers, vec!["100.64.0.1".to_string()]);
         assert_eq!(r.domains, vec!["cino.io.vn".to_string()]);
         assert!(!r.route_all);
@@ -995,7 +995,7 @@ mod tests {
 
     #[test]
     fn reverse_zones_fixture() {
-        let z = reverse_zones_for_ip_str("10.47.45.21");
+        let z = reverse_zones_for_ip_str("10.0.0.21");
         assert!(z.contains(&"45.47.10.in-addr.arpa".to_string()));
         assert!(z.contains(&"47.10.in-addr.arpa".to_string()));
     }
@@ -1005,14 +1005,14 @@ mod tests {
         let json = r#"{
             "BackendState": "Running",
             "CurrentTailnet": {
-                "MagicDNSSuffix": "garen-pc.cino.io.vn",
+                "MagicDNSSuffix": "example.cino.io.vn",
                 "MagicDNSEnabled": true
             },
             "Self": {"DNSName": "host.tailnet.ts.net."}
         }"#;
         let r = parse_tailscale_status(json).unwrap();
         assert!(r.backend_running);
-        assert_eq!(r.magic_dns_suffix.as_deref(), Some("garen-pc.cino.io.vn"));
+        assert_eq!(r.magic_dns_suffix.as_deref(), Some("example.cino.io.vn"));
         assert!(r.magic_dns_enabled);
         assert!(r.resolvers.contains(&"100.100.100.100".to_string()));
     }
@@ -1116,8 +1116,8 @@ mod tests {
     fn netbird_t16_fixture() {
         let json = r#"{
             "daemonStatus": "Connected",
-            "fqdn": "peer.garen-pc.cino.io.vn",
-            "netbirdIp": "10.47.45.21/20",
+            "fqdn": "peer.example.cino.io.vn",
+            "netbirdIp": "10.0.0.21/20",
             "dnsServers": [{"enabled": true, "servers": ["100.64.0.1:53"], "domains": ["cino.io.vn"]}]
         }"#;
         let r = parse_netbird_status(json).unwrap();

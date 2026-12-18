@@ -79,7 +79,7 @@ mirror leg holds no signing secrets. Keep the old thumbprint listed in
 The GitLab mirror leg (`.gitlab-ci.yml`, owner ruling 2026-12-10) verifies tip
 equality; it runs no check, guard, release or VirusTotal job and holds no signing
 secrets. The GitHub-to-GitLab mirror itself is `tools/mirror-to-gitlab.py`, run
-from the Garen-PC lane after a merge or a release: it fast-forwards GitLab
+from the reference PC lane after a merge or a release: it fast-forwards GitLab
 `master` to the GitHub tip, pushes any missing `v*` tags, and checks every
 distributed release asset against its GitHub SHA-256. It is idempotent, never
 forces, and fails loud on divergence. The pre-flip GitLab-first helpers
@@ -94,7 +94,7 @@ one reappears or is referenced again.
    `## [x.y.z] - YYYY-MM-DD` heading. The release notes are taken from these.
 3. Merge to GitHub `master` and wait for the `CI` workflow to pass: `check`, the junk guard and the master-only author guard.
 4. Push the `v<version>` tag to GitHub, or run the `Release` workflow manually with the tag. `.github/workflows/release.yml` builds `yeager.exe` and the installer, signs both, and publishes the GitHub release with notes generated from both changelogs.
-5. From the Garen-PC lane run `python tools\mirror-to-gitlab.py -Push`. It
+5. From the reference PC lane run `python tools\mirror-to-gitlab.py -Push`. It
    fast-forwards GitLab `master`, pushes the new `v*` tag, and mirrors the
    release assets, then asserts both tips are equal. A dry run (no `-Push`)
    shows the plan first. The `VirusTotal reference` workflow scans the GitHub
@@ -120,7 +120,7 @@ VirusTotal report (`virustotal-v<version>.json`) is added afterwards.
 ## GitLab mirror lane (GitHub to GitLab)
 
 GitHub is the only build and release host. `tools/mirror-to-gitlab.py`, run on
-Garen-PC after a merge or a release, brings GitLab to the same state:
+reference PC after a merge or a release, brings GitLab to the same state:
 
 - `master` fast-forwards to the GitHub tip. A GitLab-only commit, an unrelated
   history, or a diverging `v*` tag fails the run loud and pushes nothing; the

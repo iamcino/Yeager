@@ -1831,7 +1831,7 @@ mod split_dns_tests {
         if netbird_on {
             nb.daemon_connected = true;
             nb.peer_domain = Some("peer.cino.io.vn".to_string());
-            nb.resolvers = vec!["10.47.0.1".to_string()];
+            nb.resolvers = vec!["10.0.0.1".to_string()];
             nb.domains = vec!["cino.io.vn".to_string()];
         }
         DetectionSnapshot {
@@ -2296,12 +2296,12 @@ mod split_dns_tests {
         let (mut snap, table) = status_snapshot();
         snap.netbird.daemon_connected = true;
         snap.netbird.peer_domain = Some("peer.cino.io.vn".to_string());
-        snap.netbird.resolvers = vec!["10.47.0.1".to_string()];
+        snap.netbird.resolvers = vec!["10.0.0.1".to_string()];
         snap.netbird.domains = vec!["cino.io.vn".to_string(), "apps.cino.io.vn".to_string()];
         let cfg = live_cfg();
         let st = build_status(&snap, &table, &cfg, true);
         assert!(st.netbird.active);
-        assert_eq!(st.netbird.ip.as_deref(), Some("10.47.0.1"));
+        assert_eq!(st.netbird.ip.as_deref(), Some("10.0.0.1"));
         assert_eq!(st.netbird.domains, 3);
     }
 

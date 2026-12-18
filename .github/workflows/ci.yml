@@ -27,6 +27,10 @@ jobs:
         run: python3 tools/junk-guard.py
       - name: Junk guard fixture tests
         run: python3 tools/test-junk-guard.py
+      - name: No internal material tracked (leak guard)
+        run: python3 tools/leak-guard.py
+      - name: Leak guard contract tests
+        run: python3 tools/test-leak-guard.py
       - name: Retired release tools stay retired
         run: python3 tools/retired_guard.py
       - name: Retired release tool guard fixtures

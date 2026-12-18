@@ -284,7 +284,7 @@ mod tests {
         let mut st = sample_status();
         st.netbird = MeshBadge {
             active: true,
-            ip: Some("10.47.0.1".to_string()),
+            ip: Some("10.0.0.1".to_string()),
             domains: 3,
         };
         st.tailscale = MeshBadge {
@@ -293,7 +293,7 @@ mod tests {
             domains: 2,
         };
         let ui = derive_split_ui_state_with_lang(Some(&st), true, true);
-        assert_eq!(ui.netbird.text, "Active - 10.47.0.1 (3 domains)");
+        assert_eq!(ui.netbird.text, "Active - 10.0.0.1 (3 domains)");
         assert_eq!(ui.netbird.tone, BadgeTone::Ok);
         assert_eq!(ui.tailscale.text, "Active - 100.100.100.100 (2 domains)");
         assert_eq!(ui.tailscale.tone, BadgeTone::Ok);

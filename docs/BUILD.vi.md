@@ -75,7 +75,7 @@ thumbprint trong `SECURITY.md`, các README và changelog, rồi cập nhật ha
 | [github.com/iamcino/Yeager](https://github.com/iamcino/Yeager) | Repo chính: issue, pull request, bộ CI trong `.github/workflows/ci.yml` và workflow build, ký và phát hành trong `.github/workflows/release.yml`. |
 | [gitlab.com/cino-group/yeager](https://gitlab.com/cino-group/yeager) | Bản sao công khai: cùng các commit `master` và tag `v*`. `.gitlab-ci.yml` của nó chỉ chạy job `mirror-integrity`, job này báo lỗi khi đầu nhánh `master` của GitLab khác GitHub. |
 
-Job mirror bên GitLab (`.gitlab-ci.yml`, quyết định của owner 2026-12-10) kiểm tra đầu nhánh `master` của hai nơi bằng nhau; nó không chạy job check, guard, phát hành hay VirusTotal nào và không giữ secret ký. Việc mirror từ GitHub sang GitLab do `tools/mirror-to-gitlab.py` thực hiện, chạy trên lane Garen-PC sau khi merge hoặc phát hành: nó fast-forward `master` của GitLab theo GitHub, đẩy các tag `v*` còn thiếu, và kiểm tra từng file phát hành theo SHA-256 của GitHub. Script idempotent, không bao giờ force, và báo lỗi rõ khi hai bên lệch nhau. Các script thời GitLab-first (`release-gitlab`, `sync-github`, `release-github`, `release_preflight`) đã bị xóa ngày 2026-12-13; `tools/retired_guard.py` cùng bộ test của nó làm CI thất bại nếu một script quay lại hoặc bị tham chiếu.
+Job mirror bên GitLab (`.gitlab-ci.yml`, quyết định của owner 2026-12-10) kiểm tra đầu nhánh `master` của hai nơi bằng nhau; nó không chạy job check, guard, phát hành hay VirusTotal nào và không giữ secret ký. Việc mirror từ GitHub sang GitLab do `tools/mirror-to-gitlab.py` thực hiện, chạy trên lane reference PC sau khi merge hoặc phát hành: nó fast-forward `master` của GitLab theo GitHub, đẩy các tag `v*` còn thiếu, và kiểm tra từng file phát hành theo SHA-256 của GitHub. Script idempotent, không bao giờ force, và báo lỗi rõ khi hai bên lệch nhau. Các script thời GitLab-first (`release-gitlab`, `sync-github`, `release-github`, `release_preflight`) đã bị xóa ngày 2026-12-13; `tools/retired_guard.py` cùng bộ test của nó làm CI thất bại nếu một script quay lại hoặc bị tham chiếu.
 
 ## Các bước phát hành
 
@@ -84,7 +84,7 @@ Job mirror bên GitLab (`.gitlab-ci.yml`, quyết định của owner 2026-12-10
    `## [x.y.z] - YYYY-MM-DD`. Ghi chú phát hành được lấy từ đây.
 3. Merge vào `master` trên GitHub và chờ workflow `CI` chạy qua: các job `check`, junk guard và author guard (author guard chỉ chạy khi đẩy lên `master`).
 4. Đẩy tag `v<phiên bản>` lên GitHub, hoặc chạy thủ công workflow `Release` với tag đó. `.github/workflows/release.yml` build `yeager.exe` và bộ cài, ký cả hai, rồi đăng bản phát hành GitHub với ghi chú lấy từ cả hai changelog.
-5. Trên lane Garen-PC chạy `python tools\mirror-to-gitlab.py -Push`. Script fast-forward `master` của GitLab, đẩy tag `v*` mới, mirror file phát hành, rồi khẳng định hai đầu nhánh bằng nhau. Chạy thử trước bằng lệnh không có `-Push`. Workflow `VirusTotal reference` quét bản phát hành GitHub và đính kèm báo cáo; báo cáo tham chiếu này chỉ có trên GitHub và không nằm trong bộ file mirror.
+5. Trên lane reference PC chạy `python tools\mirror-to-gitlab.py -Push`. Script fast-forward `master` của GitLab, đẩy tag `v*` mới, mirror file phát hành, rồi khẳng định hai đầu nhánh bằng nhau. Chạy thử trước bằng lệnh không có `-Push`. Workflow `VirusTotal reference` quét bản phát hành GitHub và đính kèm báo cáo; báo cáo tham chiếu này chỉ có trên GitHub và không nằm trong bộ file mirror.
 
 Mỗi bản phát hành có cùng bộ file ở cả hai nơi: `Yeager-Setup-<phiên bản>.exe`,
 `Yeager-<phiên bản>-portable-x64.zip`, file `yeager.exe` riêng mà trình cập nhật
@@ -104,7 +104,7 @@ có thêm báo cáo VirusTotal (`virustotal-v<phiên bản>.json`) được đí
 ## Lane mirror GitLab (GitHub sang GitLab)
 
 GitHub là nơi build và phát hành duy nhất. `tools/mirror-to-gitlab.py`, chạy trên
-Garen-PC sau khi merge hoặc phát hành, đưa GitLab về cùng trạng thái:
+reference PC sau khi merge hoặc phát hành, đưa GitLab về cùng trạng thái:
 
 - `master` fast-forward theo GitHub. Nếu GitLab có commit mà GitHub thiếu, hai
   lịch sử không liên quan, hoặc một tag `v*` trỏ khác chỗ, lần chạy báo lỗi rõ và
