@@ -398,6 +398,7 @@ export component MainWindow inherits Window {
     // DWM backdrop behind the window.
     callback set-family(int);
     callback set-glass-style(int);
+    callback set-glass-icon-style(int);
     callback set-glass-opacity(float);
     callback set-frosted(bool);
     callback set-accent(color);
@@ -1421,6 +1422,7 @@ export component MainWindow inherits Window {
                                     mica-available: root.frame.native && root.frame.smooth;
                                     family-changed(i) => { root.set-family(i); }
                                     glass-style-changed(i) => { root.set-glass-style(i); }
+                                    glass-icon-style-changed(i) => { root.set-glass-icon-style(i); }
                                     glass-opacity-changed(v) => { root.set-glass-opacity(v); }
                                     frosted-changed(on) => { root.set-frosted(on); }
                                     dark-changed(on) => { root.set-dark(on); }
