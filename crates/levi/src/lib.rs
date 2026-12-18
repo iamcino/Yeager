@@ -128,15 +128,17 @@ pub const BUILTIN_AI_DOMAINS: &[&str] = &[
     "claude.ai",
     "claude.com",
     "claudeusercontent.com",
-    // Google Gemini (auth + Gemini/Code Assist APIs only; never broad google.com)
+    // Google Gemini & Gemini Desktop (auth, RPC/signaling, push keepalive, and
+    // Google APIs; never broad google.com)
     "gemini.google.com",
+    "gemini.google",
     "aistudio.google.com",
     "makersuite.google.com",
-    "generativelanguage.googleapis.com",
-    "aiplatform.googleapis.com",
-    "cloudcode-pa.googleapis.com",
+    "clients6.google.com",
+    "googleapis.com",
     "accounts.google.com",
-    "oauth2.googleapis.com",
+    "apis.google.com",
+    "mtalk.google.com",
     // Qwen
     "qwen.ai",
     "qwenlm.ai",
@@ -1913,15 +1915,23 @@ mod tests {
             "claude.ai",
             "platform.claude.com",
             "a.claudeusercontent.com",
-            // Google Gemini
+            // Google Gemini & Gemini Desktop
             "gemini.google.com",
+            "gemini.google",
             "aistudio.google.com",
             "makersuite.google.com",
+            "signaler-pa.clients6.google.com",
+            "alkalimakersuite-pa.clients6.google.com",
             "generativelanguage.googleapis.com",
             "aiplatform.googleapis.com",
             "cloudcode-pa.googleapis.com",
+            "signaler-pa.googleapis.com",
+            "fcm.googleapis.com",
+            "clientservices.googleapis.com",
             "accounts.google.com",
+            "apis.google.com",
             "oauth2.googleapis.com",
+            "mtalk.google.com",
             // Qwen
             "chat.qwen.ai",
             "chat.qwenlm.ai",
