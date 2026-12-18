@@ -1,0 +1,158 @@
+warning: unused field `authors` in `workspace.package`
+ --> Cargo.toml:8:1
+  |
+8 | authors = ["Cino"]
+  | ^^^^^^^
+  |
+  = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.authors`
+warning: unused field `description` in `workspace.package`
+  --> Cargo.toml:10:1
+   |
+10 | description = "Yeager - Modern Windows Network Optimization & Transport Resilience Platform"
+   | ^^^^^^^^^^^
+   |
+help: consider removing the field `workspace.package.description`
+warning: unused field `repository` in `workspace.package`
+  --> Cargo.toml:11:1
+   |
+11 | repository = "https://github.com/iamcino/Yeager"
+   | ^^^^^^^^^^
+   |
+help: consider removing the field `workspace.package.repository`
+warning: workspace (manifest) generated 3 warnings
+   Compiling proc-macro2 v1.0.107
+   Compiling find-msvc-tools v0.1.15
+   Compiling serde_core v1.0.229
+   Compiling shlex v2.0.1
+   Compiling libc v0.2.191
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling cc v1.10.0
+   Compiling winnow v1.0.4
+   Compiling windows-link v0.2.1
+   Compiling toml_parser v1.1.5+spec-1.1.0
+   Compiling toml_writer v1.1.3+spec-1.1.0
+   Compiling windows-sys v0.61.2
+   Compiling cfg-if v1.0.5
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling semver v1.0.28
+   Compiling serde v1.0.229
+   Compiling rustc_version v0.4.1
+   Compiling syn v3.0.9
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.154
+   Compiling windows-targets v0.52.6
+   Compiling memchr v2.8.3
+   Compiling itoa v1.0.18
+   Compiling winreg v0.56.0
+   Compiling windows-sys v0.59.0
+   Compiling vswhom-sys v0.1.3
+   Compiling toml_datetime v1.1.2+spec-1.1.0
+   Compiling serde_spanned v1.1.2
+   Compiling toml v1.1.8+spec-1.1.0
+   Compiling serde_derive v1.0.229
+   Compiling vswhom v0.1.0
+   Compiling embed-resource v3.0.12
+   Compiling levi v1.3.9 (C:\projects\Yeager-rell-whitelist-wt\crates\levi)
+   Compiling common v1.3.9 (C:\projects\Yeager-rell-whitelist-wt\crates\common)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18m 37s
+     Running unittests src\lib.rs (target-rell\debug\build\common/75fc8b8866c425ad\out\common-75fc8b8866c425ad.exe)
+
+running 7 tests
+test domain::tests::normalizes_user_input ... ok
+test domain::tests::rejects_non_domains ... ok
+test lang::tests::picks_by_language ... ok
+test tests::split_dns_default_true ... ok
+test tests::test_backward_compatibility_serde_aliases ... ok
+test domain::tests::merge_dedups_and_sorts ... ok
+test tests::default_transport_profile_is_observe ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running unittests src\lib.rs (target-rell\debug\build\levi/db6eb3f134f2070e\out\levi-db6eb3f134f2070e.exe)
+
+running 67 tests
+test adaptive::tests::compat_mode_forces_passthrough ... ok
+test adaptive::tests::balanced_cut_placement_also_gated ... ok
+test adaptive::tests::balanced_uses_different_cuts_not_order ... ok
+test adaptive::tests::config_drift_clamps_existing_flow_level ... ok
+test adaptive::tests::current_level_existing_flow_uses_st_level ... ok
+test adaptive::tests::client_hello_compat_creates_no_entry ... ok
+test adaptive::tests::current_level_new_flow_uses_sticky_capped ... ok
+test adaptive::tests::decay_counter_resets_on_escalate ... ok
+test adaptive::tests::descend_resets_streak ... ok
+test adaptive::tests::cooldown_expiry_restores_fast ... ok
+test adaptive::tests::domain_entry_holds_level_and_decay ... ok
+test adaptive::tests::domain_map_key_normalized_matches_tracker ... ok
+test adaptive::tests::domain_sticky_capped ... ok
+test adaptive::tests::domain_sticky_clamped_at_read ... ok
+test adaptive::tests::domain_sticky_decays_after_sustained_success ... ok
+test adaptive::tests::escalate_caps_at_highest_enabled_level ... ok
+test adaptive::tests::fast_is_in_order_zero_delay ... ok
+test adaptive::tests::handshake_complete_updates_domain_sticky ... ok
+test adaptive::tests::hardened_is_reverse_zero_delay_by_default ... ok
+test adaptive::tests::max_attempts_no_success_passthrough ... ok
+test adaptive::tests::passthrough_bail_does_not_touch_domain_map ... ok
+test adaptive::tests::passthrough_returns_none ... ok
+test adaptive::tests::property_order_is_permutation ... ok
+test adaptive::tests::plan_for_honours_measurement_flags ... ok
+test adaptive::tests::retransmit_counts_as_separate_attempt ... ok
+test adaptive::tests::no_state_persisted_to_disk ... ok
+test adaptive::tests::rst_on_compat_flow_is_noop ... ok
+test adaptive::tests::rst_outside_window_ignored ... ok
+test adaptive::tests::three_successes_descend_one_level ... ok
+test adaptive::tests::success_streak_no_overflow_at_fast ... ok
+test adaptive::tests::rst_during_cooldown_does_not_escalate ... ok
+test adaptive::tests::rst_inside_window_escalates_once ... ok
+test adaptive::tests::streak_not_incremented_at_fast ... ok
+test adaptive::tests::timeout_descend_resets_streak ... ok
+test adaptive::tests::timeout_descends_when_split_used ... ok
+test adaptive::tests::timeout_does_not_affect_domain_sticky ... ok
+test adaptive::tests::timeout_does_not_escalate ... ok
+test adaptive::tests::ultra_requires_four_segments ... ok
+test adaptive::tests::window_bitmask_indexes_original_ids ... ok
+test adaptive::tests::wipe_on_engine_stop ... ok
+test adaptive_emit::tests::capture_loop_does_not_block_on_delay ... ok
+test adaptive_emit::tests::fragments_preserve_seq_offsets ... ok
+test adaptive_emit::tests::delay_only_applied_when_plan_delay_gt_zero ... FAILED
+test adaptive_emit::tests::split_enqueued_original_not_sent ... ok
+test adaptive_emit::tests::no_duplicate_original_after_split ... ok
+test adaptive_emit::tests::passthrough_sends_original ... ok
+test packet::tests::test_private_or_local_dst_ipv4 ... ok
+test packet::tests::test_packet_metadata_roundtrip ... ok
+test tests::test_bitdefender_av_update_matcher_cases ... ok
+test tests::test_ai_app_matcher_cases ... ok
+test tests::test_bitdefender_flow_decision_bypasses_split_and_rst_drop ... ok
+test packet::tests::test_private_or_local_dst_ipv6 ... ok
+test tests::test_ai_app_flow_decision_bypasses_split_and_rst_drop ... ok
+test tests::test_builtin_ai_domains_list_integrity ... ok
+test adaptive_emit::tests::concurrent_update_and_read_no_panic ... ok
+test tests::test_is_builtin_bypass_domains ... ok
+test tests::test_builtin_av_update_list_integrity ... ok
+test tests::test_evaluate_pass_through_comprehensive ... ok
+test tests::test_handshake_tracker_window ... ok
+test adaptive_emit::tests::pending_fragments_cancelled_on_rst ... ok
+test tests::test_is_cloud_storage_endpoint ... ok
+test tests::test_steam_ecosystem_expansion_in_hostlist ... ok
+test tls::tests::zero_delta_record_split_returns_none_without_sufficient_padding ... ok
+test tls::tests::zero_delta_record_split_preserves_length_and_reassembles_valid_hello ... ok
+test tests::test_resilience_profile_observe ... ok
+test tests::test_concurrent_update_lists_and_hot_path_reads ... ok
+test adaptive_emit::tests::lru_eviction_cancels_pending_emits ... ok
+
+failures:
+
+---- adaptive_emit::tests::delay_only_applied_when_plan_delay_gt_zero stdout ----
+
+thread 'adaptive_emit::tests::delay_only_applied_when_plan_delay_gt_zero' (21548) panicked at crates\levi\src\adaptive_emit.rs:878:13:
+gap below inter_delay (derived floor 27.75ms): 27.6µs
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    adaptive_emit::tests::delay_only_applied_when_plan_delay_gt_zero
+
+test result: FAILED. 66 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.59s
+
+error: test failed, to rerun pass `-p levi --lib`
