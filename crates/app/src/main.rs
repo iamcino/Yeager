@@ -163,6 +163,7 @@ fn apply_theme_to_ui(ui: &MainWindow, cfg: &Config) {
     let theme = ui.global::<Theme>();
     theme.set_family(if cfg.theme_family == 1 { 1 } else { 0 });
     theme.set_glass_style(i32::from(cfg.glass_style.min(2)));
+    theme.set_glass_icon_style(i32::from(cfg.glass_icon_style.min(2)));
     theme.set_glass_opacity(f32::from(cfg.glass_opacity.min(100)) / 100.0);
     theme.set_frosted(cfg.frosted);
     // Windows' "Transparency effects" off or High Contrast on: glass drops the
@@ -1196,6 +1197,13 @@ fn main() -> Result<(), slint::PlatformError> {
         let cfg = cfg.clone();
         ui.on_set_glass_style(move |i| {
             cfg.borrow_mut().glass_style = i.clamp(0, 2) as u8;
+            config::save(&cfg.borrow());
+        });
+    }
+    {
+        let cfg = cfg.clone();
+        ui.on_set_glass_icon_style(move |i| {
+            cfg.borrow_mut().glass_icon_style = i.clamp(0, 2) as u8;
             config::save(&cfg.borrow());
         });
     }

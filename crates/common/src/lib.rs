@@ -287,6 +287,8 @@ pub struct Config {
     pub theme_family: u8,
     /// Liquid Glass style: 0 Regular, 1 Clear, 2 Crystal.
     pub glass_style: u8,
+    /// Liquid Glass sidebar icon style: 0 Line, 1 Clear (default), 2 Color.
+    pub glass_icon_style: u8,
     /// Liquid Glass opacity in percent (0 to 100).
     pub glass_opacity: u8,
     /// Frosted background: denser glass in Liquid Glass, Mica in Cinder.
@@ -365,6 +367,7 @@ impl Default for Config {
             accent: "#0a7aff".into(),
             theme_family: 0,
             glass_style: 0,
+            glass_icon_style: 1,
             glass_opacity: 45,
             frosted: false,
             check_updates: true,
@@ -460,6 +463,7 @@ mod tests {
         let cfg: Config = serde_json::from_str(r#"{"dark": false}"#).unwrap();
         assert_eq!(cfg.theme_family, 0);
         assert_eq!(cfg.glass_style, 0);
+        assert_eq!(cfg.glass_icon_style, 1);
         assert_eq!(cfg.glass_opacity, 45);
         assert!(!cfg.frosted);
     }
