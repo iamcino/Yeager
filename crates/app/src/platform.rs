@@ -13,8 +13,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetSystemMetricsForDpi};
-use windows_sys::Win32::UI::WindowsAndMessaging::SM_CXSMICON;
 
 /// The tray icon and the menu items we react to by id.
 pub struct TrayState {
@@ -231,7 +229,8 @@ fn backdrop_for(ui: &MainWindow) -> (cino_ui::windows::BackdropMode, bool) {
     let reduce = theme.get_reduced_transparency();
     let frame = ui.get_frame();
     let want_mica = theme.get_family() == 0 && theme.get_frosted() && !reduce && frame.native && frame.smooth;
-    let mode = if theme.get_family() == 1 && !reduce {
+    let want_glass = theme.get_family() == 1 && !reduce && (!frame.native || frame.smooth);
+    let mode = if want_glass {
         BackdropMode::ClearGlass
     } else if want_mica {
         BackdropMode::Mica
@@ -269,8 +268,10 @@ pub fn bind_frame(ui: &MainWindow) -> slint::Timer {
         // Smooth DWM corners on Windows 11 with a real GPU, the GDI region elsewhere.
         corners: cino_ui::windows::CornerMode::Auto,
         backdrop,
+        dark: ui.global::<Theme>().get_dark(),
         ..Default::default()
     };
+    let was_active = Cell::new(false);
     cino_ui::windows::bind_frame(ui, config, move |ui, config, state| {
         ui.set_frame(WindowFrame {
             native: state.native,
@@ -295,6 +296,16 @@ pub fn bind_frame(ui: &MainWindow) -> slint::Timer {
                 }
             });
         }
+        if state.native && state.active && !was_active.replace(true) {
+            let w = ui.as_weak();
+            slint::Timer::single_shot(Duration::ZERO, move || {
+                if let Some(ui) = w.upgrade() {
+                    crate::ensure_valid_window_size(&ui);
+                }
+            });
+        } else if !state.active {
+            was_active.set(false);
+        }
     })
 }
 
@@ -302,155 +313,90 @@ pub fn bind_frame(ui: &MainWindow) -> slint::Timer {
 /// The retained kit binding owns the native region across show/resize events.
 pub fn show(ui: &MainWindow) {
     let _ = ui.show();
+    if let Some(hwnd) = cino_ui::window::win32_handle(ui.window()) {
+        restore_and_focus_hwnd(hwnd as windows_sys::Win32::Foundation::HWND);
+    }
     ui.window().set_minimized(false);
     crate::ensure_valid_window_size(ui);
     use slint::winit_030::WinitWindowAccessor;
     ui.window().with_winit_window(|win| win.focus_window());
+    // Re-check size after Windows completes the restore transition so a
+    // frameless window never stays stuck at collapsed iconic bounds.
+    let w = ui.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(50), move || {
+        if let Some(ui) = w.upgrade() {
+            crate::ensure_valid_window_size(&ui);
+        }
+    });
+}
+
+/// Restores an iconic/hidden Win32 window and brings it to the foreground,
+/// handling Windows' foreground-lock and UIPI restrictions (Yeager runs
+/// elevated, so bare `SetForegroundWindow` from a tray click often fails).
+fn restore_and_focus_hwnd(hwnd: windows_sys::Win32::Foundation::HWND) {
+    use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, HWND_NOTOPMOST,
+        HWND_TOPMOST, IsIconic, IsWindow, IsWindowVisible, SW_RESTORE, SW_SHOW, SWP_NOMOVE,
+        SWP_NOSIZE, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos, ShowWindow,
+    };
+
+    unsafe {
+        if hwnd.is_null() || IsWindow(hwnd) == 0 {
+            return;
+        }
+        if IsIconic(hwnd) != 0 {
+            ShowWindow(hwnd, SW_RESTORE);
+        } else if IsWindowVisible(hwnd) == 0 {
+            ShowWindow(hwnd, SW_SHOW);
+        }
+
+        BringWindowToTop(hwnd);
+        if SetForegroundWindow(hwnd) != 0 {
+            return;
+        }
+
+        let fg = GetForegroundWindow();
+        let cur_tid = GetCurrentThreadId();
+        let fg_tid = if fg.is_null() {
+            0
+        } else {
+            GetWindowThreadProcessId(fg, std::ptr::null_mut())
+        };
+        let attached = fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, 1) != 0;
+        BringWindowToTop(hwnd);
+        let focused = SetForegroundWindow(hwnd) != 0;
+        if attached {
+            AttachThreadInput(cur_tid, fg_tid, 0);
+        }
+
+        if !focused {
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW;
+            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags);
+            SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+            let _ = SetForegroundWindow(hwnd);
+        }
+    }
 }
 
 /// The tray icon at the small-icon size for the current DPI, with its rim lit
 /// and its wing recoloured in `glow` while Yeager is on, and a small green
 /// arrow top right when `update` is out.
-///
-/// `tray.bin` (from `tools/make_icons.py`) holds the icon rendered natively at
-/// each tray size, so Windows never has to scale it: a little-endian u32
-/// count, then per size a u32 size, `size * size * 4` RGBA bytes, a
-/// `size * size` rim mask and a `size * size` wing mask.
 fn tray_icon(glow: Option<slint::Color>, update: bool) -> Icon {
     const BIN: &[u8] = include_bytes!("../../../assets/icons/tray.bin");
-    let want = unsafe { GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForSystem()) }.max(16) as usize;
-    let u32_at = |i: usize| u32::from_le_bytes([BIN[i], BIN[i + 1], BIN[i + 2], BIN[i + 3]]) as usize;
-
-    // The smallest size at least as big as wanted, else the biggest there is.
-    let mut pick = None;
-    let mut at = 4;
-    for _ in 0..u32_at(0) {
-        let size = u32_at(at);
-        let entry = (size, at + 4);
-        if pick.is_none_or(|(best, _)| (best < want && size > best) || (size >= want && size < best)) {
-            pick = Some(entry);
-        }
-        at += 4 + size * size * 6;
-    }
-    let (size, at) = pick.expect("tray.bin has icons");
-    let mut rgba = BIN[at..at + size * size * 4].to_vec();
-    if let Some(c) = glow {
-        let wing = &BIN[at + size * size * 5..at + size * size * 6];
-        recolor_wing(&mut rgba, wing, size, c);
-        let mask = &BIN[at + size * size * 4..at + size * size * 5];
-        for (px, &m) in rgba.chunks_exact_mut(4).zip(mask) {
-            let a = m as u32;
-            let mix = |base: u8, glow: u8| ((base as u32 * (255 - a) + glow as u32 * a) / 255) as u8;
-            px[0] = mix(px[0], c.red());
-            px[1] = mix(px[1], c.green());
-            px[2] = mix(px[2], c.blue());
-            px[3] = px[3].max(m);
-        }
-    }
-    if update {
-        update_badge(&mut rgba, size);
-    }
-    Icon::from_rgba(rgba, size as u32, size as u32).expect("tray icon")
-}
-
-/// The wing's ombre runs from the accent at its root to this near-white at its
-/// tip, along the line (100,440) -> (450,90) of the 512 px logo
-/// (`assets/logo/yeager.svg`). The icon art is drawn with `LOGO_ACCENT`.
-const WING_TIP: [f32; 3] = [0xf3 as f32, 0xf1 as f32, 0xea as f32];
-const LOGO_ACCENT: [f32; 3] = [0x2f as f32, 0x7b as f32, 0xff as f32];
-
-/// Repaints the wing with the ombre starting from `accent` instead of the
-/// logo's blue. Each pixel is `a * wing + (1 - a) * tile`, so adding
-/// `a * (new - old)` swaps the wing colour and keeps the anti-aliased edge.
-fn recolor_wing(rgba: &mut [u8], wing: &[u8], size: usize, accent: slint::Color) {
-    let accent = [accent.red() as f32, accent.green() as f32, accent.blue() as f32];
-    let scale = 512.0 / size as f32;
-    for (i, (px, &m)) in rgba.chunks_exact_mut(4).zip(wing).enumerate() {
-        if m == 0 {
-            continue;
-        }
-        let x = ((i % size) as f32 + 0.5) * scale;
-        let y = ((i / size) as f32 + 0.5) * scale;
-        let t = (((x - 100.0) + (440.0 - y)) / 700.0).clamp(0.0, 1.0);
-        let a = m as f32 / 255.0;
-        for k in 0..3 {
-            let old = LOGO_ACCENT[k] + (WING_TIP[k] - LOGO_ACCENT[k]) * t;
-            let new = accent[k] + (WING_TIP[k] - accent[k]) * t;
-            px[k] = (px[k] as f32 + a * (new - old)).round().clamp(0.0, 255.0) as u8;
-        }
-    }
-}
-
-/// Paints a small green up arrow over the top-right corner of a `size` x `size`
-/// RGBA icon, with a soft green glow around it so it stands out on both light
-/// and dark taskbars. Drawn per size (4x4 supersampled) so it stays sharp at
-/// every DPI.
-fn update_badge(rgba: &mut [u8], size: usize) {
-    const CORE: [f32; 3] = [0x5c as f32, 0xf2 as f32, 0x7e as f32];
-    const GLOW: [f32; 3] = [0x34 as f32, 0xc7 as f32, 0x59 as f32];
-    // An up arrow in a unit box: head, then shaft.
-    const ARROW: [(f32, f32); 7] =
-        [(0.5, 0.0), (1.0, 0.5), (0.7, 0.5), (0.7, 1.0), (0.3, 1.0), (0.3, 0.5), (0.0, 0.5)];
-    let n = size as f32;
-    // About a fifth of the icon, but never under 6 px or it stops reading as
-    // an arrow at 16 px.
-    let box_size = (n / 5.0).max(6.0);
-    let glow = (box_size * 0.4).max(1.5);
-    let (left, top) = (n - box_size - glow * 0.6, glow * 0.6);
-    let pts: Vec<(f32, f32)> = ARROW.iter().map(|&(x, y)| (left + x * box_size, top + y * box_size)).collect();
-
-    let inside = |x: f32, y: f32| {
-        let mut odd = false;
-        for i in 0..pts.len() {
-            let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
-            if (a.1 > y) != (b.1 > y) && x < a.0 + (y - a.1) * (b.0 - a.0) / (b.1 - a.1) {
-                odd = !odd;
-            }
-        }
-        odd
+    let art = cino_ui::tray::TrayArt::parse(BIN).expect("tray.bin has icons");
+    let frame = art.pick(cino_ui::windows::tray_icon_size());
+    let look = cino_ui::tray::Look {
+        accent: glow.map(|c| [c.red(), c.green(), c.blue()]),
+        recolor: cino_ui::tray::Recolor::Ombre {
+            from: [0x2f, 0x7b, 0xff],
+            tip: [0xf3, 0xf1, 0xea],
+            start: (100.0, 440.0),
+            end: (450.0, 90.0),
+        },
+        badge: update,
     };
-    let distance = |x: f32, y: f32| {
-        (0..pts.len())
-            .map(|i| {
-                let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
-                let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-                let t = (((x - a.0) * dx + (y - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
-                let (px, py) = (a.0 + t * dx - x, a.1 + t * dy - y);
-                (px * px + py * py).sqrt()
-            })
-            .fold(f32::MAX, f32::min)
-    };
-
-    let blend = |p: &mut [u8], color: [f32; 3], cover: f32| {
-        for i in 0..3 {
-            p[i] = (p[i] as f32 * (1.0 - cover) + color[i] * cover).round() as u8;
-        }
-        p[3] = (p[3] as f32 + (255.0 - p[3] as f32) * cover).round() as u8;
-    };
-    for py in 0..size {
-        for px in 0..size {
-            let (mut fill, mut halo) = (0.0f32, 0.0f32);
-            for sy in 0..4 {
-                for sx in 0..4 {
-                    let (x, y) = (px as f32 + (sx as f32 + 0.5) / 4.0, py as f32 + (sy as f32 + 0.5) / 4.0);
-                    if inside(x, y) {
-                        fill += 1.0 / 16.0;
-                    } else {
-                        let d = distance(x, y);
-                        if d < glow {
-                            halo += 0.75 * (1.0 - d / glow).powi(2) / 16.0;
-                        }
-                    }
-                }
-            }
-            if fill + halo == 0.0 {
-                continue;
-            }
-            let p = &mut rgba[(py * size + px) * 4..][..4];
-            blend(p, GLOW, halo);
-            blend(p, CORE, fill);
-        }
-    }
+    Icon::from_rgba(frame.render(&look), frame.size as u32, frame.size as u32).expect("tray icon")
 }
 
 /// Acceptance probe for the kit's fail-open contract: with

@@ -1,6 +1,6 @@
 import { Theme, Lang, WindowFrame } from "@cino-ui";
 import { Icons } from "@cino-ui";
-import { GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, Slider, PillButton, RadioRow, Swatch, TextField, ValueRow, LinkRow, PowerButton, FocusRing, InputModality, Motion, SidebarItem, SidebarSection, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Badge, BadgeTone, StatTile, SummaryCard, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
+import { AppearanceGroup, Dialog, GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, TextField, ValueRow, LinkRow, PowerButton, FocusRing, InputModality, Motion, SidebarItem, SidebarSection, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Badge, BadgeTone, StatTile, SummaryCard, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
 import { BrandMark, BlockMark } from "brand.slint";
 export { Theme, Lang } from "@cino-ui";
 
@@ -1416,119 +1416,16 @@ export component MainWindow inherits Window {
                             description: Lang.t("Chủ đề, sáng hay tối, ngôn ngữ và màu nhấn", "Theme, light or dark, language and accent color");
                             VerticalLayout {
                                 spacing: Theme.sp-6;
-                                GroupBox {
-                                    title: Lang.t("Hiển thị", "Display");
-                                    Row {
-                                        title: Lang.t("Chủ đề", "Theme");
-                                        subtitle: Theme.glass
-                                            ? Lang.t("Kính trong mờ, thấy hình nền phía sau", "See-through glass over your wallpaper")
-                                            : Lang.t("Bề mặt đặc kiểu Windows 11", "Solid Windows 11 surfaces");
-                                        Segmented {
-                                            width: 220px;
-                                            options: Theme.families;
-                                            current: Theme.family;
-                                            selected(i) => {
-                                                Theme.family = i;
-                                                root.set-family(i);
-                                            }
-                                        }
-                                    }
-                                    if Theme.glass: RowSeparator { }
-                                    if Theme.glass: Row {
-                                        title: Lang.t("Kiểu kính", "Glass style");
-                                        subtitle: Lang.t("Đổi kiểu thì độ đục về mức của kiểu đó", "Picking a style resets the opacity to its level");
-                                        Segmented {
-                                            width: 220px;
-                                            options: Theme.glass-styles;
-                                            current: Theme.glass-style;
-                                            selected(i) => {
-                                                Theme.glass-style = i;
-                                                Theme.glass-opacity = i == 0 ? 0.45 : (i == 1 ? 0.20 : 0.05);
-                                                root.set-glass-style(i);
-                                                root.set-glass-opacity(Theme.glass-opacity);
-                                            }
-                                        }
-                                    }
-                                    if Theme.glass: RowSeparator { }
-                                    if Theme.glass: Row {
-                                        title: Lang.t("Độ đục kính", "Glass opacity");
-                                        HorizontalLayout {
-                                            spacing: 10px;
-                                            alignment: end;
-                                            Text {
-                                                text: Math.round(Theme.glass-opacity * 100) + "%";
-                                                font-size: Theme.fs-sub;
-                                                color: Theme.label2;
-                                                width: 36px;
-                                                horizontal-alignment: right;
-                                                vertical-alignment: center;
-                                            }
-                                            Slider {
-                                                width: 174px;
-                                                value <=> Theme.glass-opacity;
-                                                minimum: 0.0;
-                                                maximum: 1.0;
-                                                changed(v) => { root.set-glass-opacity(v); }
-                                            }
-                                        }
-                                    }
-                                    RowSeparator { }
-                                    ToggleRow {
-                                        title: Lang.t("Nền mờ", "Frosted background");
-                                        subtitle: Theme.glass
-                                            ? Lang.t("Kính đục hơn để chữ dễ đọc trên mọi nền", "Denser glass so text reads on any background")
-                                            : (root.frame.native && root.frame.smooth
-                                                ? Lang.t("Lấy màu hình nền desktop (Mica)", "Tinted by your desktop wallpaper (Mica)")
-                                                : Lang.t("Cần Windows 11 và góc cửa sổ bo mịn", "Needs Windows 11 with smooth window corners"));
-                                        enabled: Theme.glass || (root.frame.native && root.frame.smooth);
-                                        checked <=> Theme.frosted;
-                                        toggled(on) => { root.set-frosted(on); }
-                                    }
-                                    RowSeparator { }
-                                    Row {
-                                        title: Lang.t("Giao diện", "Appearance");
-                                        subtitle: Lang.t("Đổi ngay, không cần mở lại", "Changes at once, no restart");
-                                        Segmented {
-                                            width: 220px;
-                                            options: [Lang.t("Sáng", "Light"), Lang.t("Tối", "Dark")];
-                                            current: root.dark ? 1 : 0;
-                                            selected(i) => {
-                                                root.dark = i == 1;
-                                                root.set-dark(i == 1);
-                                            }
-                                        }
-                                    }
-                                }
-                                GroupBox {
-                                    title: Lang.t("Ngôn ngữ", "Language");
-                                    Row {
-                                        title: Lang.t("Ngôn ngữ giao diện", "Display language");
-                                        subtitle: Lang.t("Đổi ngay, không cần mở lại", "Changes at once, no restart");
-                                        Segmented {
-                                            width: 220px;
-                                            options: ["Tiếng Việt", "English"];
-                                            current: root.english ? 1 : 0;
-                                            selected(i) => {
-                                                root.english = i == 1;
-                                                root.set-language(i == 1);
-                                            }
-                                        }
-                                    }
-                                }
-                                GroupBox {
-                                    title: Lang.t("Màu nhấn", "Accent color");
-                                    Row {
-                                        title: Lang.t("Màu chính", "Main color");
-                                        subtitle: Lang.t("Cho nút, công tắc, mục đang chọn và logo", "For buttons, switches, the selected item and the logo");
-                                        HorizontalLayout {
-                                            spacing: 12px;
-                                            Swatch { swatch-color: #0a7aff; selected: Theme.accent == #0a7aff; clicked => { root.set-accent(#0a7aff); } }
-                                            Swatch { swatch-color: #34c759; selected: Theme.accent == #34c759; clicked => { root.set-accent(#34c759); } }
-                                            Swatch { swatch-color: #ff9500; selected: Theme.accent == #ff9500; clicked => { root.set-accent(#ff9500); } }
-                                            Swatch { swatch-color: #ff375f; selected: Theme.accent == #ff375f; clicked => { root.set-accent(#ff375f); } }
-                                            Swatch { swatch-color: #af52de; selected: Theme.accent == #af52de; clicked => { root.set-accent(#af52de); } }
-                                        }
-                                    }
+                                AppearanceGroup {
+                                    show-frosted: true;
+                                    mica-available: root.frame.native && root.frame.smooth;
+                                    family-changed(i) => { root.set-family(i); }
+                                    glass-style-changed(i) => { root.set-glass-style(i); }
+                                    glass-opacity-changed(v) => { root.set-glass-opacity(v); }
+                                    frosted-changed(on) => { root.set-frosted(on); }
+                                    dark-changed(on) => { root.set-dark(on); }
+                                    accent-picked(c) => { root.set-accent(c); }
+                                    language-changed(en) => { root.set-language(en); }
                                 }
                             }
                         }
@@ -1729,69 +1626,28 @@ export component MainWindow inherits Window {
         }
 
         // Update dialog, over the whole window.
-        if root.update-dialog != 0: Rectangle {
-            background: #00000080;
-            // Swallows clicks so nothing behind the dialog reacts.
-            TouchArea { }
-            Rectangle {
-                width: 380px;
-                height: dialog.preferred-height;
-                background: Theme.group;
-                border-radius: Theme.r-group;
-                border-width: 1px;
-                border-color: Theme.separator;
-                dialog := VerticalLayout {
-                    padding: 20px;
-                    spacing: 10px;
-                    Text {
-                        text: root.update-dialog == 3
-                            ? Lang.t("Chưa cập nhật được", "The update did not finish")
-                            : Lang.t("Đã có Yeager ", "Yeager ") + root.update-version + Lang.t("", " is available");
-                        font-size: Theme.fs-title;
-                        font-weight: 700;
-                        color: Theme.label;
-                    }
-                    Text {
-                        text: root.update-dialog == 3 ? root.update-error
-                            : root.update-dialog == 2 ? Lang.t("Đang tải bản mới… Yeager sẽ tự khởi động lại khi xong.", "Downloading… Yeager restarts by itself when it is done.")
-                            : Lang.t("Cập nhật ngay? Yeager sẽ tự tải về, thay file và khởi động lại. TCP và DNS được trả về như cũ trong lúc khởi động lại.",
-                                "Update now? Yeager downloads it, replaces itself and restarts. TCP and DNS are put back while it restarts.");
-                        font-size: Theme.fs-body;
-                        color: Theme.label2;
-                        wrap: word-wrap;
-                    }
-                    if root.update-dialog == 1: Text {
-                        text: Lang.t("Xem có gì mới", "See what's new");
-                        font-size: Theme.fs-body;
-                        color: Theme.accent;
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.open-release-notes(); }
-                        }
-                    }
-                    HorizontalLayout {
-                        padding-top: 6px;
-                        spacing: 8px;
-                        alignment: end;
-                        PillButton {
-                            text: root.update-dialog == 3 ? Lang.t("Đóng", "Close") : Lang.t("Để sau", "Later");
-                            enabled: root.update-dialog != 2;
-                            clicked => { root.update-dialog = 0; }
-                        }
-                        PillButton {
-                            primary: true;
-                            text: root.update-dialog == 3 ? Lang.t("Mở trang tải về", "Open download page") : Lang.t("Cập nhật", "Update");
-                            enabled: root.update-dialog != 2;
-                            clicked => {
-                                if (root.update-dialog == 3) {
-                                    root.open-download-page();
-                                    root.update-dialog = 0;
-                                } else {
-                                    root.install-update();
-                                }
-                            }
-                        }
-                    }
+        if root.update-dialog != 0: Dialog {
+            heading: root.update-dialog == 3
+                ? Lang.t("Chưa cập nhật được", "The update did not finish")
+                : Lang.t("Đã có Yeager ", "Yeager ") + root.update-version + Lang.t("", " is available");
+            body: root.update-dialog == 3 ? root.update-error
+                : root.update-dialog == 2 ? Lang.t("Đang tải bản mới… Yeager sẽ tự khởi động lại khi xong.", "Downloading… Yeager restarts by itself when it is done.")
+                : Lang.t("Cập nhật ngay? Yeager sẽ tự tải về, thay file và khởi động lại. TCP và DNS được trả về như cũ trong lúc khởi động lại.",
+                    "Update now? Yeager downloads it, replaces itself and restarts. TCP and DNS are put back while it restarts.");
+            link: root.update-dialog == 1 ? Lang.t("Xem có gì mới", "See what's new") : "";
+            buttons: root.update-dialog == 3
+                ? [Lang.t("Đóng", "Close"), Lang.t("Mở trang tải về", "Open download page")]
+                : [Lang.t("Để sau", "Later"), Lang.t("Cập nhật", "Update")];
+            busy: root.update-dialog == 2;
+            link-clicked => { root.open-release-notes(); }
+            answered(i) => {
+                if (i == 0) {
+                    root.update-dialog = 0;
+                } else if (root.update-dialog == 3) {
+                    root.open-download-page();
+                    root.update-dialog = 0;
+                } else {
+                    root.install-update();
                 }
             }
         }

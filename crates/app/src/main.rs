@@ -148,7 +148,7 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     ui.set_connect_on_launch(cfg.connect_on_launch);
     ui.set_launch_login(cfg.launch_at_login);
     ui.set_dark(cfg.dark);
-    if let Some(c) = parse_hex_color(&cfg.accent) {
+    if let Some(c) = cino_ui::color::parse_slint(&cfg.accent) {
         ui.global::<Theme>().set_accent(c);
     }
     apply_theme_to_ui(ui, cfg);
@@ -1228,7 +1228,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let w = ui.as_weak();
         let cfg = cfg.clone();
         ui.on_set_accent(move |c| {
-            cfg.borrow_mut().accent = format!("#{:02x}{:02x}{:02x}", c.red(), c.green(), c.blue());
+            cfg.borrow_mut().accent = cino_ui::color::slint_to_hex(c);
             config::save(&cfg.borrow());
             if let Some(ui) = w.upgrade() {
                 ui.global::<Theme>().set_accent(c);
@@ -1926,12 +1926,6 @@ fn set_tcp_enabled(ui: &MainWindow, cfg: &RefCell<Config>, on: bool) {
     ui.set_tcp_enabled(on);
 }
 
-/// `#rrggbb` as a color; `None` for anything else.
-fn parse_hex_color(s: &str) -> Option<slint::Color> {
-    let hex = s.strip_prefix('#').filter(|h| h.len() == 6)?;
-    let v = u32::from_str_radix(hex, 16).ok()?;
-    Some(slint::Color::from_rgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8))
-}
 
 /// The diagnosis reason without the bufferbloat sentence erwin appends to it
 /// (`"{reason}. {grade}."`); unchanged if it does not end that way.
