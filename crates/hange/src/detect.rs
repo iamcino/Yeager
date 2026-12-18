@@ -995,7 +995,7 @@ mod tests {
 
     #[test]
     fn reverse_zones_fixture() {
-        let z = reverse_zones_for_ip_str("10.0.0.21");
+        let z = reverse_zones_for_ip_str("10.47.45.254");
         assert!(z.contains(&"45.47.10.in-addr.arpa".to_string()));
         assert!(z.contains(&"47.10.in-addr.arpa".to_string()));
     }
@@ -1117,7 +1117,7 @@ mod tests {
         let json = r#"{
             "daemonStatus": "Connected",
             "fqdn": "peer.example.cino.io.vn",
-            "netbirdIp": "10.0.0.21/20",
+            "netbirdIp": "10.47.45.254/20",
             "dnsServers": [{"enabled": true, "servers": ["100.64.0.1:53"], "domains": ["cino.io.vn"]}]
         }"#;
         let r = parse_netbird_status(json).unwrap();
