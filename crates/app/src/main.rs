@@ -1171,12 +1171,13 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_set_dark(move |on| {
             cfg.borrow_mut().dark = on;
             config::save(&cfg.borrow());
-            // Mica takes its light or dark tint when it is applied.
+            // Mica and Liquid Glass both apply light/dark hints on the DWM backdrop.
             #[cfg(windows)]
-            if let Some(ui) = w.upgrade()
-                && ui.global::<Theme>().get_mica_active()
-            {
-                platform::apply_backdrop(&ui);
+            if let Some(ui) = w.upgrade() {
+                let theme = ui.global::<Theme>();
+                if theme.get_mica_active() || theme.get_family() == 1 {
+                    platform::apply_backdrop(&ui);
+                }
             }
         });
     }
