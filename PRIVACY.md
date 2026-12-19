@@ -12,6 +12,7 @@ There is no account, telemetry, analytics, crash reporting or advertising.
 | Item | Location |
 |------|----------|
 | Settings (`config.json`) | `%LOCALAPPDATA%\Yeager` |
+| Appearance choices: theme, light or dark, accent, glass, language (`appearance.ini`) | `%APPDATA%\Yeager` |
 | TCP settings backup (`tcp-backup.json`) | `%LOCALAPPDATA%\Yeager` |
 | DNS settings backup (`dns-backup.json`), used to put your adapters' DNS back after a crash, shutdown or sign-out | `%LOCALAPPDATA%\Yeager` |
 | Ad and tracker blocklist and your allow list (`allow.txt`), only if you turn blocking on | `%LOCALAPPDATA%\Yeager\blocklists` |
@@ -88,6 +89,7 @@ cáo lỗi tự động và không quảng cáo.
 | Mục | Vị trí |
 |-----|--------|
 | Thiết lập (`config.json`) | `%LOCALAPPDATA%\Yeager` |
+| Lựa chọn giao diện: chủ đề, sáng hay tối, màu nhấn, kính, ngôn ngữ (`appearance.ini`) | `%APPDATA%\Yeager` |
 | Bản sao lưu thiết lập TCP (`tcp-backup.json`) | `%LOCALAPPDATA%\Yeager` |
 | Bản sao lưu DNS (`dns-backup.json`), dùng để trả DNS của card mạng về như cũ khi app bị tắt đột ngột, tắt máy hay đăng xuất | `%LOCALAPPDATA%\Yeager` |
 | Danh sách chặn quảng cáo, theo dõi và danh sách cho phép của bạn (`allow.txt`), chỉ khi bạn bật chặn | `%LOCALAPPDATA%\Yeager\blocklists` |

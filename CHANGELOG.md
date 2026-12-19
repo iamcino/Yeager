@@ -8,8 +8,23 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Yeager follows Windows contrast themes (Settings > Accessibility > Contrast themes): every page then uses only the colours of your chosen theme.
+- Yeager follows Windows text size (Settings > Accessibility > Text size), up to 225%: rows, the sidebar and the buttons grow with the text instead of cutting it off, and the Home overview cards stack in one column when two no longer fit.
+- Screen readers name the power button, the Split DNS switches and the ad blocking switch.
+
+### Changed
+- Updated Cino-UI to 0.11.0: smoother curved edges, accent colours and status text that are easier to read in both light and dark mode, full keyboard use of dialogs, and the Windows 11 type sizes (page titles a little smaller, group titles a little larger).
+- Closing the update dialog or a domain list puts the keyboard focus back on the button that opened it.
+- Appearance choices are now saved the same way as in the other apps built on Cino-UI, in `%APPDATA%\Yeager\appearance.ini`. After updating, Yeager opens with the default look and language, so pick your theme, colours and language again on the Appearance page once.
+
+## [1.6.1] - 2026-12-19
+
 ### Changed
 - Updated Cino-UI to 0.10.0: smoother circles on colour swatches and radio buttons, crisper Liquid Glass icons and a polished sidebar.
+
+### Fixed
+- Fixed Gemini Desktop sign-in, signaling and push notifications being blocked: its Google domains now pass through like other AI services.
 
 ## [1.6.0] - 2026-12-18
 
@@ -402,7 +417,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/iamcino/Yeager/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/iamcino/Yeager/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/iamcino/Yeager/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/iamcino/Yeager/compare/v1.3.9...v1.4.0

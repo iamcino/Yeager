@@ -1,12 +1,12 @@
 ; Yeager — Windows installer (Inno Setup 6)
 ;
 ; Build: run python build.py first (it puts yeager.exe in dist\), then
-;   iscc /DAppVersion=1.6.0 installer\setup.iss
+;   iscc /DAppVersion=1.6.1 installer\setup.iss
 ; The release workflow does both and passes the version from the git tag.
 
 #define AppName "Yeager"
 #ifndef AppVersion
-  #define AppVersion "1.6.0"
+  #define AppVersion "1.6.1"
 #endif
 #ifndef NumericVersion
   #define NumericVersion "0.0.0.0"
@@ -78,3 +78,5 @@ Filename: "{app}\{#AppExeName}"; Parameters: "--cleanup"; Flags: runhidden waitu
 Type: files; Name: "{app}\yeager.old.exe"
 Type: files; Name: "{app}\yeager.new.exe"
 Type: filesandordirs; Name: "{localappdata}\Yeager"
+; Appearance choices, saved by Cino-UI's bootstrap! (appearance.ini).
+Type: filesandordirs; Name: "{userappdata}\Yeager"

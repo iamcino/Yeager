@@ -2,7 +2,7 @@
 
 [English](DESIGN.md) · **Tiếng Việt**
 
-> Phiên bản 1.6.0 · Windows 11 x64 · Rust + Slint + WinDivert
+> Phiên bản 1.6.1 · Windows 11 x64 · Rust + Slint + WinDivert
 
 Tài liệu này mô tả cấu trúc của Yeager và các nguyên tắc mã nguồn tuân theo.
 Hướng dẫn cài đặt và sử dụng xem ở [README](../README.vi.md).
@@ -68,7 +68,8 @@ yeager/
 - Giao diện Slint gồm các trang Trang chính, Hệ thống, Engine, TCP, DNS và Giao
   diện; có chữ tiếng Việt và tiếng Anh.
 - Khung cửa sổ native do kit định nghĩa (`WindowShell`, `TitleBar`, `ResizeFrame`) với các nút thu nhỏ, phóng to, đóng cùng Windows Snap và Snap Layouts native.
-- Hai chủ đề Cino-UI, chọn ở trang Giao diện và lưu trong cấu hình: Cinder (mặc định, bề mặt đặc) và Liquid Glass (nền DWM `ClearGlass` sau các bề mặt trong mờ). Renderer phần mềm không có `backdrop-blur` trong app, nên thẻ kính giữ màu kính, viền và lớp bóng trên lớp mờ của DWM. Nền mờ thêm Mica cho Cinder khi DWM bo góc cửa sổ. Thiết lập giảm trong suốt và Tương phản cao của Windows chuyển kính sang bề mặt đặc.
+- Hai chủ đề Cino-UI, chọn ở trang Giao diện: Cinder (mặc định, bề mặt đặc) và Liquid Glass (nền DWM `ClearGlass` sau các bề mặt trong mờ). Renderer phần mềm không có `backdrop-blur` trong app, nên thẻ kính giữ màu kính, viền và lớp bóng trên lớp mờ của DWM. Nền mờ thêm Mica cho Cinder khi DWM bo góc cửa sổ. Thiết lập giảm trong suốt và Tương phản cao của Windows chuyển kính sang bề mặt đặc.
+- Giao diện đi qua `cino_ui::bootstrap!` của Cino-UI, cùng cách nối như các app khác trên bộ kit: nó nạp và lưu mọi lựa chọn ở trang Giao diện (chủ đề, sáng/tối, màu nhấn, kiểu và độ đục kính, kiểu biểu tượng, nền mờ, ngôn ngữ) trong `%APPDATA%\Yeager\appearance.ini`, và theo thiết lập trong suốt, chủ đề tương phản (`Theme.high-contrast`, `Theme.contrast-colors`) và cỡ chữ của Windows (`Theme.text-scale`, 100-225%), kiểm lại mỗi 3 giây. Khi người dùng chưa chọn ngôn ngữ thì theo Windows. Rust chỉ lo phần ngoài cửa sổ: `backdrop-changed` đặt lại nền DWM, `min-size-changed` đặt lại kích thước tối thiểu. Khi cỡ chữ lớn hơn, các chiều cao cố định cộng thêm `Theme.line-grow`, thanh bên rộng theo nhãn dài nhất, các thẻ Tổng quan ở Trang chính xếp một cột khi hai cột không còn vừa.
 - Menu system tray tùy biến (`tray-icon` + `muda`); đóng cửa sổ (nút đóng, `Alt+F4`, hoặc system menu) sẽ ẩn xuống khay, *Thoát* mới tắt hẳn.
 - Thao tác lâu chạy ở luồng nền rồi báo kết quả về luồng giao diện.
 - Khi thoát: dừng engine, khôi phục thiết lập TCP, tắt DoH.

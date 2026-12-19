@@ -2,7 +2,7 @@
 
 **English** · [Tiếng Việt](DESIGN.vi.md)
 
-> Version 1.6.0 · Windows 11 x64 · Rust + Slint + WinDivert
+> Version 1.6.1 · Windows 11 x64 · Rust + Slint + WinDivert
 
 This document describes how Yeager is put together and the rules the code
 follows. For installing and using the app, see the [README](../README.md).
@@ -68,7 +68,8 @@ yeager/
 - Slint UI with pages Home, System, Engine, TCP, DNS and Appearance;
   Vietnamese and English text.
 - Kit-defined native window frame (`WindowShell`, `TitleBar`, `ResizeFrame`) with minimize, maximize, and close buttons plus native Windows Snap and Snap Layouts.
-- Two Cino-UI themes, picked on the Appearance page and saved in the config: Cinder (default, solid) and Liquid Glass (DWM `ClearGlass` backdrop behind see-through surfaces). The software renderer has no in-app `backdrop-blur`, so glass cards keep their tint, rim and sheen over the DWM blur. The frosted background adds Mica under Cinder on a DWM-rounded frame. Windows' reduce-transparency and High Contrast settings switch glass to solid surfaces.
+- Two Cino-UI themes, picked on the Appearance page: Cinder (default, solid) and Liquid Glass (DWM `ClearGlass` backdrop behind see-through surfaces). The software renderer has no in-app `backdrop-blur`, so glass cards keep their tint, rim and sheen over the DWM blur. The frosted background adds Mica under Cinder on a DWM-rounded frame. Windows' reduce-transparency and High Contrast settings switch glass to solid surfaces.
+- Appearance goes through Cino-UI's `cino_ui::bootstrap!`, the same wiring as the other apps on the kit: it loads and saves every Appearance choice (theme, light/dark, accent, glass style and opacity, icon style, frosted background, language) in `%APPDATA%\Yeager\appearance.ini`, and follows Windows' transparency setting, contrast themes (`Theme.high-contrast`, `Theme.contrast-colors`) and text size (`Theme.text-scale`, 100-225%), checked again every 3 seconds. Until the user picks a language it follows Windows. Rust only reacts outside the window: `backdrop-changed` re-applies the DWM backdrop and `min-size-changed` the native minimum size. With a larger text size, fixed row heights add `Theme.line-grow`, the sidebar widens to its longest label, and the Home overview cards stack in one column when the two columns no longer fit.
 - Custom system tray menu (`tray-icon` + `muda`); closing the window (caption button, `Alt+F4`, or system menu) hides it to the tray, and *Quit* exits.
 - Long operations run on background threads and report back to the UI thread.
 - On exit: stop the engine, restore TCP settings, disable DoH.

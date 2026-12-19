@@ -280,23 +280,13 @@ pub struct Config {
     pub doh_http3: bool,
     pub connect_on_launch: bool,
     pub launch_at_login: bool,
-    pub dark: bool,
-    /// Accent color as `#rrggbb`.
-    pub accent: String,
-    /// Cino-UI theme: 0 Cinder (default), 1 Liquid Glass.
-    pub theme_family: u8,
-    /// Liquid Glass style: 0 Regular, 1 Clear, 2 Crystal.
-    pub glass_style: u8,
-    /// Liquid Glass sidebar icon style: 0 Line, 1 Clear (default), 2 Color.
-    pub glass_icon_style: u8,
-    /// Liquid Glass opacity in percent (0 to 100).
-    pub glass_opacity: u8,
-    /// Frosted background: denser glass in Liquid Glass, Mica in Cinder.
-    pub frosted: bool,
+    // The Appearance choices (theme, light/dark, accent, glass style and
+    // opacity, icon style, frosted background, language) are saved by
+    // Cino-UI's `bootstrap!` in its own `appearance.ini`, as in the other
+    // apps on the kit. Their old keys in config.json are ignored on load and
+    // dropped on the next save.
     /// Look for a new release at start and every few hours.
     pub check_updates: bool,
-    /// UI language; `None` until the user picks one, then follows Windows.
-    pub language: Option<Language>,
     pub transport_profile: TransportProfile,
     /// Window size in logical pixels, as the user last left it.
     pub window_size: Option<[u32; 2]>,
@@ -363,15 +353,7 @@ impl Default for Config {
             doh_http3: true,
             connect_on_launch: true,
             launch_at_login: false,
-            dark: true,
-            accent: "#0a7aff".into(),
-            theme_family: 0,
-            glass_style: 0,
-            glass_icon_style: 1,
-            glass_opacity: 45,
-            frosted: false,
             check_updates: true,
-            language: None,
             transport_profile: TransportProfile::default(),
             window_size: None,
             compatibility_mode_enabled: true,
@@ -458,14 +440,17 @@ mod tests {
     }
 
     #[test]
-    fn theme_defaults_to_cinder_for_old_configs() {
-        // A config saved before Liquid Glass keeps today's look.
-        let cfg: Config = serde_json::from_str(r#"{"dark": false}"#).unwrap();
-        assert_eq!(cfg.theme_family, 0);
-        assert_eq!(cfg.glass_style, 0);
-        assert_eq!(cfg.glass_icon_style, 1);
-        assert_eq!(cfg.glass_opacity, 45);
-        assert!(!cfg.frosted);
+    fn old_appearance_keys_still_load() {
+        // A config saved before appearance moved to Cino-UI's appearance.ini
+        // still loads; its appearance keys are ignored and the rest is kept.
+        let cfg: Config = serde_json::from_str(
+            r##"{"dark": false, "accent": "#34c759", "theme_family": 1, "glass_style": 2,
+                "glass_icon_style": 0, "glass_opacity": 80, "frosted": true,
+                "language": "en", "tcp_enabled": false}"##,
+        )
+        .unwrap();
+        let same: Config = serde_json::from_str(r#"{"tcp_enabled": false}"#).unwrap();
+        assert_eq!(cfg, same);
     }
 
     #[test]
