@@ -8,10 +8,14 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-20
+
 ### Added
 - Yeager follows Windows contrast themes (Settings > Accessibility > Contrast themes): every page then uses only the colours of your chosen theme.
 - Yeager follows Windows text size (Settings > Accessibility > Text size), up to 225%: rows, the sidebar and the buttons grow with the text instead of cutting it off, and the Home overview cards stack in one column when two no longer fit.
 - Screen readers name the power button, the Split DNS switches and the ad blocking switch.
+- The Yeager and ad blocking logos follow the theme: a light tile in light mode, the glass tile in Liquid Glass, and the system colours in a contrast theme.
+- The tray icon follows the taskbar colour: on a light taskbar it gets a light tile and a dark wing tip, and it switches within a couple of seconds when you change Windows mode.
 
 ### Changed
 - Updated Cino-UI to 0.11.0: smoother curved edges, accent colours and status text that are easier to read in both light and dark mode, full keyboard use of dialogs, and the Windows 11 type sizes (page titles a little smaller, group titles a little larger).
@@ -417,7 +421,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/iamcino/Yeager/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/iamcino/Yeager/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/iamcino/Yeager/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/iamcino/Yeager/compare/v1.4.0...v1.5.0

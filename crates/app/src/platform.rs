@@ -26,14 +26,28 @@ pub struct TrayState {
     quit: MenuItem,
     /// What the menu and tooltip last showed, to update them on change.
     shown: RefCell<Option<Shown>>,
-    /// What the icon last showed: lit in this accent while on, and whether it
-    /// carries the update badge. Kept apart from `shown` because setting the
-    /// icon fails while the taskbar is not up yet (start with Windows), and
-    /// must then be retried until it sticks.
-    icon: RefCell<Option<(Option<slint::Color>, bool)>>,
+    /// What the icon last showed: lit in this accent while on, whether it
+    /// carries the update badge, and whether it was drawn for a light
+    /// taskbar. Kept apart from `shown` because setting the icon fails while
+    /// the taskbar is not up yet (start with Windows), and must then be
+    /// retried until it sticks.
+    icon: RefCell<Option<TrayLook>>,
     /// When setting the icon last failed, to retry once a second, not every tick.
     icon_failed: Cell<Option<Instant>>,
+    /// Whether the taskbar is light (Windows mode under Personalisation >
+    /// Colours), and when that was last read: once every [`TASKBAR_POLL`],
+    /// not every 30 ms tick.
+    taskbar_light: Cell<bool>,
+    taskbar_read: Cell<Instant>,
 }
+
+/// What the tray icon shows: the accent its rim and wing light up in while
+/// Yeager is on, the update badge, and the taskbar it sits on.
+type TrayLook = (Option<slint::Color>, bool, bool);
+
+/// How often the taskbar colour is read again, so the icon follows a switch
+/// between light and dark Windows mode within a couple of seconds.
+const TASKBAR_POLL: Duration = Duration::from_secs(2);
 
 /// The state the tray reflects: on/off, theme, and every menu text (which
 /// already carry the language).
@@ -82,11 +96,25 @@ pub fn setup(ui: &MainWindow) -> Option<Rc<TrayState>> {
         // Left click opens the window; the menu belongs to the right click.
         .with_menu_on_left_click(false)
         .with_tooltip("Yeager")
-        .with_icon(tray_icon(None, false))
+        .with_icon(tray_icon(None, false, cino_ui::windows::taskbar_prefers_light()))
         .build()
         .ok()?;
 
-    let state = Rc::new(TrayState { tray, toggle, engine, tcp, dns, open, update, quit, shown: RefCell::new(None), icon: RefCell::new(None), icon_failed: Cell::new(None) });
+    let state = Rc::new(TrayState {
+        tray,
+        toggle,
+        engine,
+        tcp,
+        dns,
+        open,
+        update,
+        quit,
+        shown: RefCell::new(None),
+        icon: RefCell::new(None),
+        icon_failed: Cell::new(None),
+        taskbar_light: Cell::new(cino_ui::windows::taskbar_prefers_light()),
+        taskbar_read: Cell::new(Instant::now()),
+    });
 
     // Poll the tray/menu channels on the UI thread.
     let w = ui.as_weak();
@@ -147,10 +175,14 @@ fn pump(w: &Weak<MainWindow>, st: &TrayState) {
     // the tray, and a green arrow shows when an update is out. Only recorded
     // once Windows took it: at logon the taskbar may not exist yet, and the
     // tray re-adds whatever icon it last accepted when the taskbar appears.
-    let icon = (now.active.then_some(now.accent), now.update);
+    if st.taskbar_read.get().elapsed() >= TASKBAR_POLL {
+        st.taskbar_light.set(cino_ui::windows::taskbar_prefers_light());
+        st.taskbar_read.set(Instant::now());
+    }
+    let icon = (now.active.then_some(now.accent), now.update, st.taskbar_light.get());
     let retry = st.icon_failed.get().is_none_or(|at| at.elapsed() >= Duration::from_secs(1));
     if *st.icon.borrow() != Some(icon) && retry {
-        if st.tray.set_icon(Some(tray_icon(icon.0, icon.1))).is_ok() {
+        if st.tray.set_icon(Some(tray_icon(icon.0, icon.1, icon.2))).is_ok() {
             *st.icon.borrow_mut() = Some(icon);
             st.icon_failed.set(None);
         } else {
@@ -381,8 +413,10 @@ fn restore_and_focus_hwnd(hwnd: windows_sys::Win32::Foundation::HWND) {
 
 /// The tray icon at the small-icon size for the current DPI, with its rim lit
 /// and its wing recoloured in `glow` while Yeager is on, and a small green
-/// arrow top right when `update` is out.
-fn tray_icon(glow: Option<slint::Color>, update: bool) -> Icon {
+/// arrow top right when `update` is out. On a light taskbar the kit swaps the
+/// graphite tile for a light one and the wing's light tip for a dark one, as
+/// the in-app logo does in light mode.
+fn tray_icon(glow: Option<slint::Color>, update: bool, light_taskbar: bool) -> Icon {
     const BIN: &[u8] = include_bytes!("../../../assets/icons/tray.bin");
     let art = cino_ui::tray::TrayArt::parse(BIN).expect("tray.bin has icons");
     let frame = art.pick(cino_ui::windows::tray_icon_size());
@@ -396,7 +430,8 @@ fn tray_icon(glow: Option<slint::Color>, update: bool) -> Icon {
         },
         badge: update,
     };
-    Icon::from_rgba(frame.render(&look), frame.size as u32, frame.size as u32).expect("tray icon")
+    let taskbar = cino_ui::tray::Taskbar::from_light(light_taskbar);
+    Icon::from_rgba(frame.render_on(&look, taskbar), frame.size as u32, frame.size as u32).expect("tray icon")
 }
 
 /// Acceptance probe for the kit's fail-open contract: with
