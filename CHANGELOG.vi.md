@@ -8,6 +8,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-20
+
 ### Thêm mới
 - Yeager theo chủ đề tương phản của Windows (Cài đặt > Trợ năng > Chủ đề tương phản): mọi trang khi đó chỉ dùng màu của chủ đề bạn chọn.
 - Yeager theo cỡ chữ của Windows (Cài đặt > Trợ năng > Cỡ chữ), đến 225%: các hàng, thanh bên và nút lớn theo chữ thay vì cắt chữ, các thẻ Tổng quan ở Trang chính xếp thành một cột khi hai cột không còn vừa.
@@ -419,7 +421,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/iamcino/Yeager/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/iamcino/Yeager/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/iamcino/Yeager/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/iamcino/Yeager/compare/v1.4.0...v1.5.0
