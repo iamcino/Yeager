@@ -78,3 +78,5 @@ Filename: "{app}\{#AppExeName}"; Parameters: "--cleanup"; Flags: runhidden waitu
 Type: files; Name: "{app}\yeager.old.exe"
 Type: files; Name: "{app}\yeager.new.exe"
 Type: filesandordirs; Name: "{localappdata}\Yeager"
+; Appearance choices, saved by Cino-UI's bootstrap! (appearance.ini).
+Type: filesandordirs; Name: "{userappdata}\Yeager"

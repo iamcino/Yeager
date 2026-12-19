@@ -8,6 +8,16 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thêm mới
+- Yeager theo chủ đề tương phản của Windows (Cài đặt > Trợ năng > Chủ đề tương phản): mọi trang khi đó chỉ dùng màu của chủ đề bạn chọn.
+- Yeager theo cỡ chữ của Windows (Cài đặt > Trợ năng > Cỡ chữ), đến 225%: các hàng, thanh bên và nút lớn theo chữ thay vì cắt chữ, các thẻ Tổng quan ở Trang chính xếp thành một cột khi hai cột không còn vừa.
+- Trình đọc màn hình đọc được tên nút nguồn, các công tắc Tách DNS nội bộ và công tắc chặn quảng cáo.
+
+### Thay đổi
+- Cập nhật Cino-UI lên 0.11.0: mép cong mịn hơn, màu nhấn và chữ trạng thái dễ đọc hơn ở cả chế độ sáng lẫn tối, dùng được hộp thoại hoàn toàn bằng bàn phím, cỡ chữ theo Windows 11 (tiêu đề trang nhỏ hơn một chút, tiêu đề nhóm lớn hơn một chút).
+- Đóng hộp thoại cập nhật hoặc danh sách tên miền thì con trỏ bàn phím quay về nút đã mở nó.
+- Lựa chọn giao diện nay được lưu giống các app khác dùng Cino-UI, trong `%APPDATA%\Yeager\appearance.ini`. Sau khi cập nhật, Yeager mở với giao diện và ngôn ngữ mặc định, bạn chọn lại chủ đề, màu và ngôn ngữ ở trang Giao diện một lần.
+
 ## [1.6.1] - 2026-12-19
 
 ### Thay đổi
