@@ -32,7 +32,7 @@ component SidebarMenu inherits Rectangle {
     panel := Rectangle {
         x: 10px;
         y: 10px;
-        width: 228px;
+        width: root.width - 20px;
         height: parent.height - 20px;
         background: Theme.sidebar-bg;
         border-radius: Theme.r-hero;
@@ -55,7 +55,8 @@ component SidebarMenu inherits Rectangle {
 }
 
 component SidebarMenuItem inherits SidebarItem {
-    height: 38px;
+    // Grows with Windows "Text size", as the kit's own rows do.
+    height: 38px + Theme.line-grow;
 }
 
 // A small rounded label in the home hero: the ISP, the DNS in use, its ping.
@@ -66,7 +67,7 @@ component Chip inherits Rectangle {
     // Full width of the chip; a parent may set a narrower `width`, and the
     // text then ends in "…".
     out property <length> natural: row.preferred-width;
-    height: 26px;
+    height: 26px + Theme.line-grow;
     width: root.natural;
     border-radius: self.height / 2;
     background: Theme.group-alt;
@@ -101,7 +102,7 @@ component HeroChips {
     in property <string> ping;
     in property <string> block;
     property <length> gap: 6px;
-    property <length> line-h: 26px;
+    property <length> line-h: 26px + Theme.line-grow;
     // Width of each chip, 0 when hidden.
     property <length> w1: root.isp != "" ? min(c1.natural, root.width) : 0;
     property <length> w2: min(c2.natural, root.width);
@@ -205,7 +206,11 @@ export component MainWindow inherits Window {
     // Narrowest window that keeps a full IPv6 address on one line in the
     // Home Network card: sidebar, page gutters, the left card column at
     // `home-left-min`, the gap, and the right column at `net-card-min`.
-    out property <float> min-width-px: max(760px, root.side-w + 2 * Theme.sp-6 + root.home-left-min + Theme.sp-3 + root.net-card-min) / 1px;
+    // With a larger Windows text size the Overview cards stack in one column
+    // (see `cards`), so only the Network card alone has to fit; at 100% the
+    // two columns still fit side by side as before.
+    out property <float> min-width-px: max(760px, root.side-w + 2 * Theme.sp-6
+        + max(root.home-left-min + Theme.sp-3 + root.net-card-base, root.net-card-min)) / 1px;
     out property <float> min-height-px: 540;
     // Measured, not fixed, so it follows the font: the widest IPv6 the card
     // can show is a global address (2000::/3) with eight four-digit groups of
@@ -217,6 +222,15 @@ export component MainWindow inherits Window {
     net6-digits := Text { visible: false; text: "IPv6 2444:4444:4444:4444:4444:4444:4444:4444"; font-size: Theme.fs-sub; }
     net6-letters := Text { visible: false; text: "IPv6 2ddd:dddd:dddd:dddd:dddd:dddd:dddd:dddd"; font-size: Theme.fs-sub; }
     net-refresh := Text { visible: false; text: "↻"; font-size: Theme.fs-title; }
+    // The same card at 100% text size, for the two-column minimum.
+    property <float> text-scale: clamp(Theme.text-scale, 1.0, 2.25);
+    property <length> net-card-base: max(net6-digits-base.preferred-width, net6-letters-base.preferred-width)
+        + 2 * Theme.sp-4 + 20px + 2 * Theme.sp-3 + net-refresh-base.preferred-width + 2px;
+    net6-digits-base := Text { visible: false; text: net6-digits.text; font-size: Theme.fs-sub / root.text-scale; }
+    net6-letters-base := Text { visible: false; text: net6-letters.text; font-size: Theme.fs-sub / root.text-scale; }
+    net-refresh-base := Text { visible: false; text: net-refresh.text; font-size: Theme.fs-title / root.text-scale; }
+    // Home's column: wide enough for the Network card at any text size.
+    property <length> home-column: max(Theme.content-max, root.net-card-min);
 
     // One frame value drives all kit surfaces, including the non-native fallback.
     in property <WindowFrame> frame: {
@@ -410,14 +424,40 @@ export component MainWindow inherits Window {
     callback set-check-updates(bool);
 
     in-out property <int> page: 0;
-    // Width of the sidebar column (panel 228px plus 10px insets).
-    property <length> side-w: 248px;
+    // Width of the sidebar column (panel 228px plus 10px insets). It widens
+    // with Windows "Text size" so the longest entry is not cut: 116px is
+    // what a row needs besides its label (insets, padding, icon, dot).
+    property <length> side-w: max(248px, nav-longest.preferred-width + 116px);
+    nav-longest := Text {
+        visible: false;
+        text: Lang.t("Chặn quảng cáo", "Appearance");
+        font-size: Theme.fs-body;
+        font-weight: 600;
+    }
     property <[string]> page-titles: [
         Lang.t("Trang chính", "Home"), Lang.t("Chung", "General"), "Engine", "TCP", "DNS",
         Lang.t("Giao diện", "Appearance"), Lang.t("Giấy phép", "License"), Lang.t("Chặn quảng cáo", "Ad blocking"),
     ];
     // Status changes from Rust show as a short toast instead of a footer.
     changed log => { toast.shown = true; }
+
+    // Focus goes back to the button that opened the update dialog or the
+    // domain sheet when it closes (WCAG 2.4.3; the kit leaves this to the
+    // app). 0 nothing to return to (opened from the sidebar, the tray or an
+    // automatic check), 1 General > Update, 2 Engine > Skipped domains
+    // "Manage", 3 Engine > Picked domains "Manage". Closing bumps
+    // `focus-back`, and the opener whose number is `focus-back-to` takes the
+    // focus.
+    property <int> overlay-opener: 0;
+    property <int> focus-back: 0;
+    property <int> focus-back-to: 0;
+    function return-focus() {
+        root.focus-back-to = root.overlay-opener;
+        root.overlay-opener = 0;
+        root.focus-back += 1;
+    }
+    changed update-dialog => { if (root.update-dialog == 0) { root.return-focus(); } }
+    changed domain-sheet => { if (root.domain-sheet == 0) { root.return-focus(); } }
     property <string> profile-name: [Lang.t("Tự động", "Auto"), Lang.t("Nhanh", "Fast"), Lang.t("Tăng cường", "Hardened"), Lang.t("Chỉ quan sát", "Observe only")][root.transport-profile];
     property <string> doh-name: (root.doh-provider == 0 ? "Cloudflare" : root.doh-provider == 1 ? "Google" : root.doh-provider == 2 ? "AdGuard" : root.doh-provider == 3 ? "Quad9" : root.doh-provider == 4 ? "Control D" : root.doh-provider == 5 ? "OpenDNS" : Lang.t("DNS tự động", "Auto DNS"));
 
@@ -440,6 +480,7 @@ export component MainWindow inherits Window {
             menu := SidebarMenu {
                 x: 0px;
                 y: 0px;
+                width: root.side-w;
                 height: parent.height;
                 drag => { root.drag-window(); }
 
@@ -500,7 +541,7 @@ export component MainWindow inherits Window {
                 // A newer version is out: one click offers it.
                 Rectangle {
                     visible: root.update-version != "";
-                    height: self.visible ? 34px : 0px;
+                    height: self.visible ? 34px + Theme.line-grow : 0px;
                     border-radius: Theme.r-control;
                     background: update-ta.has-hover ? Theme.success.transparentize(0.75) : Theme.success.transparentize(0.85);
                     HorizontalLayout {
@@ -513,19 +554,22 @@ export component MainWindow inherits Window {
                             color: Theme.success-text;
                         }
                     }
+                    accessible-role: button;
+                    accessible-label: Lang.t("Có bản mới ", "New version ") + root.update-version;
+                    accessible-action-default => { root.update-dialog = 1; }
                     update-ta := TouchArea { clicked => { root.update-dialog = 1; } }
                 }
 
                 // Foot: the version, quiet, below everything else. The author is on
                 // the General page.
                 HorizontalLayout {
-                    height: 28px;
+                    height: 28px + Theme.line-grow;
                     padding-left: 12px;
                     padding-top: 6px;
                     Text {
                         text: root.version == "" ? "" : Lang.t("Phiên bản ", "Version ") + root.version;
                         font-size: Theme.fs-caption;
-                        color: Theme.label3;
+                        color: Theme.label2;
                         vertical-alignment: center;
                         overflow: elide;
                     }
@@ -543,6 +587,7 @@ export component MainWindow inherits Window {
                             width: parent.width;
                             height: parent.height;
                             top-inset: Theme.sp-3;
+                            column-max: root.home-column;
                             VerticalLayout {
                                 spacing: Theme.sp-4;
                                 // Hero: the one switch that matters, its state
@@ -551,7 +596,7 @@ export component MainWindow inherits Window {
                                     background: Theme.group;
                                     border-radius: Theme.r-hero;
                                     border-width: 1px;
-                                    border-color: root.engine-active ? Theme.accent.transparentize(0.6) : Theme.separator;
+                                    border-color: root.engine-active ? Theme.accent-fill.transparentize(0.6) : Theme.separator;
                                     HorizontalLayout {
                                         padding: Theme.sp-6;
                                         padding-left: Theme.sp-4;
@@ -559,6 +604,7 @@ export component MainWindow inherits Window {
                                         VerticalLayout {
                                             alignment: center;
                                             PowerButton {
+                                                label: "Yeager";
                                                 active: root.engine-active;
                                                 clicked => { root.toggle-engine(!root.engine-active); }
                                             }
@@ -619,15 +665,24 @@ export component MainWindow inherits Window {
                                 GroupHeading { text: Lang.t("Tổng quan", "Overview"); }
                                 cards := VerticalLayout {
                                     spacing: Theme.sp-3;
-                                    // The right column is at least as wide as the
-                                    // Network card needs for a full IPv6 on one
-                                    // line; the left column takes the rest.
+                                    // Two columns while both fit: the right column is at
+                                    // least as wide as the Network card needs for a full
+                                    // IPv6 on one line, the left column takes the rest but
+                                    // no less than home-left-min. With a larger Windows
+                                    // text size they no longer fit, and the cards stack in
+                                    // one column at full width.
+                                    property <bool> stacked: self.width < root.home-left-min + Theme.sp-3 + root.net-card-min;
                                     property <length> right: max(root.net-card-min, (self.width - Theme.sp-3) / 2);
                                     property <length> left: self.width - Theme.sp-3 - self.right;
-                                    HorizontalLayout {
-                                        spacing: Theme.sp-3;
-                                        SummaryCard {
-                                            width: cards.left;
+                                    Rectangle {
+                                        height: cards.stacked
+                                            ? card-engine.preferred-height + Theme.sp-3 + card-dns.preferred-height
+                                            : max(card-engine.preferred-height, card-dns.preferred-height);
+                                        card-engine := SummaryCard {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: cards.stacked ? parent.width : cards.left;
+                                            height: cards.stacked ? self.preferred-height : parent.height;
                                             icon: Icons.pack-shield;
                                             title: "Engine";
                                             detail: (root.scope == 0 ? Lang.t("Tất cả kết nối", "All connections") : Lang.t(root.hosts.length + " tên miền", root.hosts.length + (root.hosts.length == 1 ? " domain" : " domains"))) + " · " + root.profile-name;
@@ -635,8 +690,11 @@ export component MainWindow inherits Window {
                                             badge-tone: root.game-protection ? BadgeTone.success : BadgeTone.neutral;
                                             clicked => { root.page = 2; }
                                         }
-                                        SummaryCard {
-                                            width: cards.right;
+                                        card-dns := SummaryCard {
+                                            x: cards.stacked ? 0px : cards.left + Theme.sp-3;
+                                            y: cards.stacked ? card-engine.height + Theme.sp-3 : 0px;
+                                            width: cards.stacked ? parent.width : cards.right;
+                                            height: cards.stacked ? self.preferred-height : parent.height;
                                             icon: Icons.pack-globe;
                                             title: "DNS";
                                             detail: root.doh-enabled
@@ -647,10 +705,15 @@ export component MainWindow inherits Window {
                                             clicked => { root.page = 4; }
                                         }
                                     }
-                                    HorizontalLayout {
-                                        spacing: Theme.sp-3;
-                                        SummaryCard {
-                                            width: cards.left;
+                                    Rectangle {
+                                        height: cards.stacked
+                                            ? card-tcp.preferred-height + Theme.sp-3 + card-net.preferred-height
+                                            : max(card-tcp.preferred-height, card-net.preferred-height);
+                                        card-tcp := SummaryCard {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: cards.stacked ? parent.width : cards.left;
+                                            height: cards.stacked ? self.preferred-height : parent.height;
                                             icon: Icons.pack-bolt;
                                             title: "TCP";
                                             detail: root.congestion.to-uppercase() + " · " + (root.low-latency ? Lang.t("Độ trễ thấp bật", "Low latency on") : Lang.t("Độ trễ thấp tắt", "Low latency off"));
@@ -658,8 +721,11 @@ export component MainWindow inherits Window {
                                             badge-tone: root.tcp-enabled ? BadgeTone.success : BadgeTone.neutral;
                                             clicked => { root.page = 3; }
                                         }
-                                        SummaryCard {
-                                            width: cards.right;
+                                        card-net := SummaryCard {
+                                            x: cards.stacked ? 0px : cards.left + Theme.sp-3;
+                                            y: cards.stacked ? card-tcp.height + Theme.sp-3 : 0px;
+                                            width: cards.stacked ? parent.width : cards.right;
+                                            height: cards.stacked ? self.preferred-height : parent.height;
                                             icon: Icons.pack-network;
                                             title: Lang.t("Mạng", "Network");
                                             detail: "IPv4 " + root.net-public4 + "\nIPv6 " + root.net-public6;
@@ -707,8 +773,11 @@ export component MainWindow inherits Window {
                                             text: root.update-version != "" ? Lang.t("Cập nhật", "Update") : Lang.t("Kiểm tra", "Check");
                                             primary: root.update-version != "";
                                             enabled: !root.update-busy;
+                                            property <int> focus-ticket: root.focus-back-to == 1 ? root.focus-back : 0;
+                                            changed focus-ticket => { if (self.focus-ticket > 0) { self.take-focus(); } }
                                             clicked => {
                                                 if (root.update-version != "") {
+                                                    root.overlay-opener = 1;
                                                     root.update-dialog = 1;
                                                 } else {
                                                     root.check-update();
@@ -785,7 +854,7 @@ export component MainWindow inherits Window {
                                         Text {
                                             text: Lang.t("Phát triển bởi Cino", "Made by Cino");
                                             font-size: Theme.fs-caption;
-                                            color: Theme.label3;
+                                            color: Theme.label2;
                                             horizontal-alignment: center;
                                         }
                                     }
@@ -868,7 +937,12 @@ export component MainWindow inherits Window {
                                             : Lang.t(root.excluded-domains.length + " tên miền, luôn đi thẳng", root.excluded-domains.length + (root.excluded-domains.length == 1 ? " domain" : " domains") + ", always straight through");
                                         PillButton {
                                             text: Lang.t("Quản lý", "Manage");
-                                            clicked => { root.domain-sheet = 1; }
+                                            property <int> focus-ticket: root.focus-back-to == 2 ? root.focus-back : 0;
+                                            changed focus-ticket => { if (self.focus-ticket > 0) { self.take-focus(); } }
+                                            clicked => {
+                                                root.overlay-opener = 2;
+                                                root.domain-sheet = 1;
+                                            }
                                         }
                                     }
                                 }
@@ -880,7 +954,8 @@ export component MainWindow inherits Window {
                                             ? Lang.t("Mọi kết nối web đi qua engine", "Every web connection goes through the engine")
                                             : Lang.t("Chỉ các tên miền bạn chọn", "Only the domains you pick");
                                         Segmented {
-                                            width: 240px;
+                                            // Grows with the text size, as the kit's own minimum does.
+                                            width: 240px * (Theme.fs-body / 14px);
                                             options: [Lang.t("Tất cả", "All"), Lang.t("Tên miền đã chọn", "Picked domains")];
                                             current: root.scope;
                                             selected(i) => { root.set-scope(i); }
@@ -893,7 +968,12 @@ export component MainWindow inherits Window {
                                             subtitle: Lang.t(root.hosts.length + " tên miền", root.hosts.length + (root.hosts.length == 1 ? " domain" : " domains"));
                                             PillButton {
                                                 text: Lang.t("Quản lý", "Manage");
-                                                clicked => { root.domain-sheet = 2; }
+                                                property <int> focus-ticket: root.focus-back-to == 3 ? root.focus-back : 0;
+                                                changed focus-ticket => { if (self.focus-ticket > 0) { self.take-focus(); } }
+                                                clicked => {
+                                                    root.overlay-opener = 3;
+                                                    root.domain-sheet = 2;
+                                                }
                                             }
                                         }
                                     }
@@ -1279,6 +1359,7 @@ export component MainWindow inherits Window {
                                         tone: root.split-lan-tone == 1 ? BadgeTone.success : (root.split-lan-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
                                     }
                                     Switch {
+                                        accessible-label: Lang.t("DNS mạng nhà (LAN)", "Home network (LAN)");
                                         checked <=> root.dns-split-lan-enabled;
                                         toggled(v) => { root.set-dns-split-lan(v); }
                                     }
@@ -1289,7 +1370,7 @@ export component MainWindow inherits Window {
                                         ? root.dns-lan-custom-error
                                         : Lang.t("Để trống để tự tìm", "Leave blank to find it automatically");
                                     TextField {
-                                        width: 170px;
+                                        width: 170px * (Theme.fs-body / 14px);
                                         placeholder: root.dns-lan-custom-placeholder;
                                         text <=> root.dns-lan-custom-server;
                                         accepted(v) => { root.save-dns-lan-custom(v); }
@@ -1308,6 +1389,7 @@ export component MainWindow inherits Window {
                                         tone: root.split-netbird-tone == 1 ? BadgeTone.success : (root.split-netbird-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
                                     }
                                     Switch {
+                                        accessible-label: "NetBird DNS";
                                         checked <=> root.dns-split-netbird-enabled;
                                         toggled(v) => { root.set-dns-split-netbird(v); }
                                     }
@@ -1321,6 +1403,7 @@ export component MainWindow inherits Window {
                                         tone: root.split-tailscale-tone == 1 ? BadgeTone.success : (root.split-tailscale-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
                                     }
                                     Switch {
+                                        accessible-label: "Tailscale DNS";
                                         checked <=> root.dns-split-tailscale-enabled;
                                         toggled(v) => { root.set-dns-split-tailscale(v); }
                                     }
@@ -1445,7 +1528,7 @@ export component MainWindow inherits Window {
                                     border-radius: Theme.r-hero;
                                     background: Theme.group;
                                     border-width: 1px;
-                                    border-color: root.blocklist-enabled && root.doh-enabled ? Theme.accent.with-alpha(0.55) : Theme.separator;
+                                    border-color: root.blocklist-enabled && root.doh-enabled ? Theme.accent-fill.with-alpha(0.55) : Theme.separator;
                                     ab-hero := HorizontalLayout {
                                         padding: Theme.sp-4;
                                         spacing: Theme.sp-4;
@@ -1486,6 +1569,7 @@ export component MainWindow inherits Window {
                                         if root.doh-enabled: VerticalLayout {
                                             alignment: center;
                                             Switch {
+                                                accessible-label: Lang.t("Chặn quảng cáo", "Ad blocking");
                                                 checked: root.blocklist-enabled;
                                                 toggled(v) => {
                                                     root.blocklist-enabled = v;
@@ -1548,7 +1632,7 @@ export component MainWindow inherits Window {
                                     text: Lang.t("Trình duyệt bật “DNS bảo mật” riêng sẽ đi vòng qua Yeager. Danh sách chặn do HaGeZi duy trì, giấy phép GPL-3.0.", "A browser with its own “secure DNS” on goes around Yeager. Blocklists maintained by HaGeZi, GPL-3.0.");
                                     font-size: Theme.fs-caption;
                                     line-height-factor: Theme.lh-sub;
-                                    color: Theme.label3;
+                                    color: Theme.label2;
                                     wrap: word-wrap;
                                 }
                             }
@@ -1575,7 +1659,7 @@ export component MainWindow inherits Window {
                 // The license is a sub-page of General: "Chung › Giấy phép".
                 title-parent: root.page == 6 ? root.page-titles[1] : "";
                 title-alignment: TextHorizontalAlignment.left;
-                title-inset: root.side-w + max(Theme.sp-6, (parent.width - root.side-w - Theme.content-max) / 2);
+                title-inset: root.side-w + max(Theme.sp-6, (parent.width - root.side-w - (root.page == 0 ? root.home-column : Theme.content-max)) / 2);
                 title-size: Theme.fs-title;
                 title-weight: 700;
                 maximize => { root.maximize-window(); }

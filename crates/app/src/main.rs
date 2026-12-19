@@ -166,10 +166,38 @@ fn apply_theme_to_ui(ui: &MainWindow, cfg: &Config) {
     theme.set_glass_icon_style(i32::from(cfg.glass_icon_style.min(2)));
     theme.set_glass_opacity(f32::from(cfg.glass_opacity.min(100)) / 100.0);
     theme.set_frosted(cfg.frosted);
-    // Windows' "Transparency effects" off or High Contrast on: glass drops the
-    // see-through look for solid, high-contrast surfaces.
-    #[cfg(windows)]
-    theme.set_reduced_transparency(cino_ui::windows::should_reduce_transparency());
+    apply_os_settings(ui, cino_ui::accessibility::os_settings());
+}
+
+/// The Windows accessibility settings the kit follows: "Transparency
+/// effects" off (glass and Mica turn solid), a contrast theme (the kit paints
+/// only with the system palette) and "Text size" (every font grows, rows grow
+/// with it). Elsewhere `os_settings()` gives the defaults.
+fn apply_os_settings(ui: &MainWindow, os: cino_ui::accessibility::OsSettings) {
+    let theme = ui.global::<Theme>();
+    theme.set_reduced_transparency(os.reduced_transparency);
+    match os.contrast {
+        Some(palette) => {
+            theme.set_contrast_colors(cino_ui::contrast_colors!(ContrastColors, palette));
+            theme.set_high_contrast(true);
+        }
+        None => theme.set_high_contrast(false),
+    }
+    theme.set_text_scale(os.text_scale);
+}
+
+/// Follows changes to those settings while Yeager runs (checked every few
+/// seconds): the backdrop and the window's minimum size follow too, since
+/// larger text widens the Home page. Keep the timer alive.
+fn watch_os_settings(ui: &MainWindow) -> slint::Timer {
+    let w = ui.as_weak();
+    cino_ui::prefs::watch_os(cino_ui::accessibility::os_settings(), move |os| {
+        let Some(ui) = w.upgrade() else { return };
+        apply_os_settings(&ui, os);
+        #[cfg(windows)]
+        platform::apply_backdrop(&ui);
+        ensure_valid_window_size(&ui);
+    })
 }
 
 /// Glass opacity as the whole percent the config keeps.
@@ -1408,6 +1436,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     ui.show()?;
     ensure_valid_window_size(&ui);
+    let os_watch = watch_os_settings(&ui);
     #[cfg(windows)]
     let frame_binding = platform::bind_frame(&ui);
     #[cfg(windows)]
@@ -1422,6 +1451,7 @@ fn main() -> Result<(), slint::PlatformError> {
         config::save(&cfg.borrow());
     }
     remember_window_size(&ui, &mut cfg.borrow_mut());
+    drop(os_watch);
     let _ = ui.hide();
     #[cfg(windows)]
     drop(frame_binding);

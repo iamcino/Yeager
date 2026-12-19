@@ -45,6 +45,16 @@ which remain under their own licenses. Full license texts are in the
 - **License:** SIL Open Font License 1.1. See
   [`licenses/OFL-1.1.txt`](licenses/OFL-1.1.txt).
 
+### Fluent UI System Icons
+
+- **Use:** the one-colour arrows and buttons inside Cino-UI controls (row
+  chevrons, close and remove buttons), shipped in the Cino-UI kit
+  (`ui/fluent.slint`) and embedded in the app
+- **Copyright:** © 2020 Microsoft Corporation
+- **License:** MIT. See
+  [`licenses/MIT-Fluent-UI-System-Icons.txt`](licenses/MIT-Fluent-UI-System-Icons.txt).
+- **Source:** <https://github.com/microsoft/fluentui-system-icons>
+
 ### Rust crates
 
 Yeager links a number of open-source Rust crates from
@@ -159,6 +169,15 @@ phần này giữ nguyên giấy phép riêng. Toàn văn giấy phép nằm tro
 - Bản quyền: © 2016 The Inter Project Authors (<https://github.com/rsms/inter>).
 - Giấy phép: SIL Open Font License 1.1. Xem
   [`licenses/OFL-1.1.txt`](licenses/OFL-1.1.txt).
+
+**Fluent UI System Icons**
+- Dùng cho: mũi tên và nút một màu bên trong các control của Cino-UI (mũi tên
+  cuối hàng, nút đóng và nút xóa), có sẵn trong bộ Cino-UI (`ui/fluent.slint`)
+  và nhúng trong app.
+- Bản quyền: © 2020 Microsoft Corporation.
+- Giấy phép: MIT. Xem
+  [`licenses/MIT-Fluent-UI-System-Icons.txt`](licenses/MIT-Fluent-UI-System-Icons.txt).
+- Mã nguồn: <https://github.com/microsoft/fluentui-system-icons>
 
 **Các thư viện Rust**
 

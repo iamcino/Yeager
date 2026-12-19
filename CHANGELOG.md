@@ -8,6 +8,15 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Yeager follows Windows contrast themes (Settings > Accessibility > Contrast themes): every page then uses only the colours of your chosen theme.
+- Yeager follows Windows text size (Settings > Accessibility > Text size), up to 225%: rows, the sidebar and the buttons grow with the text instead of cutting it off, and the Home overview cards stack in one column when two no longer fit.
+- Screen readers name the power button, the Split DNS switches and the ad blocking switch.
+
+### Changed
+- Updated Cino-UI to 0.11.0: smoother curved edges, accent colours and status text that are easier to read in both light and dark mode, full keyboard use of dialogs, and the Windows 11 type sizes (page titles a little smaller, group titles a little larger).
+- Closing the update dialog or a domain list puts the keyboard focus back on the button that opened it.
+
 ## [1.6.1] - 2026-12-19
 
 ### Changed
