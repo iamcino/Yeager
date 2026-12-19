@@ -90,7 +90,7 @@ mod tests {
 
         let mut cfg = Config { selected_hosts: vec!["example.com".into()], ..Config::default() };
         save_to(&path, &cfg).unwrap();
-        cfg.dark = false;
+        cfg.tcp_enabled = false;
         save_to(&path, &cfg).unwrap();
         assert_eq!(load_from(&path), cfg);
 
@@ -98,7 +98,7 @@ mod tests {
         std::fs::write(&path, "{\"scope\":").unwrap();
         let loaded = load_from(&path);
         assert_eq!(loaded.selected_hosts, vec!["example.com".to_string()]);
-        assert!(loaded.dark);
+        assert!(loaded.tcp_enabled);
 
         let _ = std::fs::remove_dir_all(dir);
     }

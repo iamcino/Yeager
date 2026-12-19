@@ -147,63 +147,11 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     ui.set_transport_profile(transport_profile_index(cfg.transport_profile));
     ui.set_connect_on_launch(cfg.connect_on_launch);
     ui.set_launch_login(cfg.launch_at_login);
-    ui.set_dark(cfg.dark);
-    if let Some(c) = cino_ui::color::parse_slint(&cfg.accent) {
-        ui.global::<Theme>().set_accent(c);
-    }
-    apply_theme_to_ui(ui, cfg);
     ui.set_check_updates(cfg.check_updates);
-    ui.set_english(lang::is_en());
 }
 
-/// The saved Cino-UI theme: Cinder or Liquid Glass, the glass style and
-/// opacity, and the frosted background. Out-of-range values fall back to
-/// Cinder and the Regular style.
-fn apply_theme_to_ui(ui: &MainWindow, cfg: &Config) {
-    let theme = ui.global::<Theme>();
-    theme.set_family(if cfg.theme_family == 1 { 1 } else { 0 });
-    theme.set_glass_style(i32::from(cfg.glass_style.min(2)));
-    theme.set_glass_icon_style(i32::from(cfg.glass_icon_style.min(2)));
-    theme.set_glass_opacity(f32::from(cfg.glass_opacity.min(100)) / 100.0);
-    theme.set_frosted(cfg.frosted);
-    apply_os_settings(ui, cino_ui::accessibility::os_settings());
-}
-
-/// The Windows accessibility settings the kit follows: "Transparency
-/// effects" off (glass and Mica turn solid), a contrast theme (the kit paints
-/// only with the system palette) and "Text size" (every font grows, rows grow
-/// with it). Elsewhere `os_settings()` gives the defaults.
-fn apply_os_settings(ui: &MainWindow, os: cino_ui::accessibility::OsSettings) {
-    let theme = ui.global::<Theme>();
-    theme.set_reduced_transparency(os.reduced_transparency);
-    match os.contrast {
-        Some(palette) => {
-            theme.set_contrast_colors(cino_ui::contrast_colors!(ContrastColors, palette));
-            theme.set_high_contrast(true);
-        }
-        None => theme.set_high_contrast(false),
-    }
-    theme.set_text_scale(os.text_scale);
-}
-
-/// Follows changes to those settings while Yeager runs (checked every few
-/// seconds): the backdrop and the window's minimum size follow too, since
-/// larger text widens the Home page. Keep the timer alive.
-fn watch_os_settings(ui: &MainWindow) -> slint::Timer {
-    let w = ui.as_weak();
-    cino_ui::prefs::watch_os(cino_ui::accessibility::os_settings(), move |os| {
-        let Some(ui) = w.upgrade() else { return };
-        apply_os_settings(&ui, os);
-        #[cfg(windows)]
-        platform::apply_backdrop(&ui);
-        ensure_valid_window_size(&ui);
-    })
-}
-
-/// Glass opacity as the whole percent the config keeps.
-fn opacity_percent(v: f32) -> u8 {
-    (v.clamp(0.0, 1.0) * 100.0).round() as u8
-}
+/// Where `bootstrap!` keeps the Appearance choices: `%APPDATA%\Yeager\appearance.ini`.
+const APP_ID: &str = "Yeager";
 
 fn main() -> Result<(), slint::PlatformError> {
     // Run by the uninstaller after it has closed the app: put back what Yeager
@@ -246,6 +194,16 @@ fn main() -> Result<(), slint::PlatformError> {
     #[cfg(windows)]
     cino_ui::windows::select_backend();
     let ui = MainWindow::new()?;
+    // Cino-UI wiring shared with the other apps on the kit: loads and saves
+    // the Appearance choices and follows Windows' transparency, contrast
+    // theme and text size. Before the window size below, which depends on
+    // the text size. Keep `kit` alive while the window runs.
+    let first_start = cino_ui::prefs::default_path(APP_ID).is_none_or(|p| !p.exists());
+    let kit = cino_ui::bootstrap!(ui, APP_ID);
+    // Until the user picks a language it follows Windows, as before.
+    if first_start {
+        ui.global::<Lang>().set_english(Language::system() == Language::En);
+    }
     let cfg = Rc::new(RefCell::new(config::load()));
     UI_CFG.with(|c| *c.borrow_mut() = Some(cfg.clone()));
     if let Some([width, height]) = cfg.borrow().window_size {
@@ -253,7 +211,7 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.window().set_size(slint::LogicalSize::new((width as f32).max(min_w), (height as f32).max(min_h)));
     }
     ensure_valid_window_size(&ui);
-    lang::set(cfg.borrow().language.unwrap_or_else(Language::system));
+    lang::set(if ui.global::<Lang>().get_english() { Language::En } else { Language::Vi });
 
     apply_config_to_ui(&ui, &cfg.borrow());
     // Load the blocklist on disk and keep it fresh (does nothing while off).
@@ -1192,96 +1150,31 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     // --- Appearance ---
+    // `bootstrap!` saves the choices; Rust follows them outside the window.
     {
-        let cfg = cfg.clone();
-        #[cfg(windows)]
         let w = ui.as_weak();
-        ui.on_set_dark(move |on| {
-            cfg.borrow_mut().dark = on;
-            config::save(&cfg.borrow());
-            // Mica and Liquid Glass both apply light/dark hints on the DWM backdrop.
-            #[cfg(windows)]
-            if let Some(ui) = w.upgrade() {
-                let theme = ui.global::<Theme>();
-                if theme.get_mica_active() || theme.get_family() == 1 {
-                    platform::apply_backdrop(&ui);
-                }
-            }
-        });
-    }
-    {
-        #[cfg(windows)]
-        let w = ui.as_weak();
-        let cfg = cfg.clone();
-        ui.on_set_family(move |i| {
-            cfg.borrow_mut().theme_family = if i == 1 { 1 } else { 0 };
-            config::save(&cfg.borrow());
+        ui.on_backdrop_changed(move || {
             #[cfg(windows)]
             if let Some(ui) = w.upgrade() {
                 platform::apply_backdrop(&ui);
             }
+            #[cfg(not(windows))]
+            let _ = &w;
         });
     }
     {
-        let cfg = cfg.clone();
-        ui.on_set_glass_style(move |i| {
-            cfg.borrow_mut().glass_style = i.clamp(0, 2) as u8;
-            config::save(&cfg.borrow());
-        });
-    }
-    {
-        let cfg = cfg.clone();
-        ui.on_set_glass_icon_style(move |i| {
-            cfg.borrow_mut().glass_icon_style = i.clamp(0, 2) as u8;
-            config::save(&cfg.borrow());
-        });
-    }
-    {
-        // The slider moves in 5% steps, so a drag writes the file at most a
-        // few times, and only when the percent really changes.
-        let cfg = cfg.clone();
-        ui.on_set_glass_opacity(move |v| {
-            let pct = opacity_percent(v);
-            if cfg.borrow().glass_opacity != pct {
-                cfg.borrow_mut().glass_opacity = pct;
-                config::save(&cfg.borrow());
-            }
-        });
-    }
-    {
-        #[cfg(windows)]
         let w = ui.as_weak();
-        let cfg = cfg.clone();
-        ui.on_set_frosted(move |on| {
-            cfg.borrow_mut().frosted = on;
-            config::save(&cfg.borrow());
-            #[cfg(windows)]
+        ui.on_min_size_changed(move || {
             if let Some(ui) = w.upgrade() {
-                platform::apply_backdrop(&ui);
+                ensure_valid_window_size(&ui);
             }
         });
     }
     {
         let w = ui.as_weak();
         let cfg = cfg.clone();
-        ui.on_set_accent(move |c| {
-            cfg.borrow_mut().accent = cino_ui::color::slint_to_hex(c);
-            config::save(&cfg.borrow());
-            if let Some(ui) = w.upgrade() {
-                ui.global::<Theme>().set_accent(c);
-            }
-        });
-    }
-
-    // --- Language ---
-    {
-        let w = ui.as_weak();
-        let cfg = cfg.clone();
-        ui.on_set_language(move |english| {
-            let language = if english { Language::En } else { Language::Vi };
-            lang::set(language);
-            cfg.borrow_mut().language = Some(language);
-            config::save(&cfg.borrow());
+        ui.on_language_changed(move |english| {
+            lang::set(if english { Language::En } else { Language::Vi });
             if let Some(ui) = w.upgrade() {
                 refresh_texts(&ui, &cfg.borrow());
             }
@@ -1436,7 +1329,6 @@ fn main() -> Result<(), slint::PlatformError> {
 
     ui.show()?;
     ensure_valid_window_size(&ui);
-    let os_watch = watch_os_settings(&ui);
     #[cfg(windows)]
     let frame_binding = platform::bind_frame(&ui);
     #[cfg(windows)]
@@ -1451,7 +1343,7 @@ fn main() -> Result<(), slint::PlatformError> {
         config::save(&cfg.borrow());
     }
     remember_window_size(&ui, &mut cfg.borrow_mut());
-    drop(os_watch);
+    drop(kit);
     let _ = ui.hide();
     #[cfg(windows)]
     drop(frame_binding);
@@ -2068,15 +1960,7 @@ fn restart_engine_if_active(ui: &MainWindow, cfg: &Config) {
 
 #[cfg(test)]
 mod tests {
-    use super::{opacity_percent, without_grade};
-
-    #[test]
-    fn glass_opacity_saves_as_whole_percent() {
-        assert_eq!(opacity_percent(0.45), 45);
-        assert_eq!(opacity_percent(0.049), 5);
-        assert_eq!(opacity_percent(-1.0), 0);
-        assert_eq!(opacity_percent(2.0), 100);
-    }
+    use super::without_grade;
 
     #[test]
     fn diagnosis_reason_drops_the_grade_sentence() {

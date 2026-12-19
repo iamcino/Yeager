@@ -16,6 +16,7 @@ All notable changes to Yeager are documented here. The format follows
 ### Changed
 - Updated Cino-UI to 0.11.0: smoother curved edges, accent colours and status text that are easier to read in both light and dark mode, full keyboard use of dialogs, and the Windows 11 type sizes (page titles a little smaller, group titles a little larger).
 - Closing the update dialog or a domain list puts the keyboard focus back on the button that opened it.
+- Appearance choices are now saved the same way as in the other apps built on Cino-UI, in `%APPDATA%\Yeager\appearance.ini`. After updating, Yeager opens with the default look and language, so pick your theme, colours and language again on the Appearance page once.
 
 ## [1.6.1] - 2026-12-19
 

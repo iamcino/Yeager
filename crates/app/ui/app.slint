@@ -2,7 +2,8 @@ import { Theme, Lang, WindowFrame } from "@cino-ui";
 import { Icons } from "@cino-ui";
 import { AppearanceGroup, Dialog, GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, TextField, ValueRow, LinkRow, PowerButton, FocusRing, InputModality, Motion, SidebarItem, SidebarSection, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Badge, BadgeTone, StatTile, SummaryCard, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
 import { BrandMark, BlockMark } from "brand.slint";
-export { Theme, Lang } from "@cino-ui";
+// `cino_ui::bootstrap!` in main.rs needs these three globals.
+export { Theme, Lang, AppearanceEvents } from "@cino-ui";
 
 // One address on the network card; long IPv6 addresses are cut with "…".
 component AddressRow inherits Row {
@@ -406,17 +407,18 @@ export component MainWindow inherits Window {
     callback open-repo(int);
     callback set-connect-on-launch(bool);
     callback set-launch-login(bool);
-    callback set-dark(bool);
-    // Cino-UI theme (index into Theme.families), Liquid Glass style and
-    // opacity, and the frosted background. Rust saves them and updates the
-    // DWM backdrop behind the window.
-    callback set-family(int);
-    callback set-glass-style(int);
-    callback set-glass-icon-style(int);
-    callback set-glass-opacity(float);
-    callback set-frosted(bool);
-    callback set-accent(color);
-    callback set-language(bool);
+    // The Appearance choices are loaded and saved by `cino_ui::bootstrap!`,
+    // which also follows Windows' transparency, contrast theme and text
+    // size. Rust only does what lives outside the window: the DWM backdrop
+    // (Mica under Cinder, ClearGlass under Liquid Glass), the window's
+    // minimum size, and the language of the tray and Rust-made messages.
+    callback backdrop-changed();
+    callback min-size-changed();
+    callback language-changed(bool);
+    property <string> backdrop-key: Theme.family + "/" + (Theme.frosted ? "f" : "")
+        + (Theme.dark ? "d" : "") + (Theme.reduced-transparency ? "r" : "");
+    changed backdrop-key => { root.backdrop-changed(); }
+    changed min-width-px => { root.min-size-changed(); }
     callback check-update();
     callback install-update();
     callback open-release-notes();
@@ -1503,14 +1505,7 @@ export component MainWindow inherits Window {
                                 AppearanceGroup {
                                     show-frosted: true;
                                     mica-available: root.frame.native && root.frame.smooth;
-                                    family-changed(i) => { root.set-family(i); }
-                                    glass-style-changed(i) => { root.set-glass-style(i); }
-                                    glass-icon-style-changed(i) => { root.set-glass-icon-style(i); }
-                                    glass-opacity-changed(v) => { root.set-glass-opacity(v); }
-                                    frosted-changed(on) => { root.set-frosted(on); }
-                                    dark-changed(on) => { root.set-dark(on); }
-                                    accent-picked(c) => { root.set-accent(c); }
-                                    language-changed(en) => { root.set-language(en); }
+                                    language-changed(en) => { root.language-changed(en); }
                                 }
                             }
                         }
