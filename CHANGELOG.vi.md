@@ -8,8 +8,13 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-19
+
 ### Thay đổi
 - Cập nhật Cino-UI lên phiên bản 0.10.0: vòng tròn ở ô màu và nút chọn mịn hơn, biểu tượng Liquid Glass rõ nét hơn và thanh bên gọn gàng hơn.
+
+### Sửa lỗi
+- Sửa lỗi Gemini Desktop bị chặn đăng nhập, tín hiệu kết nối và thông báo đẩy: các tên miền Google của ứng dụng nay đi thẳng như các dịch vụ AI khác.
 
 ## [1.6.0] - 2026-12-18
 
@@ -402,7 +407,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/iamcino/Yeager/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/iamcino/Yeager/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/iamcino/Yeager/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/iamcino/Yeager/compare/v1.3.9...v1.4.0

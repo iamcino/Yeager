@@ -8,8 +8,13 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-19
+
 ### Changed
 - Updated Cino-UI to 0.10.0: smoother circles on colour swatches and radio buttons, crisper Liquid Glass icons and a polished sidebar.
+
+### Fixed
+- Fixed Gemini Desktop sign-in, signaling and push notifications being blocked: its Google domains now pass through like other AI services.
 
 ## [1.6.0] - 2026-12-18
 
@@ -402,7 +407,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/iamcino/Yeager/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/iamcino/Yeager/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/iamcino/Yeager/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/iamcino/Yeager/compare/v1.3.9...v1.4.0

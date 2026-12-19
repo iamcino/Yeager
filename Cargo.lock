@@ -1984,7 +1984,7 @@ dependencies = [
 
 [[package]]
 name = "hange"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "common",
  "futures-util",
@@ -2881,7 +2881,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "levi"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "common",
  "embed-resource",
@@ -6535,7 +6535,7 @@ checksum = "ac366ea532fa8ee6a992cec9dea525b1dc284e69702f36c2ab5fbebadc81ec86"
 
 [[package]]
 name = "yeager"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "cino-ui",
  "common",
