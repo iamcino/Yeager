@@ -8,6 +8,9 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thay đổi
+- Cập nhật Cino-UI lên phiên bản 0.10.0: vòng tròn ở ô màu và nút chọn mịn hơn, biểu tượng Liquid Glass rõ nét hơn và thanh bên gọn gàng hơn.
+
 ## [1.6.0] - 2026-12-18
 
 ### Thêm

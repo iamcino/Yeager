@@ -8,6 +8,9 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Updated Cino-UI to 0.10.0: smoother circles on colour swatches and radio buttons, crisper Liquid Glass icons and a polished sidebar.
+
 ## [1.6.0] - 2026-12-18
 
 ### Added
