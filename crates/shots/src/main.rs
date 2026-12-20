@@ -73,6 +73,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ui.global::<Lang>().set_english(v.english);
             sample(&ui, page);
             ui.show()?;
+            // Switching the language changes `log`, which pops the status
+            // toast for 3 s: let it time out and fade before the shot.
+            let end = std::time::Instant::now() + std::time::Duration::from_millis(3600);
+            while std::time::Instant::now() < end {
+                slint::platform::update_timers_and_animations();
+                std::thread::sleep(std::time::Duration::from_millis(16));
+            }
             let path = dir.join(v.file_name(screen));
             let mut m = meta.with(v, width, height, scale);
             m.screen = screen.into();
