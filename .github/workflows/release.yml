@@ -158,6 +158,13 @@ jobs:
             $lines += "$hash  $name"
           }
           ($lines -join "`n") + "`n" | Set-Content -Path dist/SHA256SUMS.txt -NoNewline
+          # The stable permalink asset: the signed installer under one name
+          # that never changes, so releases/latest/download/yeager-setup.exe
+          # keeps working. Copied after signing, so the permalink can never
+          # point at an unsigned or a stale build; same bytes, so its hash is
+          # the Yeager-Setup-<version>.exe line of SHA256SUMS.txt.
+          Copy-Item "dist/$setup" dist/yeager-setup.exe -Force
+          if (-not (Test-Path dist/yeager-setup.exe)) { throw 'dist/yeager-setup.exe missing after copy' }
           "SETUPNAME=$setup" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # Prevention, not detection: the release body is generated from the
@@ -176,18 +183,41 @@ jobs:
             --out dist/release-notes.md
           if ($LASTEXITCODE -ne 0) { throw "release notes generation failed: changelog section for $env:VERSION missing or invalid; refusing to publish" }
 
+      # Neither gate is optional: check-dist refuses to publish a dist folder
+      # that lacks the permalink or whose permalink differs from the signed
+      # installer, check-host below refuses to leave a release that lost an
+      # upload. tools/release_assets.py derives the required names from the
+      # version, so dropping the permalink from $assets cannot drop the rule.
+      - name: Check the dist asset set
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          python tools/release_assets.py check-dist --dist dist --version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "dist is not a publishable release asset set (exit $LASTEXITCODE); refusing to publish" }
+
       - name: Publish GitHub release
         if: ${{ env.DRY_RUN != 'true' }}
         shell: powershell
         run: |
           $ErrorActionPreference = 'Continue'
-          $assets = @('dist/yeager.exe', "dist/$env:ZIPNAME", "dist/$env:SETUPNAME", 'dist/SHA256SUMS.txt')
+          $assets = @('dist/yeager.exe', "dist/$env:ZIPNAME", "dist/$env:SETUPNAME", 'dist/yeager-setup.exe', 'dist/SHA256SUMS.txt')
           foreach ($extra in @('dist/LICENSE', 'dist/THIRD-PARTY-NOTICES.md')) {
             if (Test-Path $extra) { $assets += $extra }
           }
           gh release create $env:TAG @assets `
             --title "Yeager $env:VERSION" --notes-file dist/release-notes.md
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
+
+      # The negative case this lane exists for: a release whose published
+      # asset list is missing yeager-setup.exe fails here, after the release
+      # exists, so the next run cannot treat that shape as normal.
+      - name: Check the published release assets
+        if: ${{ env.DRY_RUN != 'true' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          python tools/release_assets.py check-host --tag $env:TAG --version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "release $env:TAG is missing a required asset or its permalink differs (exit $LASTEXITCODE)" }
 
       - uses: actions/upload-artifact@v7
         if: ${{ env.DRY_RUN == 'true' }}

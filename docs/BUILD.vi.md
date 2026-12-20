@@ -93,6 +93,25 @@ trong ứng dụng tải về, `SHA256SUMS.txt` (gồm exe, zip và bộ cài), 
 `docs/signing/Yeager-codesign.cer`. Trên GitHub còn
 có thêm báo cáo VirusTotal (`virustotal-v<phiên bản>.json`) được đính kèm sau.
 
+Mỗi bản phát hành GitHub cũng mang bộ cài đã ký lần thứ hai dưới tên cố định
+`yeager-setup.exe`, nên bộ cài mới nhất luôn ở
+`https://github.com/iamcino/Yeager/releases/latest/download/yeager-setup.exe` và không
+cần đổi link sau mỗi lần phát hành. File này trùng từng byte với
+`Yeager-Setup-<phiên bản>.exe`, dòng của nó trong `SHA256SUMS.txt` chính là checksum.
+Bản sao được lấy sau bước ký, và `tools/release_assets.py` kiểm tra bộ file hai lần:
+`check-dist` trước khi tạo bản phát hành, `check-host` trên danh sách file đã đăng.
+Bản phát hành thiếu `yeager-setup.exe`, hoặc permalink không cùng byte với bộ cài mang
+tên phiên bản, sẽ làm lần chạy thất bại.
+
+```powershell
+python tools\release_assets.py check-dist --dist dist --version 1.7.0
+python tools\release_assets.py check-host --tag v1.7.0 --version 1.7.0   # GH_TOKEN trong môi trường
+```
+
+Ở GitLab, link cố định tương tự là permalink của bản phát hành
+`.../releases/permalink/latest/downloads/Yeager-Setup.exe` do lane mirror ghi ra; tên
+`yeager-setup.exe` viết thường là file trên GitHub.
+
 > **Script cũ đã nghỉ.** Luồng thủ công thời GitLab-first dùng
 > `tools/release-gitlab.py` (build, ký, đăng trên GitLab),
 > `tools/sync-github.py` (mirror GitLab sang GitHub), `tools/release-github.py`

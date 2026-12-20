@@ -108,6 +108,25 @@ downloads, `SHA256SUMS.txt` (covering the exe, the zip and the installer),
 at `docs/signing/Yeager-codesign.cer`. On GitHub a
 VirusTotal report (`virustotal-v<version>.json`) is added afterwards.
 
+Each GitHub release also carries the signed installer a second time under the stable
+name `yeager-setup.exe`, so the newest installer is always
+`https://github.com/iamcino/Yeager/releases/latest/download/yeager-setup.exe` and never
+needs to be re-linked after a release. It is byte-identical to
+`Yeager-Setup-<version>.exe`, whose line in `SHA256SUMS.txt` is its checksum. The copy
+is taken after signing, and `tools/release_assets.py` checks the asset set twice:
+`check-dist` before the release is created, `check-host` on the published asset list.
+A release whose assets are missing `yeager-setup.exe`, or whose permalink is not the
+same bytes as the versioned installer, fails the run.
+
+```powershell
+python tools\release_assets.py check-dist --dist dist --version 1.7.0
+python tools\release_assets.py check-host --tag v1.7.0 --version 1.7.0   # GH_TOKEN in the environment
+```
+
+On GitLab the same stable link is the release permalink
+`.../releases/permalink/latest/downloads/Yeager-Setup.exe`, written by the mirror lane;
+the lowercase `yeager-setup.exe` name is the GitHub asset.
+
 
 > **Retired legacy helpers.** The pre-flip GitLab-first manual flow used
 > `tools/release-gitlab.py` (build, sign, publish on GitLab),

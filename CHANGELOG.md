@@ -8,6 +8,9 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Every release now also publishes the signed installer under the stable name `yeager-setup.exe`, so the newest installer always sits at `https://github.com/iamcino/Yeager/releases/latest/download/yeager-setup.exe`. The release workflow checks the published asset list and fails if that file is missing or is not the same bytes as `Yeager-Setup-<version>.exe`.
+
 ## [1.7.0] - 2026-12-20
 
 ### Added

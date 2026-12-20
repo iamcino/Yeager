@@ -8,6 +8,9 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thêm mới
+- Mỗi bản phát hành nay cũng đăng bộ cài đã ký dưới tên cố định `yeager-setup.exe`, nên bộ cài mới nhất luôn nằm ở `https://github.com/iamcino/Yeager/releases/latest/download/yeager-setup.exe`. Workflow phát hành kiểm tra danh sách file đã đăng và thất bại nếu thiếu file này hoặc nó không trùng từng byte với `Yeager-Setup-<phiên bản>.exe`.
+
 ## [1.7.0] - 2026-12-20
 
 ### Thêm mới
