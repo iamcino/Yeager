@@ -5,7 +5,10 @@ name: Deps update
 # rust-toolchain.toml on the newest stable, one pull request to review.
 #
 # - Commits are authored as Cino (Layer 0 identity), so master's author
-#   guard passes when the PR lands with "Rebase and merge". No auto-merge.
+#   guard passes when the PR lands with "Rebase and merge". The PR arms
+#   auto-merge (rebase): it lands by itself once the required checks
+#   (Check, Junk guard, RustSec audit) are green on master protection.
+#   A red check leaves the PR open for a human, never force-merged.
 # - Semver-major crate releases and newer GitHub Actions majors are only
 #   listed in the PR body: majors can change APIs, and the workflow token
 #   cannot push changes to workflow files.
@@ -83,6 +86,13 @@ jobs:
             gh pr create --base "$BASE" --head "$BRANCH" \
               --title "chore(deps): daily dependency refresh" \
               --body-file "$RUNNER_TEMP/body.md"
+            pr=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
           else
             gh pr edit "$pr" --body-file "$RUNNER_TEMP/body.md"
           fi
+          # Arm auto-merge: master protection requires Check, Junk guard and
+          # RustSec audit, so this lands only on green CI. Without this call
+          # (and with allow_auto_merge off, the pre-2026-12-20 state) the
+          # daily PR sat open until a human merged it by hand.
+          : "${pr:?deps PR number not found after create/edit}"
+          gh pr merge "$pr" --auto --rebase
