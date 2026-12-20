@@ -56,8 +56,9 @@ component SidebarMenu inherits Rectangle {
 }
 
 component SidebarMenuItem inherits SidebarItem {
-    // Grows with Windows "Text size", as the kit's own rows do.
-    height: 38px + Theme.line-grow;
+    // Grows with Windows "Text size", as the kit's own rows do, and loses
+    // 4px in compact density (Theme.h-item: 36px, 32px compact).
+    height: Theme.h-item + 2px + Theme.line-grow;
 }
 
 // A small rounded label in the home hero: the ISP, the DNS in use, its ping.
@@ -1485,6 +1486,7 @@ export component MainWindow inherits Window {
                                 spacing: Theme.sp-6;
                                 AppearanceGroup {
                                     show-frosted: true;
+                                    show-density: true;
                                     mica-available: root.frame.native && root.frame.smooth;
                                     language-changed(en) => { root.language-changed(en); }
                                 }
