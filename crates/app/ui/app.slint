@@ -1372,6 +1372,7 @@ export component MainWindow inherits Window {
                                         ? root.dns-lan-custom-error
                                         : Lang.t("Để trống để tự tìm", "Leave blank to find it automatically");
                                     TextField {
+                                        label: Lang.t("Máy chủ DNS nội bộ", "LAN DNS server");
                                         width: 170px * (Theme.fs-body / 14px);
                                         placeholder: root.dns-lan-custom-placeholder;
                                         text <=> root.dns-lan-custom-server;
@@ -1666,6 +1667,9 @@ export component MainWindow inherits Window {
 
         // Domain list sheet, over the whole window, from the kit.
         if root.domain-sheet != 0: ListSheet {
+            // Yeager returns the focus itself (return-focus above), also
+            // when the sheet was opened from somewhere with no button.
+            return-focus: false;
             title: root.domain-sheet == 1
                 ? Lang.t("Tên miền loại trừ tùy chỉnh", "Custom Excluded Domains")
                 : Lang.t("Danh sách tên miền được xử lý", "Target Domain List");
@@ -1708,6 +1712,9 @@ export component MainWindow inherits Window {
 
         // Update dialog, over the whole window.
         if root.update-dialog != 0: Dialog {
+            // Yeager returns the focus itself (return-focus above): opened
+            // from the tray or an automatic check, no button takes it.
+            return-focus: false;
             heading: root.update-dialog == 3
                 ? Lang.t("Chưa cập nhật được", "The update did not finish")
                 : Lang.t("Đã có Yeager ", "Yeager ") + root.update-version + Lang.t("", " is available");

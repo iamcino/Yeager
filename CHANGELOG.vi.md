@@ -8,8 +8,18 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-20
+
 ### Thêm mới
 - Mỗi bản phát hành nay cũng đăng bộ cài đã ký dưới tên cố định `yeager-setup.exe`, nên bộ cài mới nhất luôn nằm ở `https://github.com/iamcino/Yeager/releases/latest/download/yeager-setup.exe`. Workflow phát hành kiểm tra danh sách file đã đăng và thất bại nếu thiếu file này hoặc nó không trùng từng byte với `Yeager-Setup-<phiên bản>.exe`.
+
+### Thay đổi
+- Khi có bản cập nhật, biểu tượng ở khay hệ thống hiện chấm cập nhật kiểu Windows 11: chấm xanh có mũi tên trắng ở góc trên bên phải, cách biểu tượng một khe mảnh nên dễ thấy trên cả taskbar sáng lẫn tối. Chấm này thay cho mũi tên xanh lá nhỏ.
+- Cập nhật Cino-UI lên 0.11.2: viền kính Liquid Glass của thẻ, hộp thoại, nút và công tắc không còn răng cưa ở góc khi màn hình để tỉ lệ 125-200%.
+- Trình đọc màn hình đọc được tên ô Máy chủ DNS nội bộ.
+
+### Sửa lỗi
+- Trên taskbar sáng, biểu tượng ở khay không còn những vệt ngang mờ trên nền.
 
 ## [1.7.0] - 2026-12-20
 
@@ -424,7 +434,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/iamcino/Yeager/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/iamcino/Yeager/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/iamcino/Yeager/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/iamcino/Yeager/compare/v1.5.0...v1.6.0

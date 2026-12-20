@@ -8,8 +8,18 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-20
+
 ### Added
 - Every release now also publishes the signed installer under the stable name `yeager-setup.exe`, so the newest installer always sits at `https://github.com/iamcino/Yeager/releases/latest/download/yeager-setup.exe`. The release workflow checks the published asset list and fails if that file is missing or is not the same bytes as `Yeager-Setup-<version>.exe`.
+
+### Changed
+- When an update is out, the tray icon shows the Windows 11 update dot: a blue dot with a white up arrow at the top right, set off from the icon by a thin gap so it stands out on light and dark taskbars. It replaces the small green arrow.
+- Updated Cino-UI to 0.11.2: Liquid Glass rims on cards, dialogs, buttons and switches no longer look jagged at the corners at 125-200% display scale.
+- Screen readers name the LAN DNS server field.
+
+### Fixed
+- On a light taskbar the tray icon no longer shows faint horizontal lines across its tile.
 
 ## [1.7.0] - 2026-12-20
 
@@ -424,7 +434,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/iamcino/Yeager/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/iamcino/Yeager/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/iamcino/Yeager/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/iamcino/Yeager/compare/v1.5.0...v1.6.0
