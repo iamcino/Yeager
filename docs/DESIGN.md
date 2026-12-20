@@ -2,7 +2,7 @@
 
 **English** · [Tiếng Việt](DESIGN.vi.md)
 
-> Version 1.7.0 · Windows 11 x64 · Rust + Slint + WinDivert
+> Version 1.7.1 · Windows 11 x64 · Rust + Slint + WinDivert
 
 This document describes how Yeager is put together and the rules the code
 follows. For installing and using the app, see the [README](../README.md).
