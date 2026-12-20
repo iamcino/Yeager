@@ -19,11 +19,9 @@ A connection engine, TCP tuning and encrypted DNS in a single native app. Not a 
 
 Releases: [GitHub](https://github.com/iamcino/Yeager/releases) · [GitLab](https://gitlab.com/cino-group/yeager/-/releases) · [What's new](CHANGELOG.md) · [Report a bug](https://github.com/iamcino/Yeager/issues)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/home-dark.jpg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/home-light.jpg">
-  <img src="assets/screenshots/home-dark.jpg" width="460" alt="Yeager home page">
-</picture>
+<img src="assets/screenshots/home-dark-on.png" width="720" alt="Yeager home page">
+
+More screenshots: [Home (off)](assets/screenshots/home-dark.png) · [Engine](assets/screenshots/engine-dark.png) · [TCP](assets/screenshots/tcp-dark.png) · [DNS](assets/screenshots/dns-light.png) · [Ad blocking](assets/screenshots/adblock-dark.png) · [General](assets/screenshots/general-light.png) · [Appearance, Cinder light](assets/screenshots/appearance-cinder-light.png) · [Appearance, Liquid Glass](assets/screenshots/appearance-liquid-glass.png)
 
 </div>
 
@@ -122,11 +120,6 @@ shows a warning, see [Windows and antivirus warnings](#windows-and-antivirus-war
 - The engine always runs with encrypted DNS: turning the engine on turns DoH
   on. DoH and TCP tuning can each run on their own.
 
-| Engine (Levi) | TCP tuning (Erwin) | Encrypted DNS (Hange) |
-|:---:|:---:|:---:|
-| <img src="assets/screenshots/engine.png" width="260" alt="Engine page"> | <img src="assets/screenshots/tcp.png" width="260" alt="TCP page"> | <img src="assets/screenshots/dns.png" width="260" alt="DNS page"> |
-| **Ad blocking (HaGeZi)** | **General** | **Appearance** |
-| <img src="assets/screenshots/adblock.png" width="260" alt="Ad blocking page"> | <img src="assets/screenshots/general.png" width="260" alt="General page"> | <img src="assets/screenshots/appearance.png" width="260" alt="Appearance page"> |
 
 ## Quick tips
 

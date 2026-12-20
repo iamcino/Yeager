@@ -19,11 +19,9 @@ Engine kết nối, tối ưu TCP và DNS mã hóa trong một ứng dụng gố
 
 Trang phát hành: [GitHub](https://github.com/iamcino/Yeager/releases) · [GitLab](https://gitlab.com/cino-group/yeager/-/releases) · [Có gì mới](CHANGELOG.vi.md) · [Báo lỗi](https://github.com/iamcino/Yeager/issues)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/home-dark.jpg">
-  <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/home-light.jpg">
-  <img src="assets/screenshots/home-dark.jpg" width="460" alt="Trang chính của Yeager">
-</picture>
+<img src="assets/screenshots/home-dark-on.png" width="720" alt="Trang chính của Yeager">
+
+Thêm ảnh: [Home (tắt)](assets/screenshots/home-dark.png) · [Engine](assets/screenshots/engine-dark.png) · [TCP](assets/screenshots/tcp-dark.png) · [DNS](assets/screenshots/dns-light.png) · [Chặn quảng cáo](assets/screenshots/adblock-dark.png) · [Chung](assets/screenshots/general-light.png) · [Giao diện Cinder sáng](assets/screenshots/appearance-cinder-light.png) · [Giao diện Liquid Glass](assets/screenshots/appearance-liquid-glass.png)
 
 </div>
 
@@ -119,11 +117,6 @@ cảnh báo, xem [Cảnh báo của Windows và phần mềm diệt virus](#cả
 - Engine luôn chạy cùng DNS mã hóa: bật engine là bật DoH. DoH và tối ưu TCP
   thì chạy riêng được.
 
-| Engine (Levi) | Tối ưu TCP (Erwin) | DNS mã hóa (Hange) |
-|:---:|:---:|:---:|
-| <img src="assets/screenshots/engine.png" width="260" alt="Trang Engine"> | <img src="assets/screenshots/tcp.png" width="260" alt="Trang TCP"> | <img src="assets/screenshots/dns.png" width="260" alt="Trang DNS"> |
-| **Chặn quảng cáo (HaGeZi)** | **Chung** | **Giao diện** |
-| <img src="assets/screenshots/adblock.png" width="260" alt="Trang Chặn quảng cáo"> | <img src="assets/screenshots/general.png" width="260" alt="Trang Chung"> | <img src="assets/screenshots/appearance.png" width="260" alt="Trang Giao diện"> |
 
 ## Mẹo nhanh
 
