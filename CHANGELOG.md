@@ -8,6 +8,9 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Appearance > Compact density: buttons, rows and the sidebar get 4px shorter, so more fits on screen. Off by default.
+
 ### Changed
 - Updated Cino-UI to 0.14.0: pages and dialogs fade and rise in smoothly (Windows' reduce-motion setting turns this off).
 
