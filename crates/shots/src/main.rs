@@ -5,6 +5,8 @@
 //! `yeager-shots <dir> [--screens dns,home] [--family cinder|glass]
 //!  [--size 945x600] [--scale 1.5]` writes
 //! `<screen>-<light|dark>-<vi|en>.png` plus a `<png>.json` sidecar each.
+//! Cinder by default: with no wallpaper behind it, Liquid Glass renders on
+//! flat grey.
 //!
 //! The values are sample data, not a live machine: no real IP address or
 //! domain list ever lands in a picture.
@@ -39,7 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap_or_else(|| "shots".into()),
     );
     let screens = arg(&args, "--screens").unwrap_or_else(|| "dns".into());
-    let glass = arg(&args, "--family").as_deref() != Some("cinder");
+    let glass = arg(&args, "--family").as_deref() == Some("glass");
     let (width, height) = arg(&args, "--size")
         .and_then(|s| {
             s.split_once('x')
