@@ -1,6 +1,6 @@
 import { Theme, Lang, WindowFrame } from "@cino-ui";
 import { Cino } from "@cino-ui";
-import { AppearanceGroup, Dialog, GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, TextField, ValueRow, LinkRow, PowerButton, FocusRing, InputModality, Motion, SidebarItem, SidebarSection, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Badge, BadgeTone, StatTile, SummaryCard, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
+import { AppearanceGroup, Dialog, GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, TextField, ValueRow, LinkRow, PowerButton, FocusRing, FocusReturn, InputModality, Motion, SidebarItem, SidebarSection, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Badge, BadgeTone, StatTile, SummaryCard, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
 import { BrandMark, BlockMark } from "brand.slint";
 // `cino_ui::bootstrap!` in main.rs needs these three globals.
 export { Theme, Lang, AppearanceEvents } from "@cino-ui";
@@ -443,23 +443,12 @@ export component MainWindow inherits Window {
     // Status changes from Rust show as a short toast instead of a footer.
     changed log => { toast.shown = true; }
 
-    // Focus goes back to the button that opened the update dialog or the
-    // domain sheet when it closes (WCAG 2.4.3; the kit leaves this to the
-    // app). 0 nothing to return to (opened from the sidebar, the tray or an
-    // automatic check), 1 General > Update, 2 Engine > Skipped domains
-    // "Manage", 3 Engine > Picked domains "Manage". Closing bumps
-    // `focus-back`, and the opener whose number is `focus-back-to` takes the
-    // focus.
-    property <int> overlay-opener: 0;
-    property <int> focus-back: 0;
-    property <int> focus-back-to: 0;
-    function return-focus() {
-        root.focus-back-to = root.overlay-opener;
-        root.overlay-opener = 0;
-        root.focus-back += 1;
-    }
-    changed update-dialog => { if (root.update-dialog == 0) { root.return-focus(); } }
-    changed domain-sheet => { if (root.domain-sheet == 0) { root.return-focus(); } }
+    // Focus goes back to the button that opened the update dialog or a
+    // domain sheet when it closes (WCAG 2.4.3): the kit's Dialog and
+    // ListSheet do it, taking the last focused PillButton as the opener.
+    // Opened from the sidebar, the tray or an automatic check, no button
+    // opened it, so forget the last one first.
+    public function forget-opener() { FocusReturn.last = 0; }
     property <string> profile-name: [Lang.t("Tự động", "Auto"), Lang.t("Nhanh", "Fast"), Lang.t("Tăng cường", "Hardened"), Lang.t("Chỉ quan sát", "Observe only")][root.transport-profile];
     property <string> doh-name: (root.doh-provider == 0 ? "Cloudflare" : root.doh-provider == 1 ? "Google" : root.doh-provider == 2 ? "AdGuard" : root.doh-provider == 3 ? "Quad9" : root.doh-provider == 4 ? "Control D" : root.doh-provider == 5 ? "OpenDNS" : Lang.t("DNS tự động", "Auto DNS"));
 
@@ -558,8 +547,8 @@ export component MainWindow inherits Window {
                     }
                     accessible-role: button;
                     accessible-label: Lang.t("Có bản mới ", "New version ") + root.update-version;
-                    accessible-action-default => { root.update-dialog = 1; }
-                    update-ta := TouchArea { clicked => { root.update-dialog = 1; } }
+                    accessible-action-default => { root.forget-opener(); root.update-dialog = 1; }
+                    update-ta := TouchArea { clicked => { root.forget-opener(); root.update-dialog = 1; } }
                 }
 
                 // Foot: the version, quiet, below everything else. The author is on
@@ -775,11 +764,8 @@ export component MainWindow inherits Window {
                                             text: root.update-version != "" ? Lang.t("Cập nhật", "Update") : Lang.t("Kiểm tra", "Check");
                                             primary: root.update-version != "";
                                             enabled: !root.update-busy;
-                                            property <int> focus-ticket: root.focus-back-to == 1 ? root.focus-back : 0;
-                                            changed focus-ticket => { if (self.focus-ticket > 0) { self.take-focus(); } }
                                             clicked => {
                                                 if (root.update-version != "") {
-                                                    root.overlay-opener = 1;
                                                     root.update-dialog = 1;
                                                 } else {
                                                     root.check-update();
@@ -939,10 +925,7 @@ export component MainWindow inherits Window {
                                             : Lang.t(root.excluded-domains.length + " tên miền, luôn đi thẳng", root.excluded-domains.length + (root.excluded-domains.length == 1 ? " domain" : " domains") + ", always straight through");
                                         PillButton {
                                             text: Lang.t("Quản lý", "Manage");
-                                            property <int> focus-ticket: root.focus-back-to == 2 ? root.focus-back : 0;
-                                            changed focus-ticket => { if (self.focus-ticket > 0) { self.take-focus(); } }
                                             clicked => {
-                                                root.overlay-opener = 2;
                                                 root.domain-sheet = 1;
                                             }
                                         }
@@ -970,10 +953,7 @@ export component MainWindow inherits Window {
                                             subtitle: Lang.t(root.hosts.length + " tên miền", root.hosts.length + (root.hosts.length == 1 ? " domain" : " domains"));
                                             PillButton {
                                                 text: Lang.t("Quản lý", "Manage");
-                                                property <int> focus-ticket: root.focus-back-to == 3 ? root.focus-back : 0;
-                                                changed focus-ticket => { if (self.focus-ticket > 0) { self.take-focus(); } }
                                                 clicked => {
-                                                    root.overlay-opener = 3;
                                                     root.domain-sheet = 2;
                                                 }
                                             }
@@ -1667,9 +1647,6 @@ export component MainWindow inherits Window {
 
         // Domain list sheet, over the whole window, from the kit.
         if root.domain-sheet != 0: ListSheet {
-            // Yeager returns the focus itself (return-focus above), also
-            // when the sheet was opened from somewhere with no button.
-            return-focus: false;
             title: root.domain-sheet == 1
                 ? Lang.t("Tên miền loại trừ tùy chỉnh", "Custom Excluded Domains")
                 : Lang.t("Danh sách tên miền được xử lý", "Target Domain List");
@@ -1712,9 +1689,6 @@ export component MainWindow inherits Window {
 
         // Update dialog, over the whole window.
         if root.update-dialog != 0: Dialog {
-            // Yeager returns the focus itself (return-focus above): opened
-            // from the tray or an automatic check, no button takes it.
-            return-focus: false;
             heading: root.update-dialog == 3
                 ? Lang.t("Chưa cập nhật được", "The update did not finish")
                 : Lang.t("Đã có Yeager ", "Yeager ") + root.update-version + Lang.t("", " is available");

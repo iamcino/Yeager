@@ -150,6 +150,9 @@ fn pump(w: &Weak<MainWindow>, st: &TrayState) {
         } else if ev.id() == st.update.id() {
             // Offer the version a check found, or look for one.
             show(&ui);
+            // From the tray, no button opened the dialog: the kit's focus
+            // return must not pick the last one pressed in the window.
+            ui.invoke_forget_opener();
             if ui.get_update_version().is_empty() {
                 ui.set_page(1);
                 ui.invoke_check_update();
