@@ -412,8 +412,9 @@ fn restore_and_focus_hwnd(hwnd: windows_sys::Win32::Foundation::HWND) {
 }
 
 /// The tray icon at the small-icon size for the current DPI, with its rim lit
-/// and its wing recoloured in `glow` while Yeager is on, and a small green
-/// arrow top right when `update` is out. On a light taskbar the kit swaps the
+/// and its wing recoloured in `glow` while Yeager is on, and the Windows 11
+/// update dot (blue, white up arrow, cut out of the icon) top right when
+/// `update` is out. On a light taskbar the kit swaps the
 /// graphite tile for a light one and the wing's light tip for a dark one, as
 /// the in-app logo does in light mode.
 fn tray_icon(glow: Option<slint::Color>, update: bool, light_taskbar: bool) -> Icon {
@@ -431,7 +432,9 @@ fn tray_icon(glow: Option<slint::Color>, update: bool, light_taskbar: bool) -> I
         badge: update,
     };
     let taskbar = cino_ui::tray::Taskbar::from_light(light_taskbar);
-    Icon::from_rgba(frame.render_on(&look, taskbar), frame.size as u32, frame.size as u32).expect("tray icon")
+    let badge = cino_ui::tray::Badge::Dot { fill: cino_ui::tray::DOT_BLUE };
+    let rgba = frame.render_badged(&look, taskbar, badge);
+    Icon::from_rgba(rgba, frame.size as u32, frame.size as u32).expect("tray icon")
 }
 
 /// Acceptance probe for the kit's fail-open contract: with
