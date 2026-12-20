@@ -8,6 +8,9 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The "Import suggestions" label in the target domain list is no longer cut off: it now sits above its buttons.
+
 ## [1.7.1] - 2026-12-20
 
 ### Added

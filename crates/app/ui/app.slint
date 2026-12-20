@@ -1670,20 +1670,24 @@ export component MainWindow inherits Window {
                 root.domain-sheet-closed();
                 root.domain-sheet = 0;
             }
-            if root.domain-sheet == 2 && root.scope == 1: HorizontalLayout {
+            // The label sits above the buttons so it is never cut off: the
+            // four buttons alone fill the sheet's width.
+            if root.domain-sheet == 2 && root.scope == 1: VerticalLayout {
                 spacing: 8px;
                 Text {
                     text: Lang.t("Nhập danh sách gợi ý", "Import suggestions");
                     font-size: Theme.fs-body;
                     color: Theme.label;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    overflow: elide;
+                    wrap: word-wrap;
                 }
-                PillButton { text: "Steam"; clicked => { root.domain-import("steam"); } }
-                PillButton { text: Lang.t("Game", "Games"); clicked => { root.domain-import("game"); } }
-                PillButton { text: Lang.t("Điều khiển từ xa", "Remote tools"); clicked => { root.domain-import("remote"); } }
-                PillButton { text: Lang.t("Tất cả", "All"); clicked => { root.domain-import("all"); } }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    PillButton { text: "Steam"; clicked => { root.domain-import("steam"); } }
+                    PillButton { text: Lang.t("Game", "Games"); clicked => { root.domain-import("game"); } }
+                    PillButton { text: Lang.t("Điều khiển từ xa", "Remote tools"); clicked => { root.domain-import("remote"); } }
+                    PillButton { text: Lang.t("Tất cả", "All"); clicked => { root.domain-import("all"); } }
+                }
             }
         }
 
