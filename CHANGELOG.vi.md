@@ -20,6 +20,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ### Sửa lỗi
 - Trên taskbar sáng, biểu tượng ở khay không còn những vệt ngang mờ trên nền.
+- Chữ "Sáng" của nút đổi giao diện không còn bị cắt ở cỡ chữ 225%, và biểu tượng Liquid Glass giữ nét viền ở chủ đề tương phản.
 
 ## [1.7.0] - 2026-12-20
 

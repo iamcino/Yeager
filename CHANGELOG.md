@@ -20,6 +20,7 @@ All notable changes to Yeager are documented here. The format follows
 
 ### Fixed
 - On a light taskbar the tray icon no longer shows faint horizontal lines across its tile.
+- The "Light" label of the theme switch is no longer cut off at 225% text size, and Liquid Glass icons keep their outline in a contrast theme.
 
 ## [1.7.0] - 2026-12-20
 
