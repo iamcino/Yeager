@@ -19,6 +19,15 @@ fn main() {
         return;
     }
 
+    // Slint builds components on the stack; with every page in one window
+    // the default 1 MB main-thread stack is tight on Windows (debug builds
+    // first), as Cino-UI's UPGRADING notes for 0.13. 8 MB.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    } else {
+        println!("cargo:rustc-link-arg-bins=-Wl,--stack,8388608");
+    }
+
     let out_dir = std::env::var("OUT_DIR").unwrap();
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
     let icon = format!("{manifest_dir}/../../assets/icons/yeager.ico").replace('\\', "/");
