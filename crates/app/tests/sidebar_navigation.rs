@@ -90,8 +90,17 @@ fn sidebar_edges_select_without_starting_window_drag() {
         // UX-CONTRAST-01, UX-FOCUS-01), sampled from rendered pixels. ---
         ui.set_page(0);
         let render = |pixels: &mut Vec<slint::Rgb8Pixel>| {
-            clock.set(clock.get() + 500);
-            slint::platform::update_timers_and_animations();
+            // Cino-UI 0.13 pages fade in. A page exists once it is drawn,
+            // its entrance starts on the next timer tick and is done 200 ms
+            // later: draw, then two ticks, then the real draw.
+            window.request_redraw();
+            window.draw_if_needed(|renderer| {
+                renderer.render(pixels, 860);
+            });
+            for _ in 0..2 {
+                clock.set(clock.get() + 500);
+                slint::platform::update_timers_and_animations();
+            }
             window.request_redraw();
             window.draw_if_needed(|renderer| {
                 renderer.render(pixels, 860);
@@ -201,6 +210,15 @@ fn sidebar_edges_select_without_starting_window_drag() {
         click(40., 98.);
         assert_eq!(ui.get_page(), 0, "Home row must activate Home");
         ui.set_page(1);
+        // Draw the page, then let its entrance (Cino-UI 0.13) run out.
+        window.request_redraw();
+        window.draw_if_needed(|renderer| {
+            renderer.render(&mut pixels, 860);
+        });
+        for _ in 0..2 {
+            clock.set(clock.get() + 500);
+            slint::platform::update_timers_and_animations();
+        }
         window.request_redraw();
         window.draw_if_needed(|renderer| {
             renderer.render(&mut pixels, 860);

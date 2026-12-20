@@ -1,0 +1,14 @@
+{
+  "capture": "render-software",
+  "app": "yeager",
+  "app_version": "1.7.1",
+  "commit": "3690e7545463422cfa84fb6a4979f47a86f23ae0",
+  "kit_version": "0.13.1",
+  "screen": "dns",
+  "theme": "dark",
+  "lang": "en",
+  "width": 945,
+  "height": 600,
+  "scale": 1.5,
+  "png_sha256": "43206d999906c7ff2be2faecd62454c4d481b254875aad3effee25370ac5f945"
+}

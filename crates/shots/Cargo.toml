@@ -1,0 +1,22 @@
+[package]
+name = "yeager-shots"
+description = "Headless screenshots of Yeager's screens (light/dark x vi/en) through cino_ui::render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[[bin]]
+name = "yeager-shots"
+path = "src/main.rs"
+
+[dependencies]
+# backend-default brings the image decoders and system fonts the software
+# renderer needs; cino_ui::render::init installs the headless platform first.
+slint = { workspace = true, default-features = false, features = ["std", "backend-default", "compat-1-2", "renderer-software"] }
+cino-ui = { version = "=0.13.1", default-features = false, features = ["render"] }
+
+[build-dependencies]
+slint-build.workspace = true
+cino-ui = { version = "=0.13.1", default-features = false }
