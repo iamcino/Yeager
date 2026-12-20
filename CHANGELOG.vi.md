@@ -8,6 +8,9 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thay đổi
+- Cập nhật Cino-UI lên 0.13.1: các trang và hộp thoại hiện lên mượt, mờ dần rồi trượt lên (tắt theo cài đặt giảm hiệu ứng của Windows).
+
 ### Sửa lỗi
 - Chữ "Nhập danh sách gợi ý" trong danh sách tên miền được xử lý không còn bị cắt: chữ nay nằm trên hàng nút.
 

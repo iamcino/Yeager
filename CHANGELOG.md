@@ -8,6 +8,9 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Updated Cino-UI to 0.13.1: pages and dialogs fade and rise in smoothly (Windows' reduce-motion setting turns this off).
+
 ### Fixed
 - The "Import suggestions" label in the target domain list is no longer cut off: it now sits above its buttons.
 
