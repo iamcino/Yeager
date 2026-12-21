@@ -118,4 +118,13 @@ fn sample(ui: &MainWindow, page: i32) {
         "Đang dùng".into()
     });
     ui.set_split_lan_tone(1);
+    ui.set_stats_stabilized(1284);
+    ui.set_stats_rst_silenced(37);
+    ui.set_stats_untouched(5216);
+    // Documentation ranges only (RFC 1918, RFC 5737, RFC 3849): never a
+    // real address in a picture.
+    ui.set_net_local4("192.168.1.20".into());
+    ui.set_net_public4("203.0.113.45".into());
+    ui.set_net_local6("fe80::1c2d:3e4f".into());
+    ui.set_net_public6("2001:db8::45".into());
 }
