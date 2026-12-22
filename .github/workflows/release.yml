@@ -219,6 +219,30 @@ jobs:
           python tools/release_assets.py check-host --tag $env:TAG --version $env:VERSION
           if ($LASTEXITCODE -ne 0) { throw "release $env:TAG is missing a required asset or its permalink differs (exit $LASTEXITCODE)" }
 
+      # The website builds its patch notes from the GitHub releases, so it is
+      # told to rebuild once this one is up. A release published by
+      # github-actions[bot] starts no other workflow, hence a step here. The
+      # address is a secret and is never printed; without it, or if the call
+      # fails, the release still stands.
+      - name: Tell the website about the release
+        if: ${{ env.DRY_RUN != 'true' }}
+        continue-on-error: true
+        shell: powershell
+        env:
+          LANDING_DEPLOY_HOOK: ${{ secrets.LANDING_DEPLOY_HOOK }}
+        run: |
+          if (-not $env:LANDING_DEPLOY_HOOK) {
+            Write-Host 'LANDING_DEPLOY_HOOK is not set, skipped'
+            exit 0
+          }
+          try {
+            Invoke-WebRequest -Uri $env:LANDING_DEPLOY_HOOK -Method Post -UseBasicParsing -TimeoutSec 30 | Out-Null
+            Write-Host 'Website rebuild requested'
+          } catch {
+            # The message can contain the address, so only its type is shown.
+            Write-Host "::warning::Website rebuild request failed ($($_.Exception.GetType().Name))"
+          }
+
       - uses: actions/upload-artifact@v7
         if: ${{ env.DRY_RUN == 'true' }}
         with:
