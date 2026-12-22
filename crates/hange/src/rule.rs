@@ -8,6 +8,11 @@
 //! adapters' servers and names the stub alone. Narrower rules, such as the
 //! ones NetBird and Tailscale add for their own names, still win over it.
 //!
+//! NetBird and Tailscale can have a rule for every name too, when their
+//! network sets a DNS server for all of it. Two such rules do not work side by
+//! side, so Yeager then adds one for each top-level domain (`.com`, `.net`)
+//! instead: narrower than theirs, wider than the ones for their own names.
+//!
 //! With the rule in place a stub that is gone means no DNS at all, so it must
 //! not outlive Yeager. The key is volatile, which a restart or a power cut
 //! clears, and a second, windowless Yeager ([`guard`]) waits for the first
@@ -27,7 +32,8 @@ pub enum Bypass {
     /// This connection (a VPN) has DNS servers of its own, which may know
     /// names nobody else does.
     Adapter(String),
-    /// Another program or the organization has a rule for every name.
+    /// The organization, or a program other than NetBird and Tailscale, has a
+    /// rule for every name.
     Policy,
     /// Windows refused the rule.
     Failed,
@@ -65,39 +71,91 @@ fn is_real(ip: IpAddr) -> bool {
     !ip.is_loopback() && !ip.is_unspecified() && !matches!(ip, IpAddr::V6(v6) if v6.segments()[0] & 0xffc0 == 0xfec0)
 }
 
-/// A rule of someone else's that keeps ours from working: one for every
-/// name, or any in the policy store, which makes Windows skip the local one.
-fn foreign(policy_rules: usize, local_names: &[String]) -> bool {
-    policy_rules > 0 || local_names.iter().any(|n| n == ".")
+/// Another program's rule: the names it is for and the servers it gives them.
+#[derive(Debug, Clone, Default)]
+struct Rule {
+    names: Vec<String>,
+    servers: String,
 }
 
-fn hindrance(adapters: &[Adapter], policy_rules: usize, local_names: &[String]) -> Option<Bypass> {
-    if foreign(policy_rules, local_names) {
-        return Some(Bypass::Policy);
+impl Rule {
+    fn for_every_name(&self) -> bool {
+        self.names.iter().any(|n| n == ".")
     }
-    own_dns(adapters).map(|a| Bypass::Adapter(a.friendly_name.clone()))
+
+    /// All its servers are inside a NetBird or Tailscale network.
+    fn is_mesh(&self) -> bool {
+        let mut servers = self.servers.split([';', ',', ' ']).filter(|s| !s.is_empty()).peekable();
+        servers.peek().is_some()
+            && servers.all(|s| match s.parse() {
+                Ok(IpAddr::V4(ip)) => ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64,
+                Ok(IpAddr::V6(ip)) => ip.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0],
+                Err(_) => false,
+            })
+    }
 }
 
-/// Sets the rule for the stub at `local`, or takes it away while something
+/// Which names Yeager's rules are for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    Everything,
+    /// Every top-level domain by name, next to a mesh's rule for everything.
+    TopLevel,
+}
+
+/// The names of each rule. Windows allows a rule many names, but not all of
+/// the top-level domains; 50 is what Tailscale puts in one.
+fn rules(scope: Scope) -> Vec<Vec<String>> {
+    match scope {
+        Scope::Everything => vec![vec![".".into()]],
+        Scope::TopLevel => {
+            let all: Vec<String> = include_str!("../data/tlds.txt")
+                .lines()
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .map(|l| format!(".{l}"))
+                .collect();
+            all.chunks(50).map(<[String]>::to_vec).collect()
+        }
+    }
+}
+
+/// What Yeager can set here, or why nothing. Any rule in the policy store
+/// makes Windows skip the local ones.
+fn plan(adapters: &[Adapter], policy_rules: usize, others: &[Rule]) -> Result<Scope, Bypass> {
+    let mut everything = others.iter().filter(|r| r.for_every_name()).peekable();
+    let scope = if everything.peek().is_some() { Scope::TopLevel } else { Scope::Everything };
+    if policy_rules > 0 || !everything.all(Rule::is_mesh) {
+        return Err(Bypass::Policy);
+    }
+    match own_dns(adapters) {
+        Some(a) => Err(Bypass::Adapter(a.friendly_name.clone())),
+        None => Ok(scope),
+    }
+}
+
+/// Sets the rules for the stub at `local`, or takes them away while something
 /// needs Windows to ask elsewhere too. Cheap to repeat.
 pub(crate) fn keep(local: &[&str]) {
     if local.is_empty() {
         return remove();
     }
-    let hindered = hindrance(&crate::detect::enumerate_adapters(), reg::policy_rules(), &reg::other_names());
-    if hindered.is_some() {
-        remove();
-        return set_bypass(hindered);
-    }
+    let scope = match plan(&crate::detect::enumerate_adapters(), reg::policy_rules(), &reg::others()) {
+        Ok(scope) => scope,
+        Err(bypass) => {
+            remove();
+            return set_bypass(Some(bypass));
+        }
+    };
     let servers = local.join(";");
-    let ok = reg::is_set(&servers) || (start_guard() && reg::set(&servers));
+    let rules = rules(scope);
+    let ok = reg::is_set(&rules, &servers) || (start_guard() && reg::set(&rules, &servers));
     if !ok {
         reg::remove();
     }
     set_bypass((!ok).then_some(Bypass::Failed));
 }
 
-/// Takes the rule away.
+/// Takes the rules away.
 pub(crate) fn remove() {
     reg::remove();
     set_bypass(None);
@@ -149,12 +207,15 @@ pub fn guard(_pid: u32) {}
 
 #[cfg(windows)]
 mod reg {
+    use super::Rule;
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::System::Registry::*;
 
     const LOCAL: &str = r"SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig";
     const POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig";
-    const OURS: &str = "{7E1D6C52-0B1B-4C0E-9A55-3E1B0C6A9F10}";
+    /// Start of the key names of Yeager's rules; four hex digits follow.
+    const OURS: &str = "{7E1D6C52-0B1B-4C0E-9A55-3E1B0C6A";
+    const FIRST: usize = 0x9F10;
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(Some(0)).collect()
@@ -226,8 +287,13 @@ mod reg {
         units.split(|&u| u == 0).filter(|s| !s.is_empty()).map(String::from_utf16_lossy).collect()
     }
 
-    fn ours() -> String {
-        format!("{LOCAL}\\{OURS}")
+    /// Path of Yeager's rule number `i`.
+    fn ours(i: usize) -> String {
+        format!("{LOCAL}\\{OURS}{:04X}}}", FIRST + i)
+    }
+
+    fn is_ours(key: &str) -> bool {
+        key.get(..OURS.len()).is_some_and(|k| k.eq_ignore_ascii_case(OURS))
     }
 
     /// How many rules the organization's policy has.
@@ -235,52 +301,66 @@ mod reg {
         subkeys(POLICY).len()
     }
 
-    /// The names other programs' rules are for.
-    pub fn other_names() -> Vec<String> {
+    /// The rules of other programs.
+    pub fn others() -> Vec<Rule> {
         subkeys(LOCAL)
             .iter()
-            .filter(|k| !k.eq_ignore_ascii_case(OURS))
-            .flat_map(|k| strings(&format!("{LOCAL}\\{k}"), "Name"))
+            .filter(|k| !is_ours(k))
+            .map(|k| format!("{LOCAL}\\{k}"))
+            .map(|path| Rule { names: strings(&path, "Name"), servers: strings(&path, "GenericDNSServers").join(";") })
             .collect()
     }
 
-    /// The process that set the rule.
+    /// The process that set the rules.
     pub fn owner() -> Option<u32> {
-        let bytes = value(&ours(), "YeagerProcess")?;
+        let bytes = value(&ours(0), "YeagerProcess")?;
         Some(u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?))
     }
 
-    pub fn is_set(servers: &str) -> bool {
-        owner() == Some(std::process::id()) && strings(&ours(), "GenericDNSServers") == [servers]
+    pub fn is_set(rules: &[Vec<String>], servers: &str) -> bool {
+        owner() == Some(std::process::id())
+            && subkeys(LOCAL).iter().filter(|k| is_ours(k)).count() == rules.len()
+            && rules
+                .iter()
+                .enumerate()
+                .all(|(i, names)| strings(&ours(i), "Name") == *names && strings(&ours(i), "GenericDNSServers") == [servers])
     }
 
-    pub fn set(servers: &str) -> bool {
+    pub fn set(rules: &[Vec<String>], servers: &str) -> bool {
         // The parent first, and not volatile: it would refuse the lasting
         // rules of other programs otherwise.
         if create(LOCAL, REG_OPTION_NON_VOLATILE).is_none() {
             return false;
         }
         remove();
-        let Some(key) = create(&ours(), REG_OPTION_VOLATILE) else { return false };
+        let ok = rules.iter().enumerate().all(|(i, names)| set_one(&ours(i), names, servers));
+        crate::system::flush_cache();
+        ok
+    }
+
+    fn set_one(path: &str, names: &[String], servers: &str) -> bool {
+        let Some(key) = create(path, REG_OPTION_VOLATILE) else { return false };
         let bytes = |s: &str| s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
         let put = |name: &str, kind: u32, data: Vec<u8>| {
             // SAFETY: `data` holds the length given.
             unsafe { RegSetValueExW(key.0, wide(name).as_ptr(), 0, kind, data.as_ptr(), data.len() as u32) == 0 }
         };
         // The owner first: from here on the guard can clean up.
-        let ok = put("YeagerProcess", REG_DWORD, std::process::id().to_le_bytes().to_vec())
+        put("YeagerProcess", REG_DWORD, std::process::id().to_le_bytes().to_vec())
             && put("Version", REG_DWORD, 2u32.to_le_bytes().to_vec())
-            && put("Name", REG_MULTI_SZ, bytes(".\0\0"))
+            && put("Name", REG_MULTI_SZ, bytes(&format!("{}\0\0", names.join("\0"))))
             && put("GenericDNSServers", REG_SZ, bytes(&format!("{servers}\0")))
             // Only GenericDNSServers is in use.
-            && put("ConfigOptions", REG_DWORD, 8u32.to_le_bytes().to_vec());
-        crate::system::flush_cache();
-        ok
+            && put("ConfigOptions", REG_DWORD, 8u32.to_le_bytes().to_vec())
     }
 
     pub fn remove() {
-        // SAFETY: the string ends in NUL and outlives the call.
-        if unsafe { RegDeleteKeyW(HKEY_LOCAL_MACHINE, wide(&ours()).as_ptr()) } == 0 {
+        let keys: Vec<String> = subkeys(LOCAL).into_iter().filter(|k| is_ours(k)).collect();
+        for key in &keys {
+            // SAFETY: the string ends in NUL and outlives the call.
+            unsafe { RegDeleteKeyW(HKEY_LOCAL_MACHINE, wide(&format!("{LOCAL}\\{key}")).as_ptr()) };
+        }
+        if !keys.is_empty() {
             crate::system::flush_cache();
         }
     }
@@ -291,13 +371,13 @@ mod reg {
     pub fn policy_rules() -> usize {
         0
     }
-    pub fn other_names() -> Vec<String> {
+    pub fn others() -> Vec<super::Rule> {
         Vec::new()
     }
-    pub fn is_set(_servers: &str) -> bool {
+    pub fn is_set(_rules: &[Vec<String>], _servers: &str) -> bool {
         true
     }
-    pub fn set(_servers: &str) -> bool {
+    pub fn set(_rules: &[Vec<String>], _servers: &str) -> bool {
         true
     }
     pub fn remove() {}
@@ -321,31 +401,52 @@ mod tests {
         }
     }
 
+    fn rule(name: &str, servers: &str) -> Rule {
+        Rule { names: vec![name.into()], servers: servers.into() }
+    }
+
     #[test]
-    fn a_plain_pc_gets_the_rule() {
+    fn a_plain_pc_gets_one_rule() {
         let adapters = [
             adapter("Ethernet", "Realtek PCIe GbE", true, &["127.0.0.1", "1.1.1.1"]),
             adapter("vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter", false, &["fec0:0:0:ffff::1"]),
             adapter("wt0", "NetBird Tunnel", false, &["100.64.0.1"]),
             adapter("Tailscale", "Tailscale Tunnel", false, &["100.100.100.100"]),
         ];
-        assert_eq!(hindrance(&adapters, 0, &[".ts.net".into()]), None);
+        assert_eq!(plan(&adapters, 0, &[rule(".ts.net", "100.100.100.100")]), Ok(Scope::Everything));
+        assert_eq!(rules(Scope::Everything), [["."]]);
     }
 
     #[test]
     fn a_vpn_with_its_own_servers_keeps_them() {
         for has_gateway in [false, true] {
             let mut vpn = adapter("Work", "OpenVPN Data Channel Offload", has_gateway, &["10.8.0.1"]);
-            assert_eq!(hindrance(std::slice::from_ref(&vpn), 0, &[]), Some(Bypass::Adapter("Work".into())));
+            assert_eq!(plan(std::slice::from_ref(&vpn), 0, &[]), Err(Bypass::Adapter("Work".into())));
             vpn.up = false;
-            assert_eq!(hindrance(&[vpn], 0, &[]), None);
+            assert_eq!(plan(&[vpn], 0, &[]), Ok(Scope::Everything));
         }
     }
 
     #[test]
-    fn rules_of_others_come_first() {
-        assert_eq!(hindrance(&[], 1, &[]), Some(Bypass::Policy));
-        assert_eq!(hindrance(&[], 0, &[".".into()]), Some(Bypass::Policy));
-        assert_eq!(hindrance(&[], 0, &[".corp.example".into()]), None);
+    fn works_next_to_a_mesh_that_answers_every_name() {
+        for servers in ["100.100.100.100;fd7a:115c:a1e0::53", "100.92.1.7"] {
+            assert_eq!(plan(&[], 0, &[rule(".", servers), rule(".ts.net", servers)]), Ok(Scope::TopLevel));
+        }
+        let all = rules(Scope::TopLevel);
+        assert!(all.iter().all(|r| (1..=50).contains(&r.len())));
+        for name in [".com", ".vn", ".net", ".xn--p1ai"] {
+            assert!(all.iter().flatten().any(|n| n == name), "{name}");
+        }
+        // Left to the mesh: names for its own machines, and reverse lookups.
+        assert!(!all.iter().flatten().any(|n| n == "." || n == ".arpa" || n == ".lan" || n == ".internal"));
+    }
+
+    #[test]
+    fn other_rules_for_every_name_come_first() {
+        assert_eq!(plan(&[], 1, &[]), Err(Bypass::Policy));
+        for servers in ["10.0.0.53", "100.100.100.100;10.0.0.53", "100.128.0.1", ""] {
+            assert_eq!(plan(&[], 0, &[rule(".", servers)]), Err(Bypass::Policy), "{servers}");
+        }
+        assert_eq!(plan(&[], 0, &[rule(".corp.example", "10.0.0.53")]), Ok(Scope::Everything));
     }
 }

@@ -207,8 +207,11 @@ yeager/
   name in the Name Resolution Policy Table names the stub alone. Its key is
   volatile (gone after a restart or a power cut), and a second, windowless
   Yeager process waits for the first to end and removes the rule, even after a
-  crash. The rule is left out while a VPN has DNS servers of its own or another
-  program or policy has such a rule; the Ad blocking page then says so.
+  crash. When NetBird or Tailscale has a rule for every name, Yeager adds one
+  per top-level domain instead: their own names keep going to them, the web
+  goes to the stub. The rule is left out while another kind of VPN has DNS
+  servers of its own or another program or policy has a rule for every name;
+  the Ad blocking page then says so.
 - Adapter DNS is set through the IP Helper API (`GetAdaptersAddresses`,
   `SetInterfaceDnsSettings` with per-server DoH properties).
 - Uses the Windows certificate store, so antivirus TLS scanning keeps working.
