@@ -32,8 +32,14 @@ OWNER_EMAILS = (
     "techlab.cino@gmail.com",
     "iamcino@live.com",
 )
+# What GitHub writes for the owner's web merges while "Keep my email addresses
+# private" is on (2026-12-22). The number is the owner's account id, so nobody
+# else's noreply address matches.
+OWNER_NOREPLY = "3177672+iamcino@users.noreply.github.com"
 OWNER_IDENTITIES = {("Cino", email) for email in OWNER_EMAILS} | {
     ("iamcino", "iamcino@yahoo.com"),
+    ("Cino", OWNER_NOREPLY),
+    ("iamcino", OWNER_NOREPLY),
 }
 # Committer of a GitHub web squash-merge; acceptable only because the
 # author check binds the commit to the owner first.
