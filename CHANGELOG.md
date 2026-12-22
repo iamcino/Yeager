@@ -17,6 +17,9 @@ All notable changes to Yeager are documented here. The format follows
 - DNS page: the DNS server comes right after encryption, the Split DNS options are greyed out while Split DNS is off, and "Nearest CDN server" says it only works with Google DNS.
 - Ad blocking: unblocked domains are edited inside Yeager instead of Notepad. `allow.txt` and its comments are kept.
 - Ad blocking: the three "mini" lists are folded under "Lighter lists".
+- TCP algorithm on Auto: Yeager measures again after you change networks (Wi-Fi to cable, another Wi-Fi, a VPN), and switches if another algorithm fits better.
+- Ad blocking also catches ad hosts hidden behind a name of the site itself (CNAME). Unblocking the site unblocks them too.
+- On a slow or shaky connection, sites you have visited open sooner: a recent DNS answer is used after 0.4 seconds instead of 1.5.
 - Large counts have thousands separators, and each setting has one name on every page.
 
 ### Fixed
@@ -24,6 +27,7 @@ All notable changes to Yeager are documented here. The format follows
 - Ad blocking no longer says it is on while the local DNS is not running (DNS cache off, or port 53 taken by another program). The page says why and links to the DNS page.
 - In Observe only mode, Home no longer claims to be stabilising connections.
 - The "Picked domains" choice is no longer cut off in Vietnamese.
+- Prefer IPv4 no longer breaks sites that only have IPv6.
 - Labels in the Home card keep a visible edge in light Liquid Glass.
 
 ## [1.7.1] - 2026-12-20

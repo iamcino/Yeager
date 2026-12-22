@@ -41,7 +41,9 @@ const MAX_STALE: u32 = 86_400;
 /// TTL given to a stale answer, so the client asks again soon.
 const STALE_TTL: u32 = 30;
 /// With a stale answer at hand, how long the upstream gets before it is used.
-const STALE_AFTER: Duration = Duration::from_millis(1500);
+/// A healthy lookup is done well before this; RFC 8767 allows up to 1.8 s,
+/// which on a shaky link is felt on every name of a page.
+const STALE_AFTER: Duration = Duration::from_millis(400);
 
 /// Runtime optimization toggles for the local DNS stub.
 pub(crate) struct StubOptions {
@@ -358,6 +360,44 @@ async fn resolve_upstream(
     res
 }
 
+/// Whether the host an AAAA `query` asks for also has an IPv4 address. Apps
+/// ask for both at once, so this usually joins the A lookup already running
+/// or finds its answer in the cache. A lookup that fails counts as yes: the
+/// AAAA lookup would go the same way.
+async fn has_ipv4(
+    query: &Message,
+    pool: &Arc<Pool>,
+    cache: &Arc<Cache>,
+    opts: &Arc<StubOptions>,
+    inflight: &Arc<InFlightMap>,
+) -> bool {
+    let mut ask = query.clone();
+    ask.queries[0].query_type = RecordType::A;
+    let key = CacheKey::of(&ask, opts.route_epoch.load(Ordering::Relaxed));
+    let has_a = |m: &Message| m.answers.iter().any(|r| matches!(r.data, RData::A(_)));
+    if let Some((cached, _)) = key.as_ref().and_then(|k| cache.get(k)) {
+        return has_a(&cached);
+    }
+    let stale = key.as_ref().and_then(|k| cache.get_stale(k));
+    let lookup = tokio::spawn(resolve_upstream(
+        key,
+        ask,
+        pool.clone(),
+        cache.clone(),
+        opts.clone(),
+        inflight.clone(),
+    ));
+    let result = match stale {
+        Some(_) => tokio::time::timeout(STALE_AFTER, lookup).await.ok(),
+        None => Some(lookup.await),
+    };
+    match (result, stale) {
+        (Some(Ok(Ok(answer))), _) => has_a(&answer),
+        (_, Some(stale)) => has_a(&stale),
+        _ => true,
+    }
+}
+
 fn empty_aaaa_response(query: &Message) -> Message {
     let mut resp = Message::response(query.metadata.id, OpCode::Query);
     resp.metadata.recursion_desired = query.metadata.recursion_desired;
@@ -441,14 +481,18 @@ async fn handle(
         }
     }
 
-    // IPv6 stall guard: suppress AAAA for public hosts when Prefer IPv4 is active.
+    // IPv6 stall guard: with Prefer IPv4 on, a public host that has IPv4
+    // gets no AAAA. One that has only IPv6 keeps it, or it would not open.
     if opts.prefer_ipv4.load(Ordering::Relaxed)
         && route == crate::split::Route::Public
         && query.queries.len() == 1
         && query.queries[0].query_type == RecordType::AAAA
     {
         let name = query.queries[0].name.to_ascii();
-        if !name.eq_ignore_ascii_case("localhost.") && !name.to_ascii_lowercase().ends_with(".local.") {
+        if !name.eq_ignore_ascii_case("localhost.")
+            && !name.to_ascii_lowercase().ends_with(".local.")
+            && has_ipv4(&query, pool, cache, opts, inflight).await
+        {
             let resp = empty_aaaa_response(&query);
             return resp.to_vec().ok();
         }
@@ -602,6 +646,17 @@ async fn handle(
         }
     };
     let mut answer = answer;
+    // An ad host hidden behind a name of the site itself (CNAME cloaking).
+    if route == crate::split::Route::Public && query.queries.len() == 1 {
+        let name = query.queries[0].name.to_ascii();
+        let targets = answer.answers.iter().filter_map(|r| match &r.data {
+            RData::CNAME(target) => Some(target.0.to_ascii()),
+            _ => None,
+        });
+        if crate::blocklist::check_targets(&name, targets) {
+            return blocked_response(&query).to_vec().ok();
+        }
+    }
     fit_edns(&mut answer, &query);
     let mut bytes = answer.to_vec().ok()?;
     if udp && bytes.len() > query.max_payload() as usize {
@@ -1023,6 +1078,43 @@ mod tests {
         for route in [crate::split::Route::Lan, crate::split::Route::NetBird, crate::split::Route::Tailscale] {
             assert_eq!(cache_ttl(route, &answer("zero.example.", 0)), None);
         }
+    }
+
+    fn dead_pool() -> Arc<Pool> {
+        let dead = || Arc::new(Upstream::with_addrs(DohProvider::Google, vec!["127.0.0.1:1".parse().unwrap()]));
+        Arc::new(Pool::from_upstreams([dead(), dead()], false))
+    }
+
+    /// Answers `q` with `cached` in the cache and no upstream to ask.
+    async fn handled(q: &Message, prefer_ipv4: bool, cached: &[(RecordType, Message)]) -> Message {
+        let cache = Arc::new(Cache::new(8));
+        for (kind, m) in cached {
+            let mut of = q.clone();
+            of.queries[0].query_type = *kind;
+            cache.put(CacheKey::of(&of, 0).unwrap(), m, crate::split::Route::Public);
+        }
+        let opts = Arc::new(StubOptions::new(false, prefer_ipv4));
+        let bytes = q.to_vec().unwrap();
+        let reply = handle(&bytes, &dead_pool(), &cache, &opts, &Arc::new(InFlightMap::default()), true).await;
+        Message::from_vec(&reply.unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn prefer_ipv4_keeps_ipv6_only_hosts() {
+        let name = Name::from_str("v6only.example.").unwrap();
+        let mut q = Message::query();
+        q.add_query(Query::query(name.clone(), RecordType::AAAA));
+        let v6 = RData::AAAA(AAAA::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1));
+        let mut aaaa = Message::response(1, OpCode::Query);
+        aaaa.answers.push(Record::from_rdata(name, 300, v6.clone()));
+        let mut no_a = Message::response(1, OpCode::Query);
+        no_a.metadata.response_code = ResponseCode::NoError;
+
+        let only_v6 = handled(&q, true, &[(RecordType::A, no_a), (RecordType::AAAA, aaaa.clone())]).await;
+        assert_eq!(only_v6.answers[0].data, v6);
+        let both = [(RecordType::A, answer("v6only.example.", 300)), (RecordType::AAAA, aaaa)];
+        assert!(handled(&q, true, &both).await.answers.is_empty());
+        assert_eq!(handled(&q, false, &both).await.answers[0].data, v6);
     }
 
     #[tokio::test]

@@ -17,6 +17,9 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Trang DNS: phần chọn máy chủ nằm ngay sau phần mã hóa, các mục của Tách DNS nội bộ mờ đi khi tính năng này tắt, và "Máy chủ CDN gần nhất" ghi rõ chỉ có tác dụng với Google DNS.
 - Chặn quảng cáo: sửa tên miền bỏ chặn ngay trong Yeager thay vì mở Notepad. File `allow.txt` và các ghi chú trong đó được giữ nguyên.
 - Chặn quảng cáo: ba bản "mini" được gom vào mục "Bản gọn nhẹ".
+- Thuật toán TCP Tự động: Yeager đo lại sau khi bạn đổi mạng (từ Wi-Fi sang dây, sang Wi-Fi khác, bật VPN) và đổi thuật toán nếu có loại hợp hơn.
+- Chặn quảng cáo bắt được cả máy chủ quảng cáo núp dưới tên miền của chính trang web (CNAME). Bỏ chặn trang đó thì các máy chủ này cũng được bỏ chặn.
+- Khi mạng chậm hoặc chập chờn, các trang từng vào mở nhanh hơn: câu trả lời DNS gần đây được dùng sau 0,4 giây thay vì 1,5 giây.
 - Số lớn có dấu phân cách hàng nghìn, và mỗi mục chỉ có một tên trên mọi trang.
 
 ### Sửa lỗi
@@ -24,6 +27,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Chặn quảng cáo không còn báo đang bật khi DNS cục bộ chưa chạy (tắt bộ nhớ đệm DNS, hoặc cổng 53 bị phần mềm khác dùng). Trang này nói rõ lý do và có nút mở trang DNS.
 - Ở chế độ Chỉ quan sát, Trang chính không còn ghi là đang ổn định kết nối.
 - Lựa chọn "Tên miền đã chọn" không còn bị cắt chữ ở tiếng Việt.
+- Ưu tiên IPv4 không còn làm hỏng các trang chỉ có IPv6.
 - Các nhãn trong thẻ ở Trang chính thấy rõ viền ở Liquid Glass sáng.
 
 ## [1.7.1] - 2026-12-20

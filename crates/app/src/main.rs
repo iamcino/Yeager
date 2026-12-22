@@ -26,6 +26,9 @@ use std::time::{Duration, Instant};
 
 /// How often a running Yeager looks for a new release.
 const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+/// How long the network must be quiet after a change before TCP "Auto"
+/// measures it (Wi-Fi sign-in, DHCP, a VPN coming up).
+const NETWORK_SETTLE: Duration = Duration::from_secs(10);
 /// How often the network card on the home page looks up the addresses again
 /// while the window shows.
 const NETWORK_REFRESH: Duration = Duration::from_secs(10 * 60);
@@ -698,7 +701,25 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let w = ui.as_weak();
         let cfg = cfg.clone();
+        // TCP "Auto" fits the network it was measured on: measure again once a
+        // change has settled, also while the window is hidden.
+        let mut network_seen = hange::network_generation();
+        let mut network_changed_at: Option<Instant> = None;
         dns_stats_timer.start(slint::TimerMode::Repeated, Duration::from_secs(2), move || {
+            let network = hange::network_generation();
+            if network != network_seen {
+                network_seen = network;
+                network_changed_at = Some(Instant::now());
+            }
+            if network_changed_at.is_some_and(|at| at.elapsed() >= NETWORK_SETTLE) {
+                if let Some(ui) = w.upgrade().filter(|ui| !ui.get_diag_running() && !ui.get_latency_busy()) {
+                    network_changed_at = None;
+                    let auto = cfg.borrow().tcp_enabled && cfg.borrow().congestion == Congestion::Auto;
+                    if auto {
+                        recheck_congestion(&ui);
+                    }
+                }
+            }
             // Checked while hidden too, so the tray does not show a stopped engine as on.
             if let Some(ui) = w.upgrade() {
                 show_engine_fault(&ui);
@@ -1639,6 +1660,23 @@ fn apply_congestion(ui: &MainWindow, w: Weak<MainWindow>, choice: Congestion) {
             Err(e) => ui.set_log(t!("Lỗi: {e}", "Error: {e}").into()),
         },
     );
+}
+
+/// Lets TCP "Auto" measure the network the PC has just moved to. Says
+/// something only if that changed the algorithm.
+fn recheck_congestion(ui: &MainWindow) {
+    spawn(ui.as_weak(), erwin::recheck_auto, |ui, res| {
+        let Ok(Some(applied)) = res else { return };
+        if ui.get_congestion() == applied.provider.as_str() {
+            return;
+        }
+        let p = applied.provider.to_uppercase();
+        ui.set_log(match applied.auto_reason.filter(|_| !applied.bbr2_unsupported) {
+            Some(reason) => t!("Mạng đã đổi, tự động chọn {p}: {reason}.", "The network changed, automatically picked {p}: {reason}.").into(),
+            None => t!("Mạng đã đổi, đang dùng {p}.", "The network changed, using {p}.").into(),
+        });
+        ui.set_congestion(applied.provider.into());
+    });
 }
 
 /// The TCP health panel: check, set to Windows' defaults, and undo that.

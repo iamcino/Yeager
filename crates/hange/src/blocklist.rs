@@ -261,6 +261,25 @@ impl Blocklist {
         Self::add(&mut self.allowed, domain);
     }
 
+    /// Whether an answer for `name` that leads through `targets` is blocked.
+    fn blocks_targets(&self, name: &str, mut targets: impl Iterator<Item = String>) -> bool {
+        !self.allows(name) && targets.any(|t| self.blocks(&t))
+    }
+
+    /// True if `name` or any domain above it is allowed.
+    fn allows(&self, name: &str) -> bool {
+        let mut rest = name.trim_end_matches('.');
+        loop {
+            if self.allowed.contains(&hash_name(rest.as_bytes())) {
+                return true;
+            }
+            match rest.split_once('.') {
+                Some((_, above)) => rest = above,
+                None => return false,
+            }
+        }
+    }
+
     /// True if `name` or any domain above it is listed, and neither it nor
     /// any domain above it is allowed.
     pub fn blocks(&self, name: &str) -> bool {
@@ -565,15 +584,34 @@ pub fn check(name: &str) -> bool {
     let list = ACTIVE.read().unwrap_or_else(|e| e.into_inner()).clone();
     let blocked = list.is_some_and(|l| l.blocks(name));
     if blocked {
-        BLOCKED_SESSION.fetch_add(1, Ordering::Relaxed);
-        let day = today();
-        let mut t = BLOCKED_TODAY.lock().unwrap_or_else(|e| e.into_inner());
-        if t.0 != day {
-            *t = (day, 0);
-        }
-        t.1 += 1;
+        count_block();
     }
     blocked
+}
+
+/// True if the answer for `name` leads through a listed host (`targets`, its
+/// CNAMEs): the way trackers hide behind a name of the site itself. Allowing
+/// `name` allows what it leads to. Counts the block.
+pub fn check_targets(name: &str, targets: impl Iterator<Item = String>) -> bool {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return false;
+    }
+    let list = ACTIVE.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let blocked = list.is_some_and(|l| l.blocks_targets(name, targets));
+    if blocked {
+        count_block();
+    }
+    blocked
+}
+
+fn count_block() {
+    BLOCKED_SESSION.fetch_add(1, Ordering::Relaxed);
+    let day = today();
+    let mut t = BLOCKED_TODAY.lock().unwrap_or_else(|e| e.into_inner());
+    if t.0 != day {
+        *t = (day, 0);
+    }
+    t.1 += 1;
 }
 
 /// Days since 1970 in local time where it can be read (Windows), UTC
@@ -995,6 +1033,17 @@ mod tests {
         assert!(!b.blocks("example.com."));
         assert!(!b.blocks("notads.example.com."));
         assert!(!b.blocks("ads.example.com.evil."), "suffix match only");
+    }
+
+    #[test]
+    fn cloaked_hosts_are_blocked_unless_the_site_is_allowed() {
+        let mut b = Blocklist::default();
+        b.block("tracker.example");
+        let via = |b: &Blocklist, name: &str, t: &str| b.blocks_targets(name, [t.to_string()].into_iter());
+        assert!(via(&b, "metrics.shop.test.", "x.tracker.example."));
+        assert!(!via(&b, "www.shop.test.", "cdn.example."));
+        b.allow("shop.test");
+        assert!(!via(&b, "metrics.shop.test.", "x.tracker.example."));
     }
 
     #[test]
