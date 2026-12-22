@@ -12,7 +12,7 @@ All notable changes to Yeager are documented here. The format follows
 - Appearance > Compact density: buttons, rows and the sidebar get 4px shorter, so more fits on screen. Off by default.
 
 ### Changed
-- Updated Cino-UI to 0.14.0: pages and dialogs fade and rise in smoothly (Windows' reduce-motion setting turns this off).
+- Updated Cino-UI to 0.14.2: pages and dialogs fade and rise in smoothly (Windows' reduce-motion setting turns this off).
 
 ### Fixed
 - The "Import suggestions" label in the target domain list is no longer cut off: it now sits above its buttons.

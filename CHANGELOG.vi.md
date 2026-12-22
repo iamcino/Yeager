@@ -12,7 +12,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Giao diện > Mật độ gọn: nút, hàng và thanh bên thấp đi 4px để màn hình chứa được nhiều hơn. Mặc định tắt.
 
 ### Thay đổi
-- Cập nhật Cino-UI lên 0.14.0: các trang và hộp thoại hiện lên mượt, mờ dần rồi trượt lên (tắt theo cài đặt giảm hiệu ứng của Windows).
+- Cập nhật Cino-UI lên 0.14.2: các trang và hộp thoại hiện lên mượt, mờ dần rồi trượt lên (tắt theo cài đặt giảm hiệu ứng của Windows).
 
 ### Sửa lỗi
 - Chữ "Nhập danh sách gợi ý" trong danh sách tên miền được xử lý không còn bị cắt: chữ nay nằm trên hàng nút.
