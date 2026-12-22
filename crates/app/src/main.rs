@@ -197,6 +197,14 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
 
+    // The second process hange starts: puts Windows' DNS back should this
+    // Yeager end without doing so.
+    let mut args = std::env::args().skip_while(|a| a != hange::rule::GUARD_ARG).skip(1);
+    if let Some(pid) = args.next().and_then(|a| a.parse().ok()) {
+        hange::rule::guard(pid);
+        return Ok(());
+    }
+
     #[cfg(windows)]
     {
         let build = platform::get_windows_build();
@@ -1801,7 +1809,8 @@ fn set_blocklist_options(ui: &MainWindow) {
 fn refresh_blocklist(ui: &MainWindow) {
     let s = hange::blocklist::status();
     ui.set_blocklist_busy(s.busy);
-    ui.set_blocklist_status(blocklist::status_text(&s, blocklist::age(&s)).into());
+    let status = blocklist::status_text(&s, blocklist::age(&s)) + &blocklist::bypass_text(&s, hange::rule::bypass());
+    ui.set_blocklist_status(status.into());
     ui.set_blocklist_blocked(blocklist::blocked_text(&s).into());
     // Set only when it changed, so a button under the pointer is not rebuilt
     // every two seconds.

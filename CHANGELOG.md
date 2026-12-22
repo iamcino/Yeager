@@ -30,6 +30,8 @@ All notable changes to Yeager are documented here. The format follows
 
 ### Fixed
 - The "Import suggestions" label in the target domain list is no longer cut off: it now sits above its buttons.
+- Ad blocking, the DNS cache and Split DNS now work for every app. Windows 11 was skipping Yeager's local DNS and asking the encrypted DNS server directly, so ads got through.
+- If a VPN brings its own DNS, the Ad blocking page says that some ads may get through.
 - Ad blocking no longer says it is on while the local DNS is not running (DNS cache off, or port 53 taken by another program). The page says why and links to the DNS page.
 - In Observe only mode, Home no longer claims to be stabilising connections.
 - The "Picked domains" choice is no longer cut off in Vietnamese.

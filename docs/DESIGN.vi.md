@@ -199,6 +199,13 @@ yeager/
   dùng DoH của Windows, không bao giờ là DNS không mã hóa. Nếu cổng 53 đã bị
   chiếm hoặc tắt *DNS cục bộ*, chỉ dùng DoH của Windows. Ở chế độ Tự động,
   Windows đặt Cloudflare phía sau stub.
+- Windows 11 hỏi các máy chủ DoH của card mạng trước những máy chủ khác, bất kể
+  thứ tự, nên chỉ xếp stub lên đầu thì stub không được dùng. Một luật cho mọi
+  tên miền trong bảng NRPT của Windows chỉ định riêng stub. Khóa registry của
+  luật là loại tạm (mất khi khởi động lại hoặc mất điện), và một tiến trình
+  Yeager thứ hai không có cửa sổ chờ tiến trình chính kết thúc rồi gỡ luật, kể
+  cả khi bị lỗi. Luật không được đặt khi VPN có máy chủ DNS riêng, hoặc phần
+  mềm hay chính sách khác đã có luật như vậy; trang Chặn quảng cáo sẽ ghi rõ.
 - DNS của card mạng được đặt qua IP Helper API (`GetAdaptersAddresses`,
   `SetInterfaceDnsSettings` với thuộc tính DoH cho từng máy chủ).
 - Dùng kho chứng chỉ Windows nên vẫn chạy khi phần mềm diệt virus quét TLS.

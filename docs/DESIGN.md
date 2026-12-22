@@ -202,6 +202,13 @@ yeager/
   to Windows DoH, never plaintext. If port 53 is taken or *Speed up with
   *Local DNS* is off, only Windows DoH is used. In Auto mode Windows lists
   Cloudflare behind the stub.
+- Windows 11 asks an adapter's DoH servers before its other ones, whatever
+  their order, so the list alone would leave the stub unused. A rule for every
+  name in the Name Resolution Policy Table names the stub alone. Its key is
+  volatile (gone after a restart or a power cut), and a second, windowless
+  Yeager process waits for the first to end and removes the rule, even after a
+  crash. The rule is left out while a VPN has DNS servers of its own or another
+  program or policy has such a rule; the Ad blocking page then says so.
 - Adapter DNS is set through the IP Helper API (`GetAdaptersAddresses`,
   `SetInterfaceDnsSettings` with per-server DoH properties).
 - Uses the Windows certificate store, so antivirus TLS scanning keeps working.

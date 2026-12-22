@@ -30,6 +30,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ### Sửa lỗi
 - Chữ "Nhập danh sách gợi ý" trong danh sách tên miền được xử lý không còn bị cắt: chữ nay nằm trên hàng nút.
+- Chặn quảng cáo, bộ nhớ đệm DNS và Tách DNS nội bộ nay có tác dụng với mọi ứng dụng. Trước đây Windows 11 bỏ qua DNS cục bộ của Yeager và hỏi thẳng máy chủ DNS mã hóa, nên quảng cáo vẫn lọt.
+- Nếu VPN mang theo DNS riêng, trang Chặn quảng cáo ghi rõ là có thể không chặn hết.
 - Chặn quảng cáo không còn báo đang bật khi DNS cục bộ chưa chạy (tắt bộ nhớ đệm DNS, hoặc cổng 53 bị phần mềm khác dùng). Trang này nói rõ lý do và có nút mở trang DNS.
 - Ở chế độ Chỉ quan sát, Trang chính không còn ghi là đang ổn định kết nối.
 - Lựa chọn "Tên miền đã chọn" không còn bị cắt chữ ở tiếng Việt.

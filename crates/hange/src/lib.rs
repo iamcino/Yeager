@@ -15,6 +15,7 @@
 
 pub mod blocklist;
 pub mod detect;
+pub mod rule;
 pub mod split;
 pub mod system;
 mod pool;
@@ -129,6 +130,7 @@ fn start_guard_tick() {
     *GUARD_STOP.lock().unwrap() = Some(tx);
     let handle = std::thread::spawn(move || {
         while tick_wait(&rx) {
+            keep_rule();
             if SPLIT_TICK_THREAD.lock().unwrap().is_some() {
                 continue; // the split tick looks after the adapters
             }
@@ -140,6 +142,16 @@ fn start_guard_tick() {
         }
     });
     *GUARD_THREAD.lock().unwrap() = Some(handle);
+}
+
+/// Has Windows ask the stub alone while there is one, see [`rule`].
+fn keep_rule() {
+    // Held throughout: DNS must not be switched off between the look and
+    // the write, or the rule would point at a stub that is gone.
+    let active = active();
+    let stub = active.as_ref().is_some_and(|a| a.stub.is_some());
+    let local: Vec<&str> = active.iter().filter(|_| stub).flat_map(|a| &a.local).map(String::as_str).collect();
+    rule::keep(&local);
 }
 
 fn stop_guard_tick() {
@@ -222,6 +234,7 @@ pub fn enable_with_options(choice: Choice, local: bool, opts: Options) -> Result
     system::on_session_end(session_ending);
     let (applied, listeners) = {
         let mut active = active();
+        rule::remove(); // no DNS while the stub is down otherwise
         *active = None; // stop an earlier stub first: it holds port 53
 
         let provider = system_provider_with_options(choice, opts.clone());
@@ -255,6 +268,7 @@ pub fn enable_with_options(choice: Choice, local: bool, opts: Options) -> Result
     } else {
         *SPLIT_TICK_CONFIG.lock().unwrap() = None;
     }
+    keep_rule();
     start_guard_tick();
     Ok(applied)
 }
@@ -278,6 +292,7 @@ pub fn disable() {
     stop_split_tick();
     stop_guard_tick();
     let mut active = active();
+    rule::remove();
     if active.take().is_some() {
         system::reset();
     }
@@ -289,6 +304,7 @@ pub fn disable() {
 pub fn clean_up_leftovers() {
     let active = active();
     if active.is_none() {
+        rule::remove();
         system::reset();
     }
     let last = system::split_last_applied().lock().unwrap().clone();
@@ -361,9 +377,24 @@ pub fn find_custom(url: &str) -> Result<CustomDoh> {
                 "{host} refused to answer ({}). Check the path.",
                 m.metadata.response_code
             ))),
-            Err(e) => Err(Error::new(common::t!("{host} không trả lời như một máy chủ DoH: {e}", "{host} does not answer as a DoH server: {e}"))),
+            Err(e) => Err(Error::new(common::t!(
+                "{host} không trả lời như một máy chủ DoH: {}",
+                "{host} does not answer as a DoH server: {}",
+                short_reason(&e)
+            ))),
         }
     })
+}
+
+/// The first line of an upstream error, without the web page some servers
+/// send back with it.
+fn short_reason(e: &str) -> String {
+    const MAX: usize = 80;
+    let line = e.split(['<', '\n', '\r']).next().unwrap_or_default().trim_end_matches([' ', ':', '"', ',']);
+    match line.char_indices().nth(MAX) {
+        Some((end, _)) => format!("{}…", line[..end].trim_end()),
+        None => line.to_string(),
+    }
 }
 
 fn lookup(name: &str, kind: RecordType) -> Result<Message> {
@@ -657,5 +688,18 @@ pub fn stop_split_tick() {
     }
     if let Some(h) = SPLIT_TICK_THREAD.lock().unwrap().take() {
         let _ = h.join();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::short_reason;
+
+    #[test]
+    fn upstream_errors_leave_the_web_page_out() {
+        let e = "HTTP/2 192.0.2.1:443: http unsuccessful code: 404, message: <!doctype html><html>\n<body>…";
+        assert_eq!(short_reason(e), "HTTP/2 192.0.2.1:443: http unsuccessful code: 404, message");
+        assert!(short_reason(&"x".repeat(500)).chars().count() <= 81);
+        assert_eq!(short_reason("timed out"), "timed out");
     }
 }
