@@ -110,6 +110,11 @@ jobs:
         shell: powershell
         run: cargo build --locked --release -p yeager
 
+      - name: Windows resolves through Yeager
+        shell: powershell
+        timeout-minutes: 5
+        run: ./tools/check-windows-dns.ps1 -Exe target/release/yeager.exe
+
       - name: Upload yeager.exe
         uses: actions/upload-artifact@v7
         with:

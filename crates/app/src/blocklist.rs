@@ -114,6 +114,19 @@ pub fn status_text(s: &bl::Status, age_secs: Option<u64>) -> String {
     text
 }
 
+/// Added to [`status_text`] while Windows also asks other DNS servers, which
+/// do not block: why.
+pub fn bypass_text(s: &bl::Status, bypass: Option<hange::rule::Bypass>) -> String {
+    use hange::rule::Bypass;
+    let Some(bypass) = bypass.filter(|_| s.enabled && s.entries > 0) else { return String::new() };
+    let why = match bypass {
+        Bypass::Adapter(name) => t!("kết nối {name} dùng DNS riêng", "the {name} connection has its own DNS"),
+        Bypass::Policy => tr("một chính sách DNS khác đang áp dụng", "another DNS policy is in effect").to_string(),
+        Bypass::Failed => tr("Windows không nhận cài đặt DNS", "Windows refused the DNS setting").to_string(),
+    };
+    t!(" · có thể không chặn hết: {why}", " · may not block everything: {why}")
+}
+
 /// The UI's `blocklist-blocked`.
 pub fn blocked_text(s: &bl::Status) -> String {
     if !s.enabled {
@@ -241,6 +254,15 @@ mod tests {
         s.error = bl::load_error(&[("tif", "not a HaGeZi list".to_string())]);
         let damaged = status_text(&s, Some(10));
         assert_ne!(download, damaged);
+    }
+
+    #[test]
+    fn says_why_ads_may_get_through() {
+        let on = bl::Status { enabled: true, entries: 1000, ..Default::default() };
+        let vpn = Some(hange::rule::Bypass::Adapter("Work VPN".into()));
+        assert!(bypass_text(&on, vpn.clone()).contains("Work VPN"));
+        assert_eq!(bypass_text(&on, None), "");
+        assert_eq!(bypass_text(&bl::Status::default(), vpn), "");
     }
 
     #[test]
