@@ -111,6 +111,7 @@ fn sample(ui: &MainWindow, page: i32) {
     ui.set_engine_active(true);
     ui.set_doh_enabled(true);
     ui.set_blocklist_enabled(true);
+    ui.set_dns_local(true);
     ui.set_dns_prefer_ipv4(true);
     ui.set_split_lan_badge(if ui.get_english() {
         "Active".into()

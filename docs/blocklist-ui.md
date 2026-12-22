@@ -43,6 +43,8 @@ in this order (`-1` stays Auto):
 | `blocklist-enabled` | `in-out bool` | Blocking on or off (default off). |
 | `blocklist-index` | `in-out int` | Selected list, 0 to 7 (default 3, Pro). |
 | `blocklist-options` | `in [string]` | List names in the current language, 8 entries. |
+| `dns-local` | `in bool` | The local DNS is running. Blocking happens inside it, so the page says "not blocking" without it. |
+| `allowed-domains` | `in [string]` | The domains in `allow.txt`, edited in domain sheet 3. |
 | `blocklist-tif` | `in-out bool` | Add the Threat Intelligence Feeds list (mini). |
 | `blocklist-status` | `in string` | One line: entries, list version, last update, or the last error. |
 | `blocklist-busy` | `in bool` | A download is running (show a spinner, disable "Update now"). |
@@ -56,7 +58,7 @@ in this order (`-1` stays Auto):
 | `blocklist-selected(int)` | The user picks a list. |
 | `blocklist-tif-toggled(bool)` | The user turns the threat feed on or off. |
 | `blocklist-update-now()` | The user presses "Update now". |
-| `blocklist-edit-allow()` | The user presses "Edit allow list" (opens `allow.txt` in Notepad). |
+| `blocklist-edit-allow()` | The user opens the "Unblocked domains" sheet: Rust reads `allow.txt` into `allowed-domains`. |
 
 ### Lists (`blocklist-options` order)
 
@@ -107,7 +109,7 @@ ui.on_blocklist_tif_toggled({
     }
 });
 ui.on_blocklist_update_now(|| hange::blocklist::update_now());
-ui.on_blocklist_edit_allow(|| blocklist::edit_allow_list());
+ui.on_blocklist_edit_allow(/* set_allowed_domains(&ui) */);
 
 // Refresh the status about once a second while the DNS page shows.
 let s = hange::blocklist::status();

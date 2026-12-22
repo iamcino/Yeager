@@ -13,9 +13,17 @@ All notable changes to Yeager are documented here. The format follows
 
 ### Changed
 - Updated Cino-UI to 0.14.2: pages and dialogs fade and rise in smoothly (Windows' reduce-motion setting turns this off).
+- TCP algorithm: picking one switches at once, with no separate Apply button.
+- DNS page: the DNS server comes right after encryption, the Split DNS options are greyed out while Split DNS is off, and "Nearest CDN server" says it only works with Google DNS.
+- Ad blocking: unblocked domains are edited inside Yeager instead of Notepad. `allow.txt` and its comments are kept.
+- Large counts have thousands separators, and each setting has one name on every page.
 
 ### Fixed
 - The "Import suggestions" label in the target domain list is no longer cut off: it now sits above its buttons.
+- Ad blocking no longer says it is on while the local DNS is not running (DNS cache off, or port 53 taken by another program). The page says why and links to the DNS page.
+- In Observe only mode, Home no longer claims to be stabilising connections.
+- The "Picked domains" choice is no longer cut off in Vietnamese.
+- Labels in the Home card keep a visible edge in light Liquid Glass.
 
 ## [1.7.1] - 2026-12-20
 
