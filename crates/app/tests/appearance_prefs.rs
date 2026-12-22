@@ -73,6 +73,19 @@ fn bootstrap_restores_and_saves_the_appearance() {
     assert_eq!(now.family, 0);
     assert!(now.dark);
 
+    // On Auto, a language change in Windows reaches the window and Rust.
+    let languages = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let heard = languages.clone();
+    ui.on_language_changed(move |english| heard.borrow_mut().push(english));
+    let events = ui.global::<AppearanceEvents>();
+    events.set_auto_language(true);
+    events.set_has_os_language(true);
+    events.set_os_english(false);
+    events.invoke_follow_os();
+    slint::platform::update_timers_and_animations();
+    assert!(!ui.get_english());
+    assert_eq!(*languages.borrow(), [false]);
+
     drop(kit);
     std::fs::remove_dir_all(dir).unwrap();
 }

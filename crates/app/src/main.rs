@@ -230,14 +230,9 @@ fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
     // Cino-UI wiring shared with the other apps on the kit: loads and saves
     // the Appearance choices and follows Windows' transparency, contrast
-    // theme and text size. Before the window size below, which depends on
+    // theme, text size and, on Auto, its dark mode, language and accent. Before the window size below, which depends on
     // the text size. Keep `kit` alive while the window runs.
-    let first_start = cino_ui::prefs::default_path(APP_ID).is_none_or(|p| !p.exists());
     let kit = cino_ui::bootstrap!(ui, APP_ID);
-    // Until the user picks a language it follows Windows, as before.
-    if first_start {
-        ui.global::<Lang>().set_english(Language::system() == Language::En);
-    }
     let cfg = Rc::new(RefCell::new(load_config()));
     UI_CFG.with(|c| *c.borrow_mut() = Some(cfg.clone()));
     if let Some([width, height]) = cfg.borrow().window_size {

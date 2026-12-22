@@ -15,8 +15,8 @@ path = "src/main.rs"
 # backend-default brings the image decoders and system fonts the software
 # renderer needs; cino_ui::render::init installs the headless platform first.
 slint = { workspace = true, default-features = false, features = ["std", "backend-default", "compat-1-2", "renderer-software"] }
-cino-ui = { version = "=0.14.2", default-features = false, features = ["render"] }
+cino-ui = { version = "=0.15.0", default-features = false, features = ["render"] }
 
 [build-dependencies]
 slint-build.workspace = true
-cino-ui = { version = "=0.14.2", default-features = false }
+cino-ui = { version = "=0.15.0", default-features = false }
