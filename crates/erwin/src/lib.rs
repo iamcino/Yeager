@@ -114,15 +114,38 @@ fn find_value(text: &str, known: &[&str]) -> Option<String> {
 pub fn apply_congestion(choice: Congestion) -> Result<Applied> {
     let generation = next_generation();
     let auto = (choice == Congestion::Auto).then(|| {
-        probe::ping_each(8, Duration::from_millis(100))
-            .ok()
-            .and_then(|stats| pick_from_targets(&stats))
-            .unwrap_or_else(|| Pick {
-                choice: Congestion::Bbr2,
-                reason: tr("không đo được ping, dùng BBRv2 mặc định", "no ping answers, BBRv2 by default").into(),
-            })
+        quick_pick().unwrap_or_else(|| Pick {
+            choice: Congestion::Bbr2,
+            reason: tr("không đo được ping, dùng BBRv2 mặc định", "no ping answers, BBRv2 by default").into(),
+        })
     });
+    apply_pick(choice, auto, generation)
+}
 
+/// [`Congestion::Auto`]'s quick measurement; `None` if no ping was answered.
+fn quick_pick() -> Option<Pick> {
+    pick_from_targets(&probe::ping_each(8, Duration::from_millis(100)).ok()?)
+}
+
+/// Measures again for [`Congestion::Auto`] after the network changed, and
+/// switches only if another algorithm now fits. `None`: nothing changed, no
+/// ping was answered (still offline), or the user asked for something else
+/// meanwhile.
+pub fn recheck_auto() -> Result<Option<Applied>> {
+    let before = GENERATION.load(Ordering::SeqCst);
+    let Some(pick) = quick_pick() else { return Ok(None) };
+    if current_provider().as_deref() == pick.choice.provider() {
+        return Ok(None);
+    }
+    // Taken in one step, so a switch-off during the pings is never undone.
+    let generation = before + 1;
+    if GENERATION.compare_exchange(before, generation, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+        return Ok(None);
+    }
+    apply_pick(Congestion::Auto, Some(pick), generation).map(|a| (!a.superseded).then_some(a))
+}
+
+fn apply_pick(choice: Congestion, auto: Option<Pick>, generation: u64) -> Result<Applied> {
     let _guard = lock();
     if GENERATION.load(Ordering::SeqCst) != generation {
         return Ok(Applied {

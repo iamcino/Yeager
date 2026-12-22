@@ -92,8 +92,19 @@ fn tick_wait(rx: &std::sync::mpsc::Receiver<Wake>) -> bool {
     }
 }
 
+/// Counts network changes, see [`network_generation`].
+static NETWORK_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A number that moves whenever an IP address is added or removed: a network
+/// joined, a cable plugged in, a VPN up. The first call starts the watch.
+pub fn network_generation() -> u64 {
+    system::watch_network(network_changed);
+    NETWORK_GENERATION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Called by Windows on any IP address change.
 fn network_changed() {
+    NETWORK_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     detect::forget_mesh_cache();
     for slot in [&SPLIT_TICK_STOP, &GUARD_STOP] {
         if let Some(tx) = slot.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
