@@ -62,11 +62,11 @@ try {
   $app = Start-Process $Exe -PassThru
   Wait-Until 'a second start blocks again' 60 $blocked
 
-  # Nothing answers at that address here, so a name opens only by Yeager's rules.
+  # Tailscale's own resolver address. Nothing answers there on this PC, so a name opens only by Yeager's rules.
   New-Item $mesh -Force | Out-Null
   New-ItemProperty $mesh Version -PropertyType DWord -Value 2 | Out-Null
   New-ItemProperty $mesh Name -PropertyType MultiString -Value @('.') | Out-Null
-  New-ItemProperty $mesh GenericDNSServers -PropertyType String -Value '100.100.100.100' | Out-Null
+  New-ItemProperty $mesh GenericDNSServers -PropertyType String -Value 'fd7a:115c:a1e0::53' | Out-Null
   New-ItemProperty $mesh ConfigOptions -PropertyType DWord -Value 8 | Out-Null
   Wait-Until 'rules for top-level domains join a mesh rule for every name' 60 { (Get-OurRules).Count -gt 1 }
   Wait-Until 'a listed name is blocked next to it' 10 $blocked
