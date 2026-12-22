@@ -16,6 +16,7 @@ All notable changes to Yeager are documented here. The format follows
 - TCP algorithm: picking one switches at once, with no separate Apply button.
 - DNS page: the DNS server comes right after encryption, the Split DNS options are greyed out while Split DNS is off, and "Nearest CDN server" says it only works with Google DNS.
 - Ad blocking: unblocked domains are edited inside Yeager instead of Notepad. `allow.txt` and its comments are kept.
+- Ad blocking: the three "mini" lists are folded under "Lighter lists".
 - Large counts have thousands separators, and each setting has one name on every page.
 
 ### Fixed

@@ -16,6 +16,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Thuật toán TCP: chọn là đổi ngay, không còn nút Áp dụng riêng.
 - Trang DNS: phần chọn máy chủ nằm ngay sau phần mã hóa, các mục của Tách DNS nội bộ mờ đi khi tính năng này tắt, và "Máy chủ CDN gần nhất" ghi rõ chỉ có tác dụng với Google DNS.
 - Chặn quảng cáo: sửa tên miền bỏ chặn ngay trong Yeager thay vì mở Notepad. File `allow.txt` và các ghi chú trong đó được giữ nguyên.
+- Chặn quảng cáo: ba bản "mini" được gom vào mục "Bản gọn nhẹ".
 - Số lớn có dấu phân cách hàng nghìn, và mỗi mục chỉ có một tên trên mọi trang.
 
 ### Sửa lỗi

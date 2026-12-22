@@ -318,6 +318,9 @@ export component MainWindow inherits Window {
     // 0..7 in the order of blocklist-options; 3 = Pro, the default.
     in-out property <int> blocklist-index: 3;
     in property <[string]> blocklist-options: ["Light", "Normal", "Pro mini", "Pro", "Pro++ mini", "Pro++", "Ultimate mini", "Ultimate"];
+    property <bool> show-minis: false;
+    property <bool> mini-in-use: root.blocklist-index == 2 || root.blocklist-index == 4 || root.blocklist-index == 6;
+    property <bool> minis-shown: root.show-minis || root.mini-in-use;
     in-out property <bool> blocklist-tif: false;
     in property <string> blocklist-status;
     in property <bool> blocklist-busy: false;
@@ -1585,7 +1588,13 @@ export component MainWindow inherits Window {
                                 }
                                 GroupBox {
                                     title: Lang.t("Mức chặn", "Level");
+                                    // The three "mini" lists (2, 4, 6) stay folded away until asked
+                                    // for, or while one of them is in use. Collapsed rather than
+                                    // `if`, which would not report height.
                                     for name[i] in root.blocklist-options: VerticalLayout {
+                                        property <bool> shown: root.minis-shown || !(i == 2 || i == 4 || i == 6);
+                                        visible: self.shown;
+                                        height: self.shown ? self.preferred-height : 0px;
                                         if i > 0: RowSeparator { }
                                         RadioRow {
                                             title: name;
@@ -1596,6 +1605,17 @@ export component MainWindow inherits Window {
                                                 root.blocklist-index = i;
                                                 root.blocklist-selected(i);
                                             }
+                                        }
+                                    }
+                                    RowSeparator { }
+                                    Row {
+                                        title: Lang.t("Bản gọn nhẹ (mini)", "Lighter lists (mini)");
+                                        subtitle: root.mini-in-use ? Lang.t("Đang dùng một bản gọn nhẹ", "One of them is in use")
+                                            : Lang.t("Danh sách ngắn hơn, tốn ít bộ nhớ hơn", "Shorter lists that use less memory");
+                                        PillButton {
+                                            text: root.minis-shown ? Lang.t("Ẩn", "Hide") : Lang.t("Hiện", "Show");
+                                            enabled: !root.mini-in-use;
+                                            clicked => { root.show-minis = !root.show-minis; }
                                         }
                                     }
                                 }
