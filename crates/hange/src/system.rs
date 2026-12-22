@@ -34,19 +34,7 @@ pub fn apply(provider: DohProvider, local: &[&str]) -> Result<Vec<String>> {
         )));
     }
     for ipv6 in [false, true] {
-        let family = |s: &&str| s.contains(':') == ipv6;
-        let servers: Vec<&str> = local
-            .iter()
-            .chain(&encrypted)
-            .copied()
-            .filter(family)
-            .collect();
-        let doh: Vec<usize> = servers
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| !local.contains(s))
-            .map(|(i, _)| i)
-            .collect();
+        let (servers, doh) = family_servers(local, &encrypted, ipv6);
         for adapter in &online {
             let set = win::set_dns(&adapter.guid, ipv6, &servers, &doh, provider.template());
             // IPv6 may be switched off on the adapter, and then setting its
@@ -137,10 +125,10 @@ pub fn is_yeager_list(servers: &[String], doh: &[SavedDoh]) -> bool {
         return true;
     }
     servers.iter().enumerate().all(|(i, server)| {
-        DohProvider::ALL.iter().any(|p| {
-            p.servers().contains(&server.as_str())
+        common::doh::known_servers().iter().any(|(servers, template)| {
+            servers.contains(&server.as_str())
                 && doh.iter().any(|d| {
-                    d.index as usize == i && d.template == p.template() && d.flags & DOH_ENABLE != 0
+                    d.index as usize == i && d.template == *template && d.flags & DOH_ENABLE != 0
                 })
         })
     })
@@ -319,21 +307,7 @@ pub fn cover(provider: DohProvider, local: &[&str]) -> usize {
         .filter(crate::detect::tier1_skip)
         .map(|a| normalize_guid(&a.guid))
         .collect();
-    let plan = |ipv6: bool| -> (Vec<&str>, Vec<usize>) {
-        let servers: Vec<&str> = local
-            .iter()
-            .chain(&encrypted)
-            .copied()
-            .filter(|s| s.contains(':') == ipv6)
-            .collect();
-        let doh = servers
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| !local.contains(s))
-            .map(|(i, _)| i)
-            .collect();
-        (servers, doh)
-    };
+    let plan = |ipv6: bool| family_servers(local, &encrypted, ipv6);
     let covered = |a: &win::Adapter| {
         [false, true].into_iter().all(|ipv6| {
             let (servers, doh) = plan(ipv6);
@@ -424,6 +398,7 @@ pub fn verify(provider: DohProvider, local: &[&str]) -> Result<Vec<String>> {
     let allowed: Vec<IpAddr> = local
         .iter()
         .chain(&encrypted)
+        .chain(&[NO_IPV6])
         .filter_map(|s| s.parse().ok())
         .collect();
     let online: Vec<_> = win::adapters()?.into_iter().filter(|a| a.online).collect();
@@ -483,8 +458,26 @@ fn encrypted_servers(provider: DohProvider, local: &[&str]) -> Vec<&'static str>
     if local.is_empty() {
         servers.to_vec()
     } else {
-        vec![servers[0], servers[2]]
+        let first = |v6: bool| servers.iter().copied().find(|s| s.contains(':') == v6);
+        first(false).into_iter().chain(first(true)).collect()
     }
+}
+
+/// Listed as the only IPv6 resolver when there is none to list: the user's
+/// own server may have no IPv6 address, and an empty list would send Windows
+/// back to the router's IPv6 resolver, in plaintext. Nothing listens there,
+/// so Windows moves on to the IPv4 list at once.
+const NO_IPV6: &str = "::1";
+
+/// What Windows gets for one address family: `local`, then `encrypted`, and
+/// which of them need DoH.
+fn family_servers<'a>(local: &[&'a str], encrypted: &[&'a str], ipv6: bool) -> (Vec<&'a str>, Vec<usize>) {
+    let mut servers: Vec<&str> = local.iter().chain(encrypted).copied().filter(|s| s.contains(':') == ipv6).collect();
+    let doh = servers.iter().enumerate().filter(|(_, s)| !local.contains(s)).map(|(i, _)| i).collect();
+    if servers.is_empty() && ipv6 {
+        servers.push(NO_IPV6);
+    }
+    (servers, doh)
 }
 
 #[cfg(windows)]
@@ -1120,7 +1113,11 @@ pub fn apply_decision(
             guid: g.clone(),
             write,
             primary_v4: if write { stub_v4.clone() } else { Vec::new() },
-            primary_v6: if write { stub_v6.clone() } else { Vec::new() },
+            primary_v6: match (write, secondary_v6.is_some()) {
+                (true, false) if stub_v6.is_empty() => vec![NO_IPV6.to_string()],
+                (true, _) => stub_v6.clone(),
+                (false, _) => Vec::new(),
+            },
             secondary_v4,
             secondary_v6,
             doh_template,
@@ -1331,13 +1328,7 @@ where
                 let encrypted = encrypted_servers(provider, local);
                 let template = provider.template();
                 for ipv6 in [false, true] {
-                    let family = |s: &&str| s.contains(':') == ipv6;
-                    let servers: Vec<&str> = local
-                        .iter()
-                        .chain(&encrypted)
-                        .copied()
-                        .filter(family)
-                        .collect();
+                    let (servers, doh) = family_servers(local, &encrypted, ipv6);
                     let cur_family: Vec<&str> = if ipv6 {
                         current.v6.iter().map(String::as_str).collect()
                     } else {
@@ -1346,12 +1337,6 @@ where
                     if cur_family == servers {
                         continue;
                     }
-                    let doh: Vec<usize> = servers
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, s)| !local.contains(s))
-                        .map(|(i, _)| i)
-                        .collect();
                     if writer(&a.guid, ipv6, &servers, &doh_props(&doh, template)).is_ok() {
                         writes += 1;
                     }
@@ -1711,6 +1696,18 @@ mod split_dns_tests {
 
     fn fam(ipv6: bool, servers: &[&str], doh: Vec<SavedDoh>) -> FamilyDns {
         FamilyDns { ipv6, servers: servers.iter().map(|s| s.to_string()).collect(), doh }
+    }
+
+    #[test]
+    fn a_server_without_ipv6_never_leaves_the_router_in_charge() {
+        let v4_only = ["192.0.2.53"];
+        // Local DNS on both families, on IPv4 only, and not at all.
+        assert_eq!(family_servers(&["127.0.0.1", "::1"], &v4_only, true), (vec!["::1"], vec![]));
+        assert_eq!(family_servers(&["127.0.0.1"], &v4_only, true), (vec![NO_IPV6], vec![]));
+        assert_eq!(family_servers(&[], &v4_only, true), (vec![NO_IPV6], vec![]));
+        assert_eq!(family_servers(&["127.0.0.1"], &v4_only, false), (vec!["127.0.0.1", "192.0.2.53"], vec![1]));
+        // And the placeholder is recognised as Yeager's on the way out.
+        assert!(is_yeager_list(&[NO_IPV6.to_string()], &[]));
     }
 
     #[test]

@@ -135,6 +135,7 @@ fn always_allowed() -> Vec<String> {
     names.extend(
         common::DohProvider::ALL
             .iter()
+            .chain(&[common::DohProvider::Custom])
             .map(|p| p.server_name().to_string()),
     );
     names

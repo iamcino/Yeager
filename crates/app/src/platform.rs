@@ -374,6 +374,46 @@ pub fn bind_frame(ui: &MainWindow) -> slint::Timer {
     })
 }
 
+/// Windows' Open or Save dialog for a settings file, over the window `owner`.
+/// Blocks until it closes, so it is called off the UI thread. `None` if the
+/// user cancels.
+pub fn pick_settings_file(owner: isize, save: bool) -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::UI::Controls::Dialogs::{
+        GetOpenFileNameW, GetSaveFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY, OFN_NOCHANGEDIR,
+        OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW,
+    };
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let filter = wide(tr("Cài đặt Yeager (*.json)\0*.json\0", "Yeager settings (*.json)\0*.json\0"));
+    let extension = wide("json");
+    let mut file = vec![0u16; 4096];
+    if save {
+        let name = wide("yeager-settings.json");
+        file[..name.len()].copy_from_slice(&name);
+    }
+    // SAFETY: every pointer is to a buffer that outlives the call, and all
+    // other fields are valid as zero.
+    let picked = unsafe {
+        let mut ofn: OPENFILENAMEW = std::mem::zeroed();
+        ofn.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
+        ofn.hwndOwner = owner as _;
+        ofn.lpstrFilter = filter.as_ptr();
+        ofn.lpstrFile = file.as_mut_ptr();
+        ofn.nMaxFile = file.len() as u32;
+        ofn.lpstrDefExt = extension.as_ptr();
+        ofn.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
+        if save {
+            ofn.Flags |= OFN_OVERWRITEPROMPT;
+            GetSaveFileNameW(&mut ofn)
+        } else {
+            ofn.Flags |= OFN_FILEMUSTEXIST;
+            GetOpenFileNameW(&mut ofn)
+        }
+    };
+    let len = file.iter().position(|&c| c == 0)?;
+    (picked != 0).then(|| std::ffi::OsString::from_wide(&file[..len]).into())
+}
+
 /// Brings the window back from the tray (or from minimized) to the front.
 /// The retained kit binding owns the native region across show/resize events.
 pub fn show(ui: &MainWindow) {

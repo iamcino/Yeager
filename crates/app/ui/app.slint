@@ -314,6 +314,21 @@ export component MainWindow inherits Window {
     // 3 today (Cloudflare, Google, AdGuard); the engine work adds Quad9,
     // Control D and OpenDNS as 3, 4 and 5.
     in property <int> dns-provider-count: 3;
+    // The user's own DoH server (row 6): its address, "" when none is set,
+    // and the name to show for it.
+    in property <string> custom-dns-url;
+    in property <string> custom-dns-name;
+    in property <bool> custom-dns-busy: false;
+    in property <string> custom-dns-error;
+    in-out property <bool> custom-dns-editing: false;
+    in-out property <string> custom-dns-text;
+    callback set-custom-dns(string);
+
+    // Settings file (General).
+    in property <bool> backup-busy: false;
+    in property <string> backup-status;
+    callback export-settings();
+    callback import-settings();
 
     // Ad blocking with HaGeZi DNS blocklists. Names follow the plan in the
     // DNS engine work (blocklist-plan.md, section 7); Rust fills them in.
@@ -498,7 +513,7 @@ export component MainWindow inherits Window {
     // opened it, so forget the last one first.
     public function forget-opener() { FocusReturn.last = 0; }
     property <string> profile-name: [Lang.t("Tự động", "Auto"), Lang.t("Nhanh", "Fast"), Lang.t("Tăng cường", "Hardened"), Lang.t("Chỉ quan sát", "Observe only")][root.transport-profile];
-    property <string> doh-name: (root.doh-provider == 0 ? "Cloudflare" : root.doh-provider == 1 ? "Google" : root.doh-provider == 2 ? "AdGuard" : root.doh-provider == 3 ? "Quad9" : root.doh-provider == 4 ? "Control D" : root.doh-provider == 5 ? "OpenDNS" : Lang.t("DNS tự động", "Auto DNS"));
+    property <string> doh-name: (root.doh-provider == 0 ? "Cloudflare" : root.doh-provider == 1 ? "Google" : root.doh-provider == 2 ? "AdGuard" : root.doh-provider == 3 ? "Quad9" : root.doh-provider == 4 ? "Control D" : root.doh-provider == 5 ? "OpenDNS" : root.doh-provider == 6 ? root.custom-dns-name : Lang.t("DNS tự động", "Auto DNS"));
 
     // Rounded, bordered shell from the kit. Corners: Auto in platform.rs
     // (DWM rounds on Windows 11 with a GPU, the GDI region elsewhere).
@@ -932,6 +947,28 @@ export component MainWindow inherits Window {
                                             text: root.net-busy ? Lang.t("Đang kiểm tra…", "Checking…") : Lang.t("Làm mới", "Refresh");
                                             enabled: !root.net-busy;
                                             clicked => { root.refresh-network(); }
+                                        }
+                                    }
+                                }
+                                GroupBox {
+                                    title: Lang.t("Sao lưu cài đặt", "Settings backup");
+                                    Row {
+                                        title: Lang.t("Xuất cài đặt", "Export settings");
+                                        subtitle: Lang.t("Lưu mọi lựa chọn và danh sách tên miền ra một file", "Saves every choice and domain list to one file");
+                                        PillButton {
+                                            text: Lang.t("Xuất…", "Export…");
+                                            enabled: !root.backup-busy;
+                                            clicked => { root.export-settings(); }
+                                        }
+                                    }
+                                    RowSeparator { }
+                                    Row {
+                                        title: Lang.t("Nhập cài đặt", "Import settings");
+                                        subtitle: root.backup-status != "" ? root.backup-status : Lang.t("Thay cài đặt hiện tại rồi khởi động lại Yeager", "Replaces the current settings, then restarts Yeager");
+                                        PillButton {
+                                            text: Lang.t("Nhập…", "Import…");
+                                            enabled: !root.backup-busy;
+                                            clicked => { root.import-settings(); }
                                         }
                                     }
                                 }
@@ -1487,6 +1524,67 @@ export component MainWindow inherits Window {
                                     badge: root.dns-stats[5];
                                     selected: root.doh-provider == 5;
                                     clicked => { root.doh-provider = 5; root.set-doh-provider(5); }
+                                }
+                                RowSeparator { }
+                                RadioRow {
+                                    title: Lang.t("Máy chủ riêng", "Your own server");
+                                    subtitle: root.custom-dns-url != "" ? root.custom-dns-name : Lang.t("NextDNS, Control D hoặc máy chủ DoH của bạn", "NextDNS, Control D or your own DoH server");
+                                    badge: root.custom-dns-url != "" ? root.dns-stats[6] : "";
+                                    selected: root.doh-provider == 6;
+                                    clicked => {
+                                        if (root.custom-dns-url != "") {
+                                            root.doh-provider = 6;
+                                            root.set-doh-provider(6);
+                                        } else {
+                                            root.custom-dns-editing = true;
+                                        }
+                                    }
+                                }
+                                if root.doh-provider == 6 && !root.custom-dns-editing: Row {
+                                    title: Lang.t("Địa chỉ", "Address");
+                                    subtitle: root.custom-dns-url;
+                                    PillButton {
+                                        text: Lang.t("Đổi", "Change");
+                                        clicked => {
+                                            root.custom-dns-text = root.custom-dns-url;
+                                            root.custom-dns-editing = true;
+                                        }
+                                    }
+                                }
+                                if root.custom-dns-editing: VerticalLayout {
+                                    padding: Theme.sp-4;
+                                    padding-top: Theme.sp-2;
+                                    spacing: Theme.sp-2;
+                                    HorizontalLayout {
+                                        spacing: Theme.sp-2;
+                                        TextField {
+                                            label: Lang.t("Địa chỉ DoH", "DoH address");
+                                            placeholder: "https://dns.nextdns.io/abc123";
+                                            enabled: !root.custom-dns-busy;
+                                            text <=> root.custom-dns-text;
+                                            accepted(v) => { root.set-custom-dns(v); }
+                                        }
+                                        PillButton {
+                                            text: root.custom-dns-busy ? Lang.t("Đang thử…", "Testing…") : Lang.t("Lưu và dùng", "Save and use");
+                                            primary: true;
+                                            enabled: !root.custom-dns-busy;
+                                            clicked => { root.set-custom-dns(root.custom-dns-text); }
+                                        }
+                                        PillButton {
+                                            text: Lang.t("Hủy", "Cancel");
+                                            enabled: !root.custom-dns-busy;
+                                            clicked => { root.custom-dns-editing = false; }
+                                        }
+                                    }
+                                    Text {
+                                        text: root.custom-dns-error != "" ? root.custom-dns-error : Lang.t("Yeager thử máy chủ trước khi dùng.", "Yeager tests the server before using it.");
+                                        font-size: Theme.fs-caption;
+                                        color: root.custom-dns-error != "" ? Theme.label : Theme.label2;
+                                        wrap: word-wrap;
+                                        accessible-role: text;
+                                        accessible-label: self.text;
+                                        accessible-live-region: polite;
+                                    }
                                 }
                                 RowSeparator { }
                                 Row {

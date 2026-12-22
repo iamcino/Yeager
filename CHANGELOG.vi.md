@@ -13,6 +13,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - "Trang không vào được?" ở Trang chính: nhập tên trang, Yeager thử mở, cho biết nó dừng ở đâu (chặn quảng cáo, DNS, nhà mạng hay chính trang đó) và đưa sẵn một nút để sửa.
 - Chặn quảng cáo: mục "Vừa bị chặn" liệt kê các tên miền mới bị chặn, mỗi tên có nút Bỏ chặn. Danh sách chỉ nằm trong bộ nhớ, không ghi ra đĩa.
 - Menu ở khay > Tạm dừng: tắt engine và chặn quảng cáo trong 5 phút hoặc 1 giờ rồi tự bật lại.
+- DNS > Máy chủ riêng: dùng NextDNS, hồ sơ Control D hoặc máy chủ DoH bất kỳ bằng địa chỉ của nó. Yeager thử trước khi dùng.
+- Chung > Sao lưu cài đặt: xuất mọi lựa chọn và danh sách tên miền ra một file, nhập lại ở máy khác.
 
 ### Thay đổi
 - Cập nhật Cino-UI lên 0.14.2: các trang và hộp thoại hiện lên mượt, mờ dần rồi trượt lên (tắt theo cài đặt giảm hiệu ứng của Windows).

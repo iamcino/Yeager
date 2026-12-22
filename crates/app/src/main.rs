@@ -6,6 +6,7 @@
 
 slint::include_modules!();
 
+mod backup;
 mod blocklist;
 mod pause;
 mod site_check;
@@ -83,13 +84,24 @@ fn congestion_index(c: Congestion) -> i32 {
     }
 }
 
+/// The DNS page's rows: the built-in providers, then the user's own server.
+const DNS_ROWS: [DohProvider; DohProvider::ALL.len() + 1] = {
+    let mut rows = [DohProvider::Custom; DohProvider::ALL.len() + 1];
+    let mut i = 0;
+    while i < DohProvider::ALL.len() {
+        rows[i] = DohProvider::ALL[i];
+        i += 1;
+    }
+    rows
+};
+
 /// The DNS provider row selected on the DNS page: -1 is Auto, then
-/// [`DohProvider::ALL`] in order.
+/// [`DNS_ROWS`] in order.
 fn provider_index(cfg: &Config) -> i32 {
     if cfg.doh_auto {
         -1
     } else {
-        DohProvider::ALL.iter().position(|&p| p == cfg.doh_provider).unwrap_or(0) as i32
+        DNS_ROWS.iter().position(|&p| p == cfg.doh_provider).unwrap_or(0) as i32
     }
 }
 
@@ -133,6 +145,7 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     ui.set_doh_http3(cfg.doh_http3);
     ui.set_dns_ecs(cfg.dns_ecs_enabled);
     ui.set_dns_provider_count(DohProvider::ALL.len() as i32);
+    show_custom_dns(ui, cfg);
     ui.set_blocklist_enabled(cfg.blocklist_enabled);
     ui.set_blocklist_tif(cfg.blocklist_tif);
     ui.set_blocklist_index(blocklist::index(cfg));
@@ -156,6 +169,19 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     ui.set_check_updates(cfg.check_updates);
 }
 
+/// The saved settings, with the user's own DNS server made known to the rest
+/// of Yeager.
+fn load_config() -> Config {
+    let mut cfg = config::load();
+    cfg.doh_custom = cfg.doh_custom.as_ref().and_then(|c| c.checked());
+    match &cfg.doh_custom {
+        Some(custom) => common::doh::set_custom(custom),
+        None if cfg.doh_provider == DohProvider::Custom => cfg.doh_provider = DohProvider::default(),
+        None => {}
+    }
+    cfg
+}
+
 /// Where `bootstrap!` keeps the Appearance choices: `%APPDATA%\Yeager\appearance.ini`.
 const APP_ID: &str = "Yeager";
 
@@ -163,6 +189,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // Run by the uninstaller after it has closed the app: put back what Yeager
     // changed in Windows (TCP, DNS, the logon task) and exit without a window.
     if std::env::args().any(|a| a == "--cleanup") {
+        load_config(); // so the user's own DNS server is recognised
         let _ = erwin::restore();
         let _ = erwin::latency::restore();
         hange::clean_up_leftovers();
@@ -176,6 +203,7 @@ fn main() -> Result<(), slint::PlatformError> {
         if build > 0 && build < 20348 {
             // Safety: if the user upgraded to a version requiring Win11 while having
             // active configurations or backups from a previous Yeager run, restore them cleanly.
+            load_config();
             let _ = erwin::restore();
             let _ = erwin::latency::restore();
             hange::clean_up_leftovers();
@@ -210,7 +238,7 @@ fn main() -> Result<(), slint::PlatformError> {
     if first_start {
         ui.global::<Lang>().set_english(Language::system() == Language::En);
     }
-    let cfg = Rc::new(RefCell::new(config::load()));
+    let cfg = Rc::new(RefCell::new(load_config()));
     UI_CFG.with(|c| *c.borrow_mut() = Some(cfg.clone()));
     if let Some([width, height]) = cfg.borrow().window_size {
         let (min_w, min_h) = (ui.get_min_width_px(), ui.get_min_height_px());
@@ -835,7 +863,7 @@ fn main() -> Result<(), slint::PlatformError> {
             {
                 let mut cfg = cfg.borrow_mut();
                 cfg.doh_auto = i < 0;
-                if let Some(&p) = usize::try_from(i).ok().and_then(|i| DohProvider::ALL.get(i)) {
+                if let Some(&p) = usize::try_from(i).ok().and_then(|i| DNS_ROWS.get(i)) {
                     cfg.doh_provider = p;
                 }
                 config::save(&cfg);
@@ -949,6 +977,7 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     site_check_callbacks(&ui, &cfg);
+    custom_dns_callback(&ui);
     {
         // Read again on opening: the file may have been edited by hand.
         let w = ui.as_weak();
@@ -1339,6 +1368,7 @@ fn main() -> Result<(), slint::PlatformError> {
             });
         });
     }
+    backup_callbacks(&ui, &cfg, &restart);
     {
         let w = ui.as_weak();
         ui.on_open_release_notes(move || {
@@ -1388,6 +1418,8 @@ fn main() -> Result<(), slint::PlatformError> {
     } else {
         std::thread::spawn(hange::clean_up_leftovers);
     }
+    // The addresses of the user's own DNS server may have changed since.
+    refresh_custom_dns(&ui, &cfg.borrow());
     // TCP tuning stands on its own: it follows its own switch, not the engine.
     if cfg.borrow().tcp_enabled {
         apply_congestion(&ui, ui.as_weak(), cfg.borrow().congestion);
@@ -1827,8 +1859,8 @@ const GITLAB_URL: &str = "https://gitlab.com/cino-group/yeager";
 /// the local DNS is off.
 #[derive(Default)]
 struct DnsStats {
-    /// Per [`DohProvider::ALL`]: not measured, no answer, or the quickest route.
-    measured: [Option<Option<hange::Stat>>; DohProvider::ALL.len()],
+    /// Per [`DNS_ROWS`]: not measured, no answer, or the quickest route.
+    measured: [Option<Option<hange::Stat>>; DNS_ROWS.len()],
     measured_at: Option<std::time::Instant>,
     measuring: bool,
     /// Whether the backup was answering at the last refresh.
@@ -1845,7 +1877,8 @@ fn refresh_dns_stats(ui: &MainWindow, cfg: &Config, stats: &Arc<Mutex<DnsStats>>
     let every = Duration::from_secs(if on_dns_page { 120 } else { 300 });
     let due = st.measured_at.is_none_or(|at| at.elapsed() >= every);
     let wanted: Vec<DohProvider> = if on_dns_page {
-        DohProvider::ALL.into_iter().filter(|&p| live.is_none_or(|s| s.provider != p || s.stat.is_none())).collect()
+        let set = cfg.doh_custom.is_some();
+        DNS_ROWS.into_iter().filter(|&p| set || p != DohProvider::Custom).filter(|&p| live.is_none_or(|s| s.provider != p || s.stat.is_none())).collect()
     } else if live.is_none() {
         vec![hange::system_provider_with_options(dns_choice(cfg), dns_options(cfg))]
     } else {
@@ -1863,7 +1896,7 @@ fn refresh_dns_stats(ui: &MainWindow, cfg: &Config, stats: &Arc<Mutex<DnsStats>>
                 {
                     let mut st = stats.lock().unwrap();
                     for (p, stat) in results {
-                        if let Some(i) = DohProvider::ALL.iter().position(|&q| q == p) {
+                        if let Some(i) = DNS_ROWS.iter().position(|&q| q == p) {
                             st.measured[i] = Some(stat);
                         }
                     }
@@ -1882,7 +1915,7 @@ fn refresh_dns_stats(ui: &MainWindow, cfg: &Config, stats: &Arc<Mutex<DnsStats>>
 /// takes over or gives way.
 fn show_dns_stats(ui: &MainWindow, live: Option<hange::PoolStatus>, stats: &DnsStats, cfg: Option<&Config>) {
     let route = |stat: hange::Stat| format!("{} · {} ms", stat.transport.label(), stat.rtt.as_millis());
-    let rows: Vec<SharedString> = DohProvider::ALL
+    let rows: Vec<SharedString> = DNS_ROWS
         .iter()
         .zip(&stats.measured)
         .map(|(&p, measured)| {
@@ -1906,13 +1939,13 @@ fn show_dns_stats(ui: &MainWindow, live: Option<hange::PoolStatus>, stats: &DnsS
 
     let home = in_use.or_else(|| {
         let provider = hange::system_provider_with_options(dns_choice(cfg?), dns_options(cfg?));
-        let i = DohProvider::ALL.iter().position(|&p| p == provider)?;
-        Some((DohProvider::ALL[i], stats.measured[i].flatten()?))
+        let i = DNS_ROWS.iter().position(|&p| p == provider)?;
+        Some((DNS_ROWS[i], stats.measured[i].flatten()?))
     });
     if let Some((p, stat)) = home {
         // Home already names the chosen provider, so the measured route only
         // adds the provider when it differs: Auto, or the backup in use.
-        let chosen = usize::try_from(ui.get_doh_provider()).ok().and_then(|i| DohProvider::ALL.get(i).copied());
+        let chosen = usize::try_from(ui.get_doh_provider()).ok().and_then(|i| DNS_ROWS.get(i).copied());
         let mut ping = format!("{} ms · {}", stat.rtt.as_millis(), stat.transport.label());
         if chosen != Some(p) {
             ping += &format!(" · {}", p.label());
@@ -1928,6 +1961,7 @@ fn show_dns_stats(ui: &MainWindow, live: Option<hange::PoolStatus>, stats: &DnsS
                 text += &t!(" (không chặn {})", " ({} not blocked)", tr(vi, en));
             }
             ui.set_dns_status(text.clone().into());
+            refresh_custom_dns(ui, cfg);
             ui.set_log(text.into());
         } else if !live.on_backup && stats.on_backup {
             ui.set_dns_status(format!("{} ({})", choice_label(dns_choice(cfg)), tr("DNS cục bộ", "local DNS")).into());
@@ -2044,6 +2078,162 @@ fn tick_pause(ui: &MainWindow, cfg: &Config) {
                 }
             });
         }
+    }
+}
+
+fn show_custom_dns(ui: &MainWindow, cfg: &Config) {
+    ui.set_custom_dns_url(cfg.doh_custom.as_ref().map(|c| c.url.as_str()).unwrap_or_default().into());
+    ui.set_custom_dns_name(cfg.doh_custom.as_ref().map(|c| c.host()).unwrap_or_default().into());
+}
+
+/// Saves `custom` as the user's own server and, if it is the one in use,
+/// points Windows at it.
+fn save_custom_dns(ui: &MainWindow, cfg: &mut Config, custom: common::doh::CustomDoh) {
+    common::doh::set_custom(&custom);
+    cfg.doh_custom = Some(custom);
+    config::save(cfg);
+    show_custom_dns(ui, cfg);
+    if cfg.doh_enabled && !cfg.doh_auto && cfg.doh_provider == DohProvider::Custom {
+        enable_doh(ui, ui.as_weak(), dns_choice(cfg), cfg.doh_http3, dns_options(cfg));
+    }
+}
+
+/// "Your own server" on the DNS page: test the address, then use it.
+fn custom_dns_callback(ui: &MainWindow) {
+    let w = ui.as_weak();
+    ui.on_set_custom_dns(move |url| {
+        let Some(ui) = w.upgrade() else { return };
+        if ui.get_custom_dns_busy() {
+            return;
+        }
+        ui.set_custom_dns_busy(true);
+        ui.set_custom_dns_error("".into());
+        spawn(w.clone(), move || hange::find_custom(&url), |ui, res| {
+            ui.set_custom_dns_busy(false);
+            match res {
+                Ok(custom) => {
+                    ui.set_custom_dns_editing(false);
+                    with_config(|cfg| {
+                        cfg.doh_auto = false;
+                        cfg.doh_provider = DohProvider::Custom;
+                        save_custom_dns(&ui, cfg, custom);
+                        ui.set_doh_provider(provider_index(cfg));
+                    });
+                }
+                Err(e) => ui.set_custom_dns_error(e.to_string().into()),
+            }
+        });
+    });
+}
+
+/// Runs `f` on the settings, from a callback that cannot hold them.
+fn with_config(f: impl FnOnce(&mut Config)) {
+    let cfg = UI_CFG.with(|c| c.borrow().clone());
+    if let Some(cfg) = cfg {
+        f(&mut cfg.borrow_mut());
+    }
+}
+
+/// Looks up the addresses of the user's own server again and moves to them
+/// if they changed. Does nothing while another provider is in use.
+fn refresh_custom_dns(ui: &MainWindow, cfg: &Config) {
+    if cfg.doh_auto || cfg.doh_provider != DohProvider::Custom {
+        return;
+    }
+    let Some(saved) = cfg.doh_custom.clone() else { return };
+    let url = saved.url.clone();
+    spawn(ui.as_weak(), move || hange::find_custom(&url), move |ui, res| {
+        let Ok(found) = res else { return };
+        // The same addresses in another order are the same server.
+        let known = found.servers.iter().all(|s| saved.servers.contains(s));
+        with_config(|cfg| {
+            if !known && cfg.doh_custom.as_ref() == Some(&saved) {
+                save_custom_dns(&ui, cfg, found);
+            }
+        });
+    });
+}
+
+/// Export and import of the settings, on the General page.
+fn backup_callbacks(ui: &MainWindow, cfg: &Rc<RefCell<Config>>, restart: &Arc<Mutex<Option<(PathBuf, bool)>>>) {
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_export_settings(move || {
+            let Some(ui) = w.upgrade() else { return };
+            ui.set_backup_busy(true);
+            let (owner, cfg) = (platform_window(&ui), cfg.borrow().clone());
+            spawn(
+                w.clone(),
+                move || pick_settings_file(owner, true).map(|path| backup::export(&path, &cfg).map(|()| path)),
+                |ui, res| {
+                    ui.set_backup_busy(false);
+                    let text = match res {
+                        None => return,
+                        Some(Ok(path)) => t!("Đã lưu {}", "Saved {}", path.file_name().unwrap_or_default().to_string_lossy()),
+                        Some(Err(e)) => t!("Không lưu được: {e}", "Could not save: {e}"),
+                    };
+                    ui.set_backup_status(text.clone().into());
+                    ui.set_log(text.into());
+                },
+            );
+        });
+    }
+    let w = ui.as_weak();
+    let cfg = cfg.clone();
+    let restart = restart.clone();
+    ui.on_import_settings(move || {
+        let Some(ui) = w.upgrade() else { return };
+        ui.set_backup_busy(true);
+        let (owner, current) = (platform_window(&ui), cfg.borrow().clone());
+        let restart = restart.clone();
+        spawn(
+            w.clone(),
+            move || {
+                pick_settings_file(owner, false).map(|path| {
+                    let imported = backup::read(&path, &current)?;
+                    imported.save(&current)?;
+                    Ok::<_, common::Error>(imported.config)
+                })
+            },
+            move |ui, res| {
+                ui.set_backup_busy(false);
+                match res {
+                    None => {}
+                    Some(Ok(imported)) => {
+                        // Also in memory: closing saves the settings again.
+                        with_config(|cfg| *cfg = imported);
+                        if let Ok(exe) = std::env::current_exe() {
+                            *restart.lock().unwrap() = Some((exe, ui.get_engine_active()));
+                        }
+                        let _ = slint::quit_event_loop();
+                    }
+                    Some(Err(e)) => ui.set_backup_status(t!("Không nhập được: {e}", "Could not import: {e}").into()),
+                }
+            },
+        );
+    });
+}
+
+/// The main window's handle as a number, so it can go to another thread.
+fn platform_window(ui: &MainWindow) -> isize {
+    #[cfg(windows)]
+    return cino_ui::window::win32_handle(ui.window()).map_or(0, |h| h as isize);
+    #[cfg(not(windows))]
+    {
+        let _ = ui;
+        0
+    }
+}
+
+/// Windows' own file dialog. Blocks until it closes; `None` if cancelled.
+fn pick_settings_file(owner: isize, save: bool) -> Option<PathBuf> {
+    #[cfg(windows)]
+    return platform::pick_settings_file(owner, save);
+    #[cfg(not(windows))]
+    {
+        let _ = (owner, save);
+        None
     }
 }
 

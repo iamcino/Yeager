@@ -588,10 +588,12 @@ pub fn evaluate_pass_through(
     None
 }
 
-/// Checks whether a domain is a built-in encrypted DNS resolver (always pass-through).
+/// Checks whether a domain is a built-in encrypted DNS resolver or the user's
+/// own (always pass-through).
 #[inline]
 pub fn is_builtin_doh(domain: &str) -> bool {
     BUILTIN_DOH_DOMAINS.iter().any(|target| matches_host(domain, target))
+        || matches_host(domain, common::DohProvider::Custom.server_name())
 }
 
 /// Checks whether a domain is a built-in antivirus update endpoint (always pass-through).
