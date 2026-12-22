@@ -265,8 +265,7 @@ pub fn validate_secondary_candidate(ip: IpAddr) -> bool {
 }
 
 pub fn is_yeager_doh_ip(ip: IpAddr) -> bool {
-    use common::DohProvider;
-    DohProvider::ALL.iter().flat_map(|p| p.servers()).any(|s| s.parse::<IpAddr>().ok() == Some(ip))
+    common::doh::known_servers().iter().flat_map(|(servers, _)| *servers).any(|s| s.parse::<IpAddr>().ok() == Some(ip))
 }
 
 // ---------- Custom LAN server validation ----------

@@ -2,7 +2,7 @@
 //! into one sentence and, where Yeager can help, one button.
 
 use common::lang::tr;
-use common::{Config, Scope, TransportProfile, t};
+use common::{Config, DohProvider, Scope, TransportProfile, t};
 use erwin::site::Outcome;
 
 /// What the button under the result does.
@@ -68,7 +68,10 @@ impl State {
             skipped: listed(&cfg.custom_excluded_domains, domain),
             unpicked: cfg.scope == Scope::HostList && !listed(&cfg.selected_hosts, domain),
             hardened: cfg.transport_profile == TransportProfile::Hardened,
-            provider_filters: cfg.doh_enabled && !cfg.doh_auto && cfg.doh_provider.filters().is_some(),
+            provider_filters: cfg.doh_enabled
+                && !cfg.doh_auto
+                // The user's own server usually filters: that is why one picks it.
+                && (cfg.doh_provider == DohProvider::Custom || cfg.doh_provider.filters().is_some()),
         }
     }
 }

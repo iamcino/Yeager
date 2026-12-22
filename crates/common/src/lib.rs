@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
+pub mod doh;
 pub mod domain;
 pub mod lang;
 pub mod process;
@@ -125,10 +126,13 @@ pub enum DohProvider {
     /// Cisco OpenDNS Standard.
     #[serde(rename = "opendns")]
     OpenDns,
+    /// The server the user typed in, see [`doh`]. Stands for Cloudflare
+    /// while none is set.
+    Custom,
 }
 
 impl DohProvider {
-    /// Order shown to the user. New providers go at the end so saved
+    /// The built-in providers, in the order shown to the user. New providers go at the end so saved
     /// choices and UI indexes keep their meaning.
     pub const ALL: [DohProvider; 6] = [
         DohProvider::Cloudflare,
@@ -141,6 +145,7 @@ impl DohProvider {
 
     pub fn label(self) -> &'static str {
         match self {
+            DohProvider::Custom => doh::current().map_or(DohProvider::Cloudflare.label(), |c| c.host),
             DohProvider::Cloudflare => "Cloudflare",
             DohProvider::Google => "Google",
             DohProvider::AdGuard => "AdGuard",
@@ -153,6 +158,7 @@ impl DohProvider {
     /// Name on the resolver's TLS certificate.
     pub fn server_name(self) -> &'static str {
         match self {
+            DohProvider::Custom => doh::current().map_or(DohProvider::Cloudflare.server_name(), |c| c.host),
             DohProvider::Cloudflare => "cloudflare-dns.com",
             DohProvider::Google => "dns.google",
             DohProvider::AdGuard => "dns.adguard-dns.com",
@@ -164,6 +170,7 @@ impl DohProvider {
 
     pub fn template(self) -> &'static str {
         match self {
+            DohProvider::Custom => doh::current().map_or(DohProvider::Cloudflare.template(), |c| c.url),
             DohProvider::Cloudflare => "https://cloudflare-dns.com/dns-query",
             DohProvider::Google => "https://dns.google/dns-query",
             DohProvider::AdGuard => "https://dns.adguard-dns.com/dns-query",
@@ -190,9 +197,11 @@ impl DohProvider {
         }
     }
 
-    /// Resolver addresses: two IPv4, then two IPv6.
+    /// Resolver addresses: two IPv4, then two IPv6. The user's own server has
+    /// at least one IPv4 address and maybe no IPv6 one.
     pub fn servers(self) -> &'static [&'static str] {
         match self {
+            DohProvider::Custom => doh::current().map_or(DohProvider::Cloudflare.servers(), |c| c.servers),
             DohProvider::Cloudflare => &[
                 "1.1.1.1",
                 "1.0.0.1",
@@ -273,6 +282,8 @@ pub struct Config {
     pub low_latency: bool,
     pub doh_enabled: bool,
     pub doh_provider: DohProvider,
+    /// The user's own server, kept while another one is in use.
+    pub doh_custom: Option<doh::CustomDoh>,
     /// Let the local DNS use whichever of Cloudflare and Google answers
     /// faster, instead of `doh_provider`.
     pub doh_auto: bool,
@@ -349,6 +360,7 @@ impl Default for Config {
             low_latency: false,
             doh_enabled: true,
             doh_provider: DohProvider::default(),
+            doh_custom: None,
             doh_auto: true,
             doh_http3: true,
             connect_on_launch: true,

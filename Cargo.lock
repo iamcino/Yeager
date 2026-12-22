@@ -6546,6 +6546,7 @@ dependencies = [
  "levi",
  "muda 0.22.3",
  "ring",
+ "serde",
  "serde_json",
  "slint",
  "slint-build",

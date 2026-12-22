@@ -100,6 +100,10 @@ struct Current {
 
 pub struct Upstream {
     provider: DohProvider,
+    /// Certificate name and HTTP path. Read once: the user can change their
+    /// own server while this one is still in use.
+    host: Arc<str>,
+    path: Arc<str>,
     addrs: Vec<SocketAddr>,
     /// Whether HTTP/3 may be raced at all.
     http3: bool,
@@ -131,6 +135,8 @@ impl Upstream {
     pub fn with_addrs(provider: DohProvider, addrs: Vec<SocketAddr>) -> Self {
         Self {
             provider,
+            host: provider.server_name().into(),
+            path: provider.path().into(),
             addrs,
             http3: true,
             current: Mutex::new(None),
@@ -142,6 +148,13 @@ impl Upstream {
             failing_since: Mutex::new(None),
             last_error: Mutex::new(None),
         }
+    }
+
+    /// The user's own server, before it is made the one in use.
+    pub fn custom(custom: &common::doh::CustomDoh) -> Self {
+        let addrs = custom.servers.iter().filter_map(|s| s.parse::<IpAddr>().ok()).map(|ip| SocketAddr::new(ip, 443)).collect();
+        let path = &custom.url[custom.url.find(custom.host()).unwrap_or(0) + custom.host().len()..];
+        Self { host: custom.host().into(), path: path.into(), ..Self::with_addrs(DohProvider::Custom, addrs) }
     }
 
     /// Races HTTP/2 only, as Windows' own DoH would use.
@@ -290,20 +303,20 @@ impl Upstream {
             transports.insert(0, Transport::Http3);
         }
         let tls = hickory_net::tls::client_config().map(Arc::new).ok();
-        let name: Arc<str> = self.provider.server_name().into();
-        let provider = self.provider;
+        let name = self.host.clone();
+        let path = self.path.clone();
 
         let (tx, mut rx) = mpsc::unbounded_channel();
         for &transport in &transports {
             for &addr in &self.addrs {
-                let (tx, tls, name, query) = (tx.clone(), tls.clone(), name.clone(), query.clone());
+                let (tx, tls, name, path, query) = (tx.clone(), tls.clone(), name.clone(), path.clone(), query.clone());
                 tokio::spawn(async move {
                     let attempt = async {
                         let connect = async {
                             match transport {
                                 Transport::Http3 => H3ClientStream::builder()
                                     .request_timeout(SLOW_ANSWER)
-                                    .build(addr, name, provider.path().into())
+                                    .build(addr, name, path)
                                     .await
                                     .map(Conn::H3)
                                     .map_err(|e| e.to_string()),
@@ -312,7 +325,7 @@ impl Upstream {
                                     let mut builder = HttpsClientStream::builder(tls, TokioRuntimeProvider::new());
                                     builder.request_timeout(SLOW_ANSWER);
                                     builder
-                                        .build(addr, name, provider.path().into())
+                                        .build(addr, name, path)
                                         .await
                                         .map(Conn::H2)
                                         .map_err(|e| e.to_string())

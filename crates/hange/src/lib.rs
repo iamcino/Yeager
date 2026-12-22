@@ -24,6 +24,7 @@ mod upstream;
 pub use pool::{Choice, PoolStatus, AUTO_PROVIDERS};
 pub use upstream::{Stat, Transport};
 
+use common::doh::CustomDoh;
 use common::{DohProvider, Error, Result};
 use hickory_proto::op::{Message, Query, ResponseCode};
 use hickory_proto::rr::{Name, RData, RecordType};
@@ -333,16 +334,73 @@ pub fn measure(provider: DohProvider, http3: bool) -> Option<Stat> {
         .block_on(pool::measure(provider, http3))
 }
 
+/// Looks up the user's own DoH server at `url` and asks it one question, so
+/// a wrong address is caught before Windows is pointed at it. Blocks for up
+/// to about 15 seconds.
+pub fn find_custom(url: &str) -> Result<CustomDoh> {
+    let url = common::doh::parse_url(url).ok_or_else(|| {
+        Error::new(common::lang::tr(
+            "Địa chỉ cần có dạng https://tên-máy-chủ/đường-dẫn, cổng 443.",
+            "The address must look like https://server-name/path, on port 443.",
+        ))
+    })?;
+    let host = CustomDoh { url: url.clone(), servers: Vec::new() }.host().to_string();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| Error::new(e.to_string()))?;
+    runtime.block_on(async {
+        let addrs = addresses(&host).await;
+        let custom = CustomDoh::new(&url, &addrs)
+            .ok_or_else(|| Error::new(common::t!("Không tìm thấy địa chỉ IPv4 của {host}.", "No IPv4 address was found for {host}.")))?;
+        let answer = Arc::new(Upstream::custom(&custom)).query(&lookup("example.com", RecordType::A)?).await;
+        match answer {
+            Ok((m, _)) if m.metadata.response_code == ResponseCode::NoError => Ok(custom),
+            Ok((m, _)) => Err(Error::new(common::t!(
+                "{host} từ chối trả lời ({}). Kiểm tra lại đường dẫn.",
+                "{host} refused to answer ({}). Check the path.",
+                m.metadata.response_code
+            ))),
+            Err(e) => Err(Error::new(common::t!("{host} không trả lời như một máy chủ DoH: {e}", "{host} does not answer as a DoH server: {e}"))),
+        }
+    })
+}
+
+fn lookup(name: &str, kind: RecordType) -> Result<Message> {
+    let mut query = Message::query();
+    query.metadata.id = rand_id();
+    query.metadata.recursion_desired = true;
+    query.add_query(Query::query(Name::from_str(name).map_err(|e| Error::new(e.to_string()))?, kind));
+    Ok(query)
+}
+
+/// Every address of `host`, asked over an encrypted built-in provider.
+async fn addresses(host: &str) -> Vec<std::net::IpAddr> {
+    for provider in pool::AUTO_PROVIDERS {
+        let upstream = Arc::new(Upstream::new(provider));
+        let mut found = Vec::new();
+        for kind in [RecordType::A, RecordType::AAAA] {
+            let Ok(query) = lookup(host, kind) else { return Vec::new() };
+            if let Ok((answer, _)) = upstream.query(&query).await {
+                found.extend(answer.answers.iter().filter_map(|r| match &r.data {
+                    RData::A(a) => Some(std::net::IpAddr::V4(a.0)),
+                    RData::AAAA(a) => Some(std::net::IpAddr::V6(a.0)),
+                    _ => None,
+                }));
+            }
+        }
+        if !found.is_empty() {
+            return found;
+        }
+    }
+    Vec::new()
+}
+
 /// Resolves `domain`'s first A record the way the system does: through the
 /// running stub if there is one, otherwise straight over `provider`'s
 /// encrypted upstream. Also returns the transport that carried it.
 pub fn resolve(provider: DohProvider, domain: &str) -> Result<(String, Option<Transport>)> {
-    let mut query = Message::query();
-    query.metadata.id = rand_id();
-    query.metadata.recursion_desired = true;
-    let name = Name::from_str(domain).map_err(|e| Error::new(e.to_string()))?;
-    query.add_query(Query::query(name, RecordType::A));
-
+    let query = lookup(domain, RecordType::A)?;
     let via_stub = active().as_ref().and_then(|a| {
         let stub = a.stub.as_ref()?;
         Some((stub.addrs[0], stub.pool.clone()))
