@@ -126,16 +126,51 @@ pub fn age(s: &bl::Status) -> Option<u64> {
     s.updated_at.map(|t| now.saturating_sub(t))
 }
 
-/// Opens the allow list in Notepad (the UI's `blocklist-edit-allow`). The
-/// engine reads it again when it is saved.
-pub fn edit_allow_list() {
+/// The domains the user never wants blocked, from `allow.txt`.
+pub fn allowed() -> Vec<String> {
+    allowed_in(&std::fs::read_to_string(bl::allow_path()).unwrap_or_default())
+}
+
+/// Adds `domain` to `allow.txt`. The file stays the user's own: comments and
+/// other lines are kept as they are.
+pub fn allow(domain: &str) -> std::io::Result<()> {
+    edit_allow(|text| with_allowed(text, domain))
+}
+
+/// Takes `domain` out of `allow.txt`.
+pub fn disallow(domain: &str) -> std::io::Result<()> {
+    edit_allow(|text| without_allowed(text, domain))
+}
+
+fn edit_allow(edit: impl FnOnce(&str) -> String) -> std::io::Result<()> {
     let path = bl::allow_path();
-    #[cfg(windows)]
-    {
-        let _ = std::process::Command::new("notepad.exe").arg(&path).spawn();
+    // A file that cannot be read is an error, never an empty list to save over.
+    let text = std::fs::read_to_string(&path)?;
+    std::fs::write(&path, edit(&text))
+}
+
+fn allowed_in(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for name in bl::parse_allow(text) {
+        if !out.contains(&name) {
+            out.push(name);
+        }
     }
-    #[cfg(not(windows))]
-    let _ = path;
+    out
+}
+
+fn with_allowed(text: &str, domain: &str) -> String {
+    let mut out = text.to_string();
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push_str("\r\n");
+    }
+    out + domain + "\r\n"
+}
+
+fn without_allowed(text: &str, domain: &str) -> String {
+    text.split_inclusive('\n')
+        .filter(|line| bl::parse_allow(line).first().is_none_or(|name| name != domain))
+        .collect()
 }
 
 #[cfg(test)]
@@ -166,6 +201,16 @@ mod tests {
         s.error = bl::load_error(&[("tif", "not a HaGeZi list".to_string())]);
         let damaged = status_text(&s, Some(10));
         assert_ne!(download, damaged);
+    }
+
+    #[test]
+    fn allow_list_edits_keep_the_users_comments() {
+        let text = "# mine\r\nshop.example.com # broke\r\n\r\nexample.org";
+        let added = with_allowed(text, "example.net");
+        assert_eq!(allowed_in(&added), ["shop.example.com", "example.org", "example.net"]);
+        let removed = without_allowed(&added, "shop.example.com");
+        assert_eq!(removed, "# mine\r\n\r\nexample.org\r\nexample.net\r\n");
+        assert_eq!(without_allowed(&removed, "example.com"), removed);
     }
 
     #[test]

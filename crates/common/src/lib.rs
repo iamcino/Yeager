@@ -99,7 +99,7 @@ impl Congestion {
 
     pub fn label(self) -> &'static str {
         match self {
-            Congestion::Auto => lang::tr("Tự động", "Automatic"),
+            Congestion::Auto => lang::tr("Tự động", "Auto"),
             Congestion::Bbr2 => "BBRv2",
             Congestion::Cubic => "CUBIC",
             Congestion::Ctcp => "CTCP",

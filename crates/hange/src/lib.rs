@@ -431,6 +431,16 @@ pub fn stub_running() -> bool {
     active().as_ref().is_some_and(|a| a.stub.is_some())
 }
 
+/// [`stub_running`] without waiting: `None` while DNS is being switched, so
+/// the UI thread can ask at any time.
+pub fn stub_running_now() -> Option<bool> {
+    match ACTIVE.try_lock() {
+        Ok(a) => Some(a.as_ref().is_some_and(|a| a.stub.is_some())),
+        Err(std::sync::TryLockError::Poisoned(e)) => Some(e.into_inner().as_ref().is_some_and(|a| a.stub.is_some())),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+    }
+}
+
 /// Whether [`enable`] is in effect.
 pub fn is_enabled() -> bool {
     active().is_some()

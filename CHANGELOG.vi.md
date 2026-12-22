@@ -13,9 +13,17 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ### Thay đổi
 - Cập nhật Cino-UI lên 0.14.2: các trang và hộp thoại hiện lên mượt, mờ dần rồi trượt lên (tắt theo cài đặt giảm hiệu ứng của Windows).
+- Thuật toán TCP: chọn là đổi ngay, không còn nút Áp dụng riêng.
+- Trang DNS: phần chọn máy chủ nằm ngay sau phần mã hóa, các mục của Tách DNS nội bộ mờ đi khi tính năng này tắt, và "Máy chủ CDN gần nhất" ghi rõ chỉ có tác dụng với Google DNS.
+- Chặn quảng cáo: sửa tên miền bỏ chặn ngay trong Yeager thay vì mở Notepad. File `allow.txt` và các ghi chú trong đó được giữ nguyên.
+- Số lớn có dấu phân cách hàng nghìn, và mỗi mục chỉ có một tên trên mọi trang.
 
 ### Sửa lỗi
 - Chữ "Nhập danh sách gợi ý" trong danh sách tên miền được xử lý không còn bị cắt: chữ nay nằm trên hàng nút.
+- Chặn quảng cáo không còn báo đang bật khi DNS cục bộ chưa chạy (tắt bộ nhớ đệm DNS, hoặc cổng 53 bị phần mềm khác dùng). Trang này nói rõ lý do và có nút mở trang DNS.
+- Ở chế độ Chỉ quan sát, Trang chính không còn ghi là đang ổn định kết nối.
+- Lựa chọn "Tên miền đã chọn" không còn bị cắt chữ ở tiếng Việt.
+- Các nhãn trong thẻ ở Trang chính thấy rõ viền ở Liquid Glass sáng.
 
 ## [1.7.1] - 2026-12-20
 

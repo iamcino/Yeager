@@ -132,6 +132,7 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     ui.set_blocklist_tif(cfg.blocklist_tif);
     ui.set_blocklist_index(blocklist::index(cfg));
     set_blocklist_options(ui);
+    set_allowed_domains(ui);
     ui.set_dns_prefer_ipv4(cfg.dns_prefer_ipv4);
     ui.set_dns_split_enabled(cfg.dns_split_enabled);
     ui.set_dns_split_lan_enabled(cfg.dns_split_lan_enabled);
@@ -408,6 +409,14 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             };
             ui.set_domain_highlight(domain.as_str().into());
+            if sheet == ALLOW_SHEET {
+                if blocklist::allowed().contains(&domain) {
+                    ui.set_domain_error(t!("{domain} đã có trong danh sách.", "{domain} is already in the list.").into());
+                } else {
+                    show_allow_edit(&ui, &cfg.borrow(), blocklist::allow(&domain));
+                }
+                return;
+            }
             {
                 let mut cfg = cfg.borrow_mut();
                 let list = domain_list(&mut cfg, sheet);
@@ -429,6 +438,11 @@ fn main() -> Result<(), slint::PlatformError> {
         let schedule = schedule_domain_save.clone();
         ui.on_domain_remove(move |sheet, domain| {
             let Some(ui) = w.upgrade() else { return };
+            if sheet == ALLOW_SHEET {
+                ui.set_domain_highlight("".into());
+                show_allow_edit(&ui, &cfg.borrow(), blocklist::disallow(&domain));
+                return;
+            }
             {
                 let mut cfg = cfg.borrow_mut();
                 let list = domain_list(&mut cfg, sheet);
@@ -482,20 +496,20 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // --- TCP congestion ---
     {
-        let cfg = cfg.clone();
-        ui.on_set_congestion(move |i| {
-            cfg.borrow_mut().congestion = congestion_from_index(i);
-            config::save(&cfg.borrow());
-        });
-    }
-    {
         let w = ui.as_weak();
         let cfg = cfg.clone();
-        ui.on_apply_congestion(move || {
-            if let Some(ui) = w.upgrade() {
-                set_tcp_enabled(&ui, &cfg, true);
-                apply_congestion(&ui, w.clone(), cfg.borrow().congestion);
+        ui.on_set_congestion(move |i| {
+            let Some(ui) = w.upgrade() else { return };
+            // A diagnosis switches algorithms itself and puts the old one
+            // back at the end, which would undo this choice.
+            if ui.get_diag_running() {
+                ui.set_congestion_sel(congestion_index(cfg.borrow().congestion));
+                ui.set_log(tr("Đang chẩn đoán, chọn thuật toán sau khi xong.", "Diagnosing, pick an algorithm when it is done.").into());
+                return;
             }
+            cfg.borrow_mut().congestion = congestion_from_index(i);
+            set_tcp_enabled(&ui, &cfg, true);
+            apply_congestion(&ui, w.clone(), cfg.borrow().congestion);
         });
     }
     {
@@ -693,6 +707,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 refresh_dns_stats(&ui, &cfg.borrow(), &dns_stats);
                 refresh_split_dns_status(&ui, &cfg.borrow());
                 refresh_engine_stats(&ui);
+                if let Some(running) = hange::stub_running_now() {
+                    ui.set_dns_local(running);
+                }
                 if ui.get_page() == BLOCKLIST_PAGE {
                     refresh_blocklist(&ui);
                 }
@@ -886,7 +903,15 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
-    ui.on_blocklist_edit_allow(blocklist::edit_allow_list);
+    {
+        // Read again on opening: the file may have been edited by hand.
+        let w = ui.as_weak();
+        ui.on_blocklist_edit_allow(move || {
+            if let Some(ui) = w.upgrade() {
+                set_allowed_domains(&ui);
+            }
+        });
+    }
     {
         let w = ui.as_weak();
         let cfg = cfg.clone();
@@ -1509,6 +1534,7 @@ fn enable_doh_then(
 fn show_doh_result(ui: &MainWindow, choice: hange::Choice, http3: bool, res: common::Result<hange::Applied>) {
     match res {
         Ok(applied) => {
+            ui.set_dns_local(applied.stub);
             let mode = if applied.stub { tr("DNS cục bộ", "local DNS") } else { "DoH Windows" };
             ui.set_dns_status(format!("{} ({mode})", choice_label(choice)).into());
             ui.set_log(
@@ -1553,6 +1579,7 @@ fn start_engine(ui: &MainWindow, cfg: &Config) {
 fn restore_doh(ui: &MainWindow, w: Weak<MainWindow>, done_log: &'static str) {
     ui.set_log(tr("Đang khôi phục DNS…", "Restoring DNS…").into());
     spawn(w, hange::disable, move |ui, ()| {
+        ui.set_dns_local(false);
         ui.set_dns_status(tr("Đã tắt", "Off").into());
         ui.set_log(done_log.into());
     });
@@ -1887,6 +1914,24 @@ fn set_excluded_domains(ui: &MainWindow, cfg: &Config) {
 fn set_domain_lists(ui: &MainWindow, cfg: &Config) {
     set_hosts(ui, cfg);
     set_excluded_domains(ui, cfg);
+}
+
+/// The domain sheet of ad blocking's allow list, kept in `allow.txt`.
+const ALLOW_SHEET: i32 = 3;
+
+fn set_allowed_domains(ui: &MainWindow) {
+    let rows: Vec<slint::SharedString> = blocklist::allowed().into_iter().map(Into::into).collect();
+    ui.set_allowed_domains(ModelRc::new(VecModel::from(rows)));
+}
+
+/// Shows the outcome of an allow list edit and wakes the engine to read it.
+fn show_allow_edit(ui: &MainWindow, cfg: &Config, res: std::io::Result<()>) {
+    ui.set_domain_error(match res {
+        Ok(()) => "".into(),
+        Err(e) => t!("Không lưu được danh sách: {e}", "Could not save the list: {e}").into(),
+    });
+    set_allowed_domains(ui);
+    blocklist::apply(cfg);
 }
 
 /// The list a domain sheet edits: 1 Custom exclusions, 2 Selected hosts.
