@@ -268,7 +268,7 @@ fn connect() -> Result<(rustls::ClientConnection, TcpStream)> {
 /// TLS that trusts the Windows certificate store.
 pub(crate) fn tls_config() -> Result<rustls::ClientConfig> {
     let err = |e: &dyn std::fmt::Display| Error::new(e.to_string());
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|e| err(&e))?;
@@ -634,6 +634,12 @@ impl Pinger {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tls_offers_post_quantum_key_exchange_first() {
+        let config = tls_config().unwrap();
+        assert_eq!(config.crypto_provider().kx_groups[0].name(), rustls::NamedGroup::X25519MLKEM768);
+    }
 
     #[test]
     fn link_stats() {

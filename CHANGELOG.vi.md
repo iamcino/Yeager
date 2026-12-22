@@ -18,7 +18,9 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Chung > Sao lưu cài đặt: xuất mọi lựa chọn và danh sách tên miền ra một file, nhập lại ở máy khác.
 
 ### Thay đổi
-- Cập nhật Cino-UI lên 0.15.0: các trang và hộp thoại hiện lên mượt, mờ dần rồi trượt lên (tắt theo cài đặt giảm hiệu ứng của Windows).
+- Kết nối DNS mã hóa nay chống được cả máy tính lượng tử trong tương lai, khi máy chủ DNS có hỗ trợ.
+- Yeager ít chạy ngầm hơn khi ở khay: màu và ngôn ngữ đổi theo khi Windows báo có thay đổi, thay vì vài giây kiểm tra một lần.
+- Cập nhật Cino-UI lên 0.15.3: các trang và hộp thoại hiện lên mượt, mờ dần rồi trượt lên (tắt theo cài đặt giảm hiệu ứng của Windows).
 - Thuật toán TCP: chọn là đổi ngay, không còn nút Áp dụng riêng.
 - Trang DNS: phần chọn máy chủ nằm ngay sau phần mã hóa, các mục của Tách DNS nội bộ mờ đi khi tính năng này tắt, và "Máy chủ CDN gần nhất" ghi rõ chỉ có tác dụng với Google DNS.
 - Chặn quảng cáo: sửa tên miền bỏ chặn ngay trong Yeager thay vì mở Notepad. File `allow.txt` và các ghi chú trong đó được giữ nguyên.

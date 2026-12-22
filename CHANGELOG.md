@@ -18,7 +18,9 @@ All notable changes to Yeager are documented here. The format follows
 - General > Settings backup: export every choice and domain list to one file, and import it on another PC.
 
 ### Changed
-- Updated Cino-UI to 0.15.0: pages and dialogs fade and rise in smoothly (Windows' reduce-motion setting turns this off).
+- Encrypted DNS connections now also resist future quantum computers when the DNS server supports it.
+- Yeager wakes less often in the tray: it follows Windows' colors and language when Windows announces a change instead of checking every few seconds.
+- Updated Cino-UI to 0.15.3: pages and dialogs fade and rise in smoothly (Windows' reduce-motion setting turns this off).
 - TCP algorithm: picking one switches at once, with no separate Apply button.
 - DNS page: the DNS server comes right after encryption, the Split DNS options are greyed out while Split DNS is off, and "Nearest CDN server" says it only works with Google DNS.
 - Ad blocking: unblocked domains are edited inside Yeager instead of Notepad. `allow.txt` and its comments are kept.
