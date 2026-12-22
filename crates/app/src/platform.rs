@@ -7,7 +7,7 @@
 use crate::{MainWindow, Theme, WindowFrame};
 use common::lang::tr;
 use common::t;
-use muda::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use muda::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use slint::{ComponentHandle, Model, Weak};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -18,6 +18,9 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, 
 pub struct TrayState {
     tray: TrayIcon,
     toggle: CheckMenuItem,
+    pause: Submenu,
+    pause_short: MenuItem,
+    pause_long: MenuItem,
     engine: MenuItem,
     tcp: MenuItem,
     dns: MenuItem,
@@ -59,7 +62,9 @@ struct Shown {
     /// A newer version is out.
     update: bool,
     dark: bool,
-    texts: [String; 7],
+    /// There is something to pause.
+    can_pause: bool,
+    texts: [String; 10],
 }
 
 /// Builds the tray icon and starts a timer that pumps tray + menu events into
@@ -69,6 +74,10 @@ pub fn setup(ui: &MainWindow) -> Option<Rc<TrayState>> {
     // the switch on top with a check mark, then what is running (each opens
     // its page), then the window, updates and quit.
     let toggle = CheckMenuItem::new("", true, false, None);
+    let pause_short = MenuItem::new("", true, None);
+    let pause_long = MenuItem::new("", true, None);
+    let pause = Submenu::new("", true);
+    pause.append_items(&[&pause_short, &pause_long]).ok()?;
     let engine = MenuItem::new("", true, None);
     let tcp = MenuItem::new("", true, None);
     let dns = MenuItem::new("", true, None);
@@ -79,6 +88,7 @@ pub fn setup(ui: &MainWindow) -> Option<Rc<TrayState>> {
     let menu = Menu::new();
     menu.append_items(&[
         &toggle,
+        &pause,
         &PredefinedMenuItem::separator(),
         &engine,
         &tcp,
@@ -103,6 +113,9 @@ pub fn setup(ui: &MainWindow) -> Option<Rc<TrayState>> {
     let state = Rc::new(TrayState {
         tray,
         toggle,
+        pause,
+        pause_short,
+        pause_long,
         engine,
         tcp,
         dns,
@@ -139,6 +152,10 @@ fn pump(w: &Weak<MainWindow>, st: &TrayState) {
         if ev.id() == st.toggle.id() {
             let next = !ui.get_engine_active();
             ui.invoke_toggle_engine(next);
+        } else if ev.id() == st.pause_short.id() {
+            crate::start_pause(&ui, 5);
+        } else if ev.id() == st.pause_long.id() {
+            crate::start_pause(&ui, 60);
         } else if ev.id() == st.engine.id() {
             open_page(2);
         } else if ev.id() == st.tcp.id() {
@@ -198,10 +215,14 @@ fn pump(w: &Weak<MainWindow>, st: &TrayState) {
         if last.as_ref().map(|l| l.dark) != Some(now.dark) {
             cino_ui::windows::set_menu_theme(now.dark);
         }
-        let [toggle, engine, tcp, dns, open, update, quit] = &now.texts;
+        let [toggle, engine, tcp, dns, open, update, quit, pause, pause_short, pause_long] = &now.texts;
         // A click flips the check itself; put it back to the real state.
         st.toggle.set_checked(now.active);
         st.toggle.set_text(toggle);
+        st.pause.set_text(pause);
+        st.pause.set_enabled(now.can_pause);
+        st.pause_short.set_text(pause_short);
+        st.pause_long.set_text(pause_long);
         st.engine.set_text(engine);
         st.tcp.set_text(tcp);
         st.dns.set_text(dns);
@@ -231,11 +252,13 @@ fn shown(ui: &MainWindow) -> Shown {
     let tcp = if ui.get_tcp_enabled() { ui.get_congestion().to_uppercase() } else { tr("Tắt", "Off").to_string() };
     let dns = if ui.get_doh_enabled() { ui.get_dns_status().to_string() } else { tr("Tắt", "Off").to_string() };
     let update = ui.get_update_version();
+    let paused = ui.get_paused_left();
     Shown {
         active,
         accent: ui.global::<Theme>().get_accent(),
         update: !update.is_empty(),
         dark: ui.get_dark(),
+        can_pause: paused.is_empty() && (active || (ui.get_blocklist_enabled() && ui.get_dns_local())),
         texts: [
             tr("Bật Yeager", "Yeager on").to_string(),
             format!("Engine: {engine}"),
@@ -248,6 +271,13 @@ fn shown(ui: &MainWindow) -> Shown {
                 t!("↑ Cập nhật lên {}", "↑ Update to {}", update)
             },
             tr("Thoát Yeager", "Quit Yeager").to_string(),
+            if paused.is_empty() {
+                tr("Tạm dừng", "Pause").to_string()
+            } else {
+                t!("Đang tạm dừng, còn {paused}", "Paused, {paused} left")
+            },
+            tr("5 phút", "5 minutes").to_string(),
+            tr("1 giờ", "1 hour").to_string(),
         ],
     }
 }

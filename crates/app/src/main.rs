@@ -7,6 +7,8 @@
 slint::include_modules!();
 
 mod blocklist;
+mod pause;
+mod site_check;
 mod engine;
 mod license;
 #[cfg(windows)]
@@ -303,6 +305,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let cfg = cfg.clone();
         ui.on_toggle_engine(move |active| {
             let Some(ui) = w.upgrade() else { return };
+            // Switching by hand ends a pause; ad blocking comes back with it.
+            if pause::end() {
+                show_pause(&ui, &cfg.borrow());
+            }
             if active {
                 // The engine needs real IPs, so DoH comes first: turn it on if
                 // the user had it off, and start the engine once it is applied.
@@ -706,6 +712,9 @@ fn main() -> Result<(), slint::PlatformError> {
         let mut network_seen = hange::network_generation();
         let mut network_changed_at: Option<Instant> = None;
         dns_stats_timer.start(slint::TimerMode::Repeated, Duration::from_secs(2), move || {
+            if let Some(ui) = w.upgrade() {
+                tick_pause(&ui, &cfg.borrow());
+            }
             let network = hange::network_generation();
             if network != network_seen {
                 network_seen = network;
@@ -924,6 +933,22 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_unblock(move |name| {
+            let Some(ui) = w.upgrade() else { return };
+            unblock(&ui, &cfg.borrow(), &name);
+        });
+        let w = ui.as_weak();
+        ui.on_clear_blocked(move || {
+            hange::blocklist::clear_recent();
+            if let Some(ui) = w.upgrade() {
+                refresh_blocklist(&ui);
+            }
+        });
+    }
+    site_check_callbacks(&ui, &cfg);
     {
         // Read again on opening: the file may have been edited by hand.
         let w = ui.as_weak();
@@ -1751,6 +1776,16 @@ fn refresh_blocklist(ui: &MainWindow) {
     ui.set_blocklist_busy(s.busy);
     ui.set_blocklist_status(blocklist::status_text(&s, blocklist::age(&s)).into());
     ui.set_blocklist_blocked(blocklist::blocked_text(&s).into());
+    // Set only when it changed, so a button under the pointer is not rebuilt
+    // every two seconds.
+    thread_local!(static SHOWN: RefCell<Vec<(String, String, String)>> = const { RefCell::new(Vec::new()) });
+    let rows = blocklist::recent_rows();
+    if SHOWN.with(|shown| *shown.borrow() != rows) {
+        let items: Vec<BlockedItem> =
+            rows.iter().map(|(name, short, note)| BlockedItem { name: name.into(), short: short.into(), note: note.into() }).collect();
+        ui.set_blocked_recent(ModelRc::new(VecModel::from(items)));
+        SHOWN.with(|shown| *shown.borrow_mut() = rows);
+    }
 }
 
 /// Re-renders the status texts Rust set, after a language switch. The labels
@@ -1952,6 +1987,145 @@ fn set_excluded_domains(ui: &MainWindow, cfg: &Config) {
 fn set_domain_lists(ui: &MainWindow, cfg: &Config) {
     set_hosts(ui, cfg);
     set_excluded_domains(ui, cfg);
+}
+
+/// Stops blocking `name`, from "Recently blocked" or the site check.
+fn unblock(ui: &MainWindow, cfg: &Config, name: &str) -> bool {
+    let res = if blocklist::allowed().iter().any(|d| d == name) { Ok(()) } else { blocklist::allow(name) };
+    let ok = res.is_ok();
+    ui.set_log(match &res {
+        Ok(()) => t!("Đã bỏ chặn {name}. Tải lại trang sau ít giây.", "{name} is unblocked. Reload the page in a few seconds.").into(),
+        Err(e) => t!("Không lưu được danh sách: {e}", "Could not save the list: {e}").into(),
+    });
+    set_allowed_domains(ui);
+    blocklist::apply(cfg);
+    ok
+}
+
+/// Turns Yeager off for `minutes`: the engine and ad blocking. Encrypted DNS
+/// and TCP tuning stay, they do not break sites.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn start_pause(ui: &MainWindow, minutes: u64) {
+    let engine_was_on = ui.get_engine_active();
+    if engine_was_on {
+        ui.invoke_toggle_engine(false);
+    }
+    pause::start(Duration::from_secs(minutes * 60), engine_was_on);
+    UI_CFG.with(|c| {
+        if let Some(cfg) = c.borrow().as_ref() {
+            show_pause(ui, &cfg.borrow());
+        }
+    });
+    ui.set_log(t!("Tạm dừng {minutes} phút, sau đó tự bật lại.", "Paused for {minutes} minutes, then back on by itself.").into());
+}
+
+/// Brings the window and ad blocking in line with [`pause`].
+fn show_pause(ui: &MainWindow, cfg: &Config) {
+    let left = pause::left();
+    ui.set_paused_left(left.map(pause::text).unwrap_or_default().into());
+    blocklist::set_paused(left.is_some());
+    blocklist::apply(cfg);
+    refresh_blocklist(ui);
+}
+
+/// Counts a pause down and switches back on when it is over.
+fn tick_pause(ui: &MainWindow, cfg: &Config) {
+    if let Some(left) = pause::left() {
+        ui.set_paused_left(pause::text(left).into());
+    } else if let Some(engine_was_on) = pause::finished() {
+        show_pause(ui, cfg);
+        ui.set_log(tr("Hết giờ tạm dừng, Yeager đã bật lại.", "The pause is over, Yeager is back on.").into());
+        if engine_was_on {
+            // After this borrow of the config ends: the callback writes it.
+            let w = ui.as_weak();
+            slint::Timer::single_shot(Duration::ZERO, move || {
+                if let Some(ui) = w.upgrade() {
+                    ui.invoke_toggle_engine(true);
+                }
+            });
+        }
+    }
+}
+
+/// "This site won't open": run the check, then apply its suggestion.
+fn site_check_callbacks(ui: &MainWindow, cfg: &Rc<RefCell<Config>>) {
+    let pending = Arc::new(Mutex::new(None::<(String, site_check::Fix)>));
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        let pending = pending.clone();
+        ui.on_check_site(move |text| {
+            let Some(ui) = w.upgrade() else { return };
+            if ui.get_site_busy() {
+                return;
+            }
+            *pending.lock().unwrap() = None;
+            ui.set_site_fix_label("".into());
+            ui.set_site_ok(false);
+            let Some(domain) = common::domain::normalize_domain(&text) else {
+                ui.set_site_title(tr("Tên trang chưa đúng", "That is not a site name").into());
+                ui.set_site_text(tr("Nhập một tên miền, ví dụ example.com.", "Type a domain, for example example.com.").into());
+                return;
+            };
+            ui.set_site_name(domain.as_str().into());
+            ui.set_site_title("".into());
+            ui.set_site_busy(true);
+            let state = site_check::State::of(&cfg.borrow(), ui.get_engine_active(), &domain);
+            let pending = pending.clone();
+            let name = domain.clone();
+            spawn(
+                w.clone(),
+                move || {
+                    let outcome = erwin::site::check(&name);
+                    // Asked after the lookup: a cloaked host is only known then.
+                    (outcome, outcome == erwin::site::Outcome::Nulled && hange::blocklist::is_blocking(&name))
+                },
+                move |ui, (outcome, blocked)| {
+                    let r = site_check::report(&domain, blocked, outcome, state);
+                    ui.set_site_busy(false);
+                    ui.set_site_ok(r.ok);
+                    ui.set_site_title(r.title.into());
+                    ui.set_site_text(r.text.into());
+                    ui.set_site_fix_label(r.fix.map(|f| f.label()).unwrap_or_default().into());
+                    *pending.lock().unwrap() = r.fix.map(|f| (domain, f));
+                },
+            );
+        });
+    }
+    let w = ui.as_weak();
+    let cfg = cfg.clone();
+    ui.on_fix_site(move || {
+        let Some(ui) = w.upgrade() else { return };
+        let Some((domain, fix)) = pending.lock().unwrap().take() else { return };
+        ui.set_site_fix_label("".into());
+        match fix {
+            site_check::Fix::OpenDns => {
+                ui.set_page(4);
+                return;
+            }
+            site_check::Fix::Unblock => {
+                if !unblock(&ui, &cfg.borrow(), &domain) {
+                    return;
+                }
+            }
+            site_check::Fix::TurnOn => ui.invoke_toggle_engine(true),
+            site_check::Fix::Harden => ui.invoke_set_transport_profile(transport_profile_index(TransportProfile::Hardened)),
+            site_check::Fix::PickSite | site_check::Fix::SkipSite => {
+                {
+                    let mut cfg = cfg.borrow_mut();
+                    let list = domain_list(&mut cfg, if fix == site_check::Fix::SkipSite { 1 } else { 2 });
+                    if !list.contains(&domain) {
+                        list.push(domain);
+                    }
+                    config::save(&cfg);
+                }
+                set_domain_lists(&ui, &cfg.borrow());
+                apply_lists(&cfg.borrow());
+            }
+        }
+        ui.set_site_title(tr("Đã đổi", "Done").into());
+        ui.set_site_text(tr("Chờ ít giây rồi bấm Kiểm tra để thử lại.", "Wait a few seconds, then press Check to try again.").into());
+    });
 }
 
 /// The domain sheet of ad blocking's allow list, kept in `allow.txt`.

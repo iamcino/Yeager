@@ -18,13 +18,13 @@
 //! - `allow.txt`: domains the user never wants blocked, one per line.
 
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// One of HaGeZi's main lists the user can pick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -573,7 +573,13 @@ enum Wake {
 }
 
 fn set_active(list: Option<Blocklist>) {
-    *ACTIVE.write().unwrap_or_else(|e| e.into_inner()) = list.map(Arc::new);
+    let gone = list.is_none();
+    let before = std::mem::replace(&mut *ACTIVE.write().unwrap_or_else(|e| e.into_inner()), list.map(Arc::new));
+    // Windows keeps a blocked answer for BLOCKED_TTL: drop it, so a site just
+    // unblocked opens at once.
+    if !(gone && before.is_none()) {
+        crate::system::flush_cache();
+    }
 }
 
 /// True if the stub should answer `name` as blocked. Counts the block.
@@ -584,7 +590,7 @@ pub fn check(name: &str) -> bool {
     let list = ACTIVE.read().unwrap_or_else(|e| e.into_inner()).clone();
     let blocked = list.is_some_and(|l| l.blocks(name));
     if blocked {
-        count_block();
+        count_block(name);
     }
     blocked
 }
@@ -599,12 +605,68 @@ pub fn check_targets(name: &str, targets: impl Iterator<Item = String>) -> bool 
     let list = ACTIVE.read().unwrap_or_else(|e| e.into_inner()).clone();
     let blocked = list.is_some_and(|l| l.blocks_targets(name, targets));
     if blocked {
-        count_block();
+        count_block(name);
     }
     blocked
 }
 
-fn count_block() {
+/// A name that was blocked lately.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recent {
+    pub name: String,
+    pub count: u32,
+    pub last: Instant,
+}
+
+/// Newest first. In memory only: it is a trace of what the user visits, so
+/// it is never written down and goes when Yeager closes.
+static RECENT: Mutex<VecDeque<Recent>> = Mutex::new(VecDeque::new());
+const MAX_RECENT: usize = 100;
+
+fn note_recent(list: &mut VecDeque<Recent>, name: &str) {
+    let name = name.trim_end_matches('.').to_ascii_lowercase();
+    let known = list.iter().position(|r| r.name == name).and_then(|i| list.remove(i));
+    list.push_front(Recent {
+        count: known.map_or(0, |r| r.count).saturating_add(1),
+        name,
+        last: Instant::now(),
+    });
+    list.truncate(MAX_RECENT);
+}
+
+/// The names blocked lately, newest first, without those allowed since.
+pub fn recent() -> Vec<Recent> {
+    let list = ACTIVE.read().unwrap_or_else(|e| e.into_inner()).clone();
+    RECENT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .filter(|r| list.as_ref().is_none_or(|l| !l.allows(&r.name)))
+        .cloned()
+        .collect()
+}
+
+/// Whether ad blocking is why `name` does not resolve, by its own name or by
+/// where it leads. The latter is only known from an answer, which Windows
+/// may be repeating from its cache for up to [`BLOCKED_TTL`].
+pub fn is_blocking(name: &str) -> bool {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return false;
+    }
+    let list = ACTIVE.read().unwrap_or_else(|e| e.into_inner()).clone();
+    list.is_some_and(|l| l.blocks(name))
+        || recent()
+            .iter()
+            .any(|r| r.name.eq_ignore_ascii_case(name) && r.last.elapsed() < Duration::from_secs(BLOCKED_TTL.into()))
+}
+
+/// Forgets the names blocked lately.
+pub fn clear_recent() {
+    RECENT.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
+fn count_block(name: &str) {
+    note_recent(&mut RECENT.lock().unwrap_or_else(|e| e.into_inner()), name);
     BLOCKED_SESSION.fetch_add(1, Ordering::Relaxed);
     let day = today();
     let mut t = BLOCKED_TODAY.lock().unwrap_or_else(|e| e.into_inner());
@@ -1033,6 +1095,20 @@ mod tests {
         assert!(!b.blocks("example.com."));
         assert!(!b.blocks("notads.example.com."));
         assert!(!b.blocks("ads.example.com.evil."), "suffix match only");
+    }
+
+    #[test]
+    fn recent_names_are_counted_and_newest_first() {
+        let mut list = VecDeque::new();
+        for name in ["a.example.", "b.example", "A.example"] {
+            note_recent(&mut list, name);
+        }
+        let seen: Vec<_> = list.iter().map(|r| (r.name.as_str(), r.count)).collect();
+        assert_eq!(seen, [("a.example", 2), ("b.example", 1)]);
+        for i in 0..200 {
+            note_recent(&mut list, &format!("{i}.example"));
+        }
+        assert_eq!(list.len(), MAX_RECENT);
     }
 
     #[test]

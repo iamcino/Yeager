@@ -184,6 +184,13 @@ export struct TcpHealthItem {
     problem: string,    // what is wrong with it, "" when it is fine
 }
 
+// A name ad blocking stopped lately.
+export struct BlockedItem {
+    name: string,
+    short: string,      // the name, cut in the middle if long
+    note: string,       // how often and when
+}
+
 // A TCP health setting: its name, what is wrong with it (if anything) and its
 // value in a badge, green when it matches Windows' default.
 component TcpHealthRow inherits Row {
@@ -314,7 +321,7 @@ export component MainWindow inherits Window {
     // The local DNS (cache) answers for Windows. Ad blocking and split DNS
     // happen inside it, so without it nothing is blocked.
     in property <bool> dns-local: false;
-    property <bool> blocking: root.blocklist-enabled && root.doh-enabled && root.dns-local;
+    property <bool> blocking: root.paused-left == "" && root.blocklist-enabled && root.doh-enabled && root.dns-local;
     // 0..7 in the order of blocklist-options; 3 = Pro, the default.
     in-out property <int> blocklist-index: 3;
     in property <[string]> blocklist-options: ["Light", "Normal", "Pro mini", "Pro", "Pro++ mini", "Pro++", "Ultimate mini", "Ultimate"];
@@ -332,6 +339,22 @@ export component MainWindow inherits Window {
     // Opens the allow list sheet (domain-sheet 3).
     callback blocklist-edit-allow();
     in property <[string]> allowed-domains;
+    in property <[BlockedItem]> blocked-recent;
+    callback unblock(string);
+    callback clear-blocked();
+
+    // Paused from the tray for a while: "4 min", "" when not paused.
+    in property <string> paused-left;
+
+    // "This site won't open" (page 8): the check and its one suggestion.
+    in property <bool> site-busy: false;
+    in property <bool> site-ok: false;
+    in property <string> site-title;
+    in property <string> site-text;
+    in property <string> site-fix-label;
+    in-out property <string> site-name;
+    callback check-site(string);
+    callback fix-site();
     // One line per level, same order as blocklist-options (sizes as of
     // 2026-12-15, from the HaGeZi repo).
     property <[string]> blocklist-notes: [
@@ -452,6 +475,7 @@ export component MainWindow inherits Window {
     property <[string]> page-titles: [
         Lang.t("Trang chính", "Home"), Lang.t("Chung", "General"), "Engine", "TCP", "DNS",
         Lang.t("Giao diện", "Appearance"), Lang.t("Giấy phép", "License"), Lang.t("Chặn quảng cáo", "Ad blocking"),
+        Lang.t("Trang không vào được", "Site won't open"),
     ];
     // 5216 as "5.216" in Vietnamese and "5,216" in English.
     pure function pad3(n: int) -> string { return n < 10 ? "00" + n : n < 100 ? "0" + n : "" + n; }
@@ -523,7 +547,7 @@ export component MainWindow inherits Window {
                 SidebarMenuItem {
                     text: Lang.t("Trang chính", "Home");
                     icon: Cino.pack-home;
-                    selected: root.page == 0;
+                    selected: root.page == 0 || root.page == 8;
                     dot: root.engine-active ? Theme.success : transparent;
                     clicked => { root.page = 0; }
                 }
@@ -628,13 +652,16 @@ export component MainWindow inherits Window {
                                             alignment: center;
                                             spacing: Theme.sp-2;
                                             Text {
-                                                text: root.engine-active ? Lang.t("Yeager đang bật", "Yeager is on") : Lang.t("Yeager đang tắt", "Yeager is off");
+                                                text: root.paused-left != "" ? Lang.t("Yeager đang tạm dừng", "Yeager is paused")
+                                                    : root.engine-active ? Lang.t("Yeager đang bật", "Yeager is on") : Lang.t("Yeager đang tắt", "Yeager is off");
                                                 font-size: Theme.fs-page;
                                                 font-weight: 700;
                                                 color: Theme.label;
                                             }
                                             Text {
-                                                text: root.engine-active && root.transport-profile == 3
+                                                text: root.paused-left != ""
+                                                    ? Lang.t("Tự bật lại sau ", "Comes back on in ") + root.paused-left + Lang.t(". Bấm nút để bật ngay", ". Press the button to turn it on now")
+                                                    : root.engine-active && root.transport-profile == 3
                                                     ? Lang.t("Chỉ quan sát và đếm, không can thiệp vào kết nối", "Only watching and counting, connections are left as they are")
                                                     : root.engine-active
                                                     ? Lang.t("Đang ổn định kết nối với chế độ ", "Stabilising connections in ") + root.profile-name + Lang.t("", " mode")
@@ -752,6 +779,86 @@ export component MainWindow inherits Window {
                                             clicked => { if (!root.net-busy) { root.refresh-network(); } }
                                         }
                                     }
+                                }
+                                GroupBox {
+                                    ValueRow {
+                                        title: Lang.t("Trang không vào được?", "Site won't open?");
+                                        subtitle: Lang.t("Tìm xem trang bị chặn ở đâu và cách sửa", "Finds where it is blocked and how to fix it");
+                                        clicked => { root.page = 8; }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Page 8: "This site won't open", reached from Home.
+                        if root.page == 8: Page {
+                            width: parent.width;
+                            height: parent.height;
+                            top-inset: Theme.sp-1;
+                            description: Lang.t("Nhập tên trang, Yeager thử mở và cho biết nó bị chặn ở đâu", "Type a site, Yeager tries to open it and tells where it is blocked");
+                            VerticalLayout {
+                                spacing: Theme.sp-6;
+                                GroupBox {
+                                    title: Lang.t("Trang cần kiểm tra", "Site to check");
+                                    HorizontalLayout {
+                                        padding: Theme.sp-4;
+                                        spacing: Theme.sp-2;
+                                        TextField {
+                                            label: Lang.t("Tên trang", "Site");
+                                            placeholder: "example.com";
+                                            enabled: !root.site-busy;
+                                            text <=> root.site-name;
+                                            accepted(v) => { root.check-site(v); }
+                                        }
+                                        PillButton {
+                                            text: root.site-busy ? Lang.t("Đang kiểm tra…", "Checking…") : Lang.t("Kiểm tra", "Check");
+                                            primary: true;
+                                            enabled: !root.site-busy;
+                                            clicked => { root.check-site(root.site-name); }
+                                        }
+                                    }
+                                }
+                                if root.site-title != "": GroupBox {
+                                    title: Lang.t("Kết quả", "Result");
+                                    VerticalLayout {
+                                        padding: Theme.sp-4;
+                                        spacing: Theme.sp-3;
+                                        accessible-role: text;
+                                        accessible-label: root.site-title + ". " + root.site-text;
+                                        accessible-live-region: polite;
+                                        HorizontalLayout {
+                                            spacing: Theme.sp-3;
+                                            alignment: start;
+                                            Text {
+                                                text: root.site-title;
+                                                font-size: Theme.fs-title;
+                                                font-weight: 700;
+                                                color: root.site-ok ? Theme.success-text : Theme.label;
+                                            }
+                                        }
+                                        Text {
+                                            text: root.site-text;
+                                            font-size: Theme.fs-body;
+                                            color: Theme.label2;
+                                            wrap: word-wrap;
+                                        }
+                                        if root.site-fix-label != "": HorizontalLayout {
+                                            alignment: start;
+                                            PillButton {
+                                                text: root.site-fix-label;
+                                                primary: true;
+                                                enabled: !root.site-busy;
+                                                clicked => { root.fix-site(); }
+                                            }
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: Lang.t("Yeager mở trang này đúng một lần như trình duyệt, không gửi tên trang đi đâu khác.", "Yeager opens the site once, as a browser would, and sends its name nowhere else.");
+                                    font-size: Theme.fs-caption;
+                                    line-height-factor: Theme.lh-sub;
+                                    color: Theme.label2;
+                                    wrap: word-wrap;
                                 }
                             }
                         }
@@ -1546,6 +1653,7 @@ export component MainWindow inherits Window {
                                             horizontal-stretch: 1;
                                             Text {
                                                 text: !root.doh-enabled ? Lang.t("Chặn quảng cáo cần DNS mã hóa", "Ad blocking needs encrypted DNS")
+                                                    : root.blocklist-enabled && root.paused-left != "" ? Lang.t("Chặn quảng cáo đang tạm dừng", "Ad blocking is paused")
                                                     : root.blocking ? Lang.t("Đang chặn quảng cáo", "Blocking ads")
                                                     : root.blocklist-enabled ? Lang.t("Chưa chặn được quảng cáo", "Not blocking ads yet")
                                                     : Lang.t("Chặn quảng cáo đang tắt", "Ad blocking is off");
@@ -1555,6 +1663,7 @@ export component MainWindow inherits Window {
                                             }
                                             Text {
                                                 text: !root.doh-enabled ? Lang.t("Bật DNS mã hóa ở trang DNS rồi bật mục này", "Turn on encrypted DNS on the DNS page first")
+                                                    : root.blocklist-enabled && root.paused-left != "" ? Lang.t("Tự bật lại sau ", "Comes back on in ") + root.paused-left
                                                     : root.blocklist-enabled && !root.doh-http3 ? Lang.t("Bật Bộ nhớ đệm DNS ở trang DNS thì mới chặn được", "Turn on the DNS cache on the DNS page to start blocking")
                                                     : root.blocklist-enabled && !root.dns-local ? Lang.t("DNS cục bộ chưa chạy. Nếu vẫn vậy sau ít giây, cổng 53 đang bị phần mềm khác dùng", "The local DNS is not running. If this stays, another program is using port 53")
                                                     : root.blocklist-enabled && root.blocklist-blocked != "" ? root.blocklist-blocked
@@ -1654,6 +1763,29 @@ export component MainWindow inherits Window {
                                         }
                                     }
                                 }
+                                if root.blocked-recent.length > 0: GroupBox {
+                                    title: Lang.t("Vừa bị chặn", "Recently blocked");
+                                    for item[i] in root.blocked-recent: VerticalLayout {
+                                        if i > 0: RowSeparator { }
+                                        Row {
+                                            title: item.short;
+                                            subtitle: item.note;
+                                            PillButton {
+                                                text: Lang.t("Bỏ chặn", "Unblock");
+                                                clicked => { root.unblock(item.name); }
+                                            }
+                                        }
+                                    }
+                                    RowSeparator { }
+                                    Row {
+                                        title: Lang.t("Chỉ lưu tạm trong bộ nhớ", "Kept in memory only");
+                                        subtitle: Lang.t("Mất khi thoát Yeager, không ghi ra đĩa", "Gone when Yeager closes, never written to disk");
+                                        PillButton {
+                                            text: Lang.t("Xóa", "Clear");
+                                            clicked => { root.clear-blocked(); }
+                                        }
+                                    }
+                                }
                                 Text {
                                     text: Lang.t("Trình duyệt bật “DNS bảo mật” riêng sẽ đi vòng qua Yeager. Danh sách chặn do HaGeZi duy trì, giấy phép GPL-3.0.", "A browser with its own “secure DNS” on goes around Yeager. Blocklists maintained by HaGeZi, GPL-3.0.");
                                     font-size: Theme.fs-caption;
@@ -1683,7 +1815,7 @@ export component MainWindow inherits Window {
                 show-maximize: true;
                 title: root.page-titles[root.page];
                 // The license is a sub-page of General: "Chung › Giấy phép".
-                title-parent: root.page == 6 ? root.page-titles[1] : "";
+                title-parent: root.page == 6 ? root.page-titles[1] : root.page == 8 ? root.page-titles[0] : "";
                 title-alignment: TextHorizontalAlignment.left;
                 title-inset: root.side-w + max(Theme.sp-6, (parent.width - root.side-w - (root.page == 0 ? root.home-column : Theme.content-max)) / 2);
                 title-size: Theme.fs-title;
