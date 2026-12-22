@@ -13,30 +13,6 @@ pub enum Language {
     En,
 }
 
-impl Language {
-    /// The Windows display language: Vietnamese if that is what the user
-    /// runs, English otherwise.
-    pub fn system() -> Self {
-        #[cfg(windows)]
-        {
-            #[link(name = "kernel32")]
-            unsafe extern "system" {
-                fn GetUserDefaultUILanguage() -> u16;
-            }
-            const LANG_VIETNAMESE: u16 = 0x2a;
-            if unsafe { GetUserDefaultUILanguage() } & 0x3ff == LANG_VIETNAMESE {
-                Language::Vi
-            } else {
-                Language::En
-            }
-        }
-        #[cfg(not(windows))]
-        {
-            Language::Vi
-        }
-    }
-}
-
 static ENGLISH: AtomicBool = AtomicBool::new(false);
 
 pub fn set(lang: Language) {

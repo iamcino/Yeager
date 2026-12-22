@@ -9,6 +9,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 ## [Unreleased]
 
 ### Thêm mới
+- Giao diện > Tự động cho chế độ sáng tối, ngôn ngữ và màu nhấn: đổi theo Windows. Máy cài mới bắt đầu ở Tự động, lựa chọn hiện tại của bạn được giữ nguyên.
 - Giao diện > Mật độ gọn: nút, hàng và thanh bên thấp đi 4px để màn hình chứa được nhiều hơn. Mặc định tắt.
 - "Trang không vào được?" ở Trang chính: nhập tên trang, Yeager thử mở, cho biết nó dừng ở đâu (chặn quảng cáo, DNS, nhà mạng hay chính trang đó) và đưa sẵn một nút để sửa.
 - Chặn quảng cáo: mục "Vừa bị chặn" liệt kê các tên miền mới bị chặn, mỗi tên có nút Bỏ chặn. Danh sách chỉ nằm trong bộ nhớ, không ghi ra đĩa.
@@ -17,7 +18,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Chung > Sao lưu cài đặt: xuất mọi lựa chọn và danh sách tên miền ra một file, nhập lại ở máy khác.
 
 ### Thay đổi
-- Cập nhật Cino-UI lên 0.14.2: các trang và hộp thoại hiện lên mượt, mờ dần rồi trượt lên (tắt theo cài đặt giảm hiệu ứng của Windows).
+- Cập nhật Cino-UI lên 0.15.0: các trang và hộp thoại hiện lên mượt, mờ dần rồi trượt lên (tắt theo cài đặt giảm hiệu ứng của Windows).
 - Thuật toán TCP: chọn là đổi ngay, không còn nút Áp dụng riêng.
 - Trang DNS: phần chọn máy chủ nằm ngay sau phần mã hóa, các mục của Tách DNS nội bộ mờ đi khi tính năng này tắt, và "Máy chủ CDN gần nhất" ghi rõ chỉ có tác dụng với Google DNS.
 - Chặn quảng cáo: sửa tên miền bỏ chặn ngay trong Yeager thay vì mở Notepad. File `allow.txt` và các ghi chú trong đó được giữ nguyên.

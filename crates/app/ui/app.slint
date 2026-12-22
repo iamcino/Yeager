@@ -469,6 +469,8 @@ export component MainWindow inherits Window {
     property <string> backdrop-key: Theme.family + "/" + (Theme.frosted ? "f" : "")
         + (Theme.dark ? "d" : "") + (Theme.reduced-transparency ? "r" : "");
     changed backdrop-key => { root.backdrop-changed(); }
+    // Picked by the user or, on Auto, changed by Windows.
+    changed english => { root.language-changed(root.english); }
     changed min-width-px => { root.min-size-changed(); }
     callback check-update();
     callback install-update();
@@ -1719,7 +1721,6 @@ export component MainWindow inherits Window {
                                     show-frosted: true;
                                     show-density: true;
                                     mica-available: root.frame.native && root.frame.smooth;
-                                    language-changed(en) => { root.language-changed(en); }
                                 }
                             }
                         }

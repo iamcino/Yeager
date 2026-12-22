@@ -9,6 +9,7 @@ All notable changes to Yeager are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Appearance > Auto for light or dark mode, language and accent color: they follow Windows. A new install starts on Auto; your current choices are kept.
 - Appearance > Compact density: buttons, rows and the sidebar get 4px shorter, so more fits on screen. Off by default.
 - "Site won't open?" on Home: type a site and Yeager tries to open it, says where it stops (ad blocking, the DNS, the network, the site itself) and offers the fix as one button.
 - Ad blocking: "Recently blocked" lists the last names it stopped, each with an Unblock button. The list lives in memory only and is never written to disk.
@@ -17,7 +18,7 @@ All notable changes to Yeager are documented here. The format follows
 - General > Settings backup: export every choice and domain list to one file, and import it on another PC.
 
 ### Changed
-- Updated Cino-UI to 0.14.2: pages and dialogs fade and rise in smoothly (Windows' reduce-motion setting turns this off).
+- Updated Cino-UI to 0.15.0: pages and dialogs fade and rise in smoothly (Windows' reduce-motion setting turns this off).
 - TCP algorithm: picking one switches at once, with no separate Apply button.
 - DNS page: the DNS server comes right after encryption, the Split DNS options are greyed out while Split DNS is off, and "Nearest CDN server" says it only works with Google DNS.
 - Ad blocking: unblocked domains are edited inside Yeager instead of Notepad. `allow.txt` and its comments are kept.
