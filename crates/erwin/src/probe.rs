@@ -265,17 +265,23 @@ fn connect() -> Result<(rustls::ClientConnection, TcpStream)> {
     connect_over(None, Duration::from_secs(5))
 }
 
-/// Like [`connect`], over IPv6 if `Some(true)` and IPv4 if `Some(false)`,
-/// giving up on connecting and on each read after `timeout`.
-fn connect_over(ipv6: Option<bool>, timeout: Duration) -> Result<(rustls::ClientConnection, TcpStream)> {
+/// TLS that trusts the Windows certificate store.
+pub(crate) fn tls_config() -> Result<rustls::ClientConfig> {
     let err = |e: &dyn std::fmt::Display| Error::new(e.to_string());
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|e| err(&e))?;
-    let config = rustls_platform_verifier::BuilderVerifierExt::with_platform_verifier(config)
+    Ok(rustls_platform_verifier::BuilderVerifierExt::with_platform_verifier(config)
         .map_err(|e| err(&e))?
-        .with_no_client_auth();
+        .with_no_client_auth())
+}
+
+/// Like [`connect`], over IPv6 if `Some(true)` and IPv4 if `Some(false)`,
+/// giving up on connecting and on each read after `timeout`.
+fn connect_over(ipv6: Option<bool>, timeout: Duration) -> Result<(rustls::ClientConnection, TcpStream)> {
+    let err = |e: &dyn std::fmt::Display| Error::new(e.to_string());
+    let config = tls_config()?;
     let name = SPEED_HOST.try_into().map_err(|e| err(&e))?;
     let conn = rustls::ClientConnection::new(Arc::new(config), name).map_err(|e| err(&e))?;
 

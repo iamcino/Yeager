@@ -10,6 +10,9 @@ All notable changes to Yeager are documented here. The format follows
 
 ### Added
 - Appearance > Compact density: buttons, rows and the sidebar get 4px shorter, so more fits on screen. Off by default.
+- "Site won't open?" on Home: type a site and Yeager tries to open it, says where it stops (ad blocking, the DNS, the network, the site itself) and offers the fix as one button.
+- Ad blocking: "Recently blocked" lists the last names it stopped, each with an Unblock button. The list lives in memory only and is never written to disk.
+- Tray menu > Pause: turns the engine and ad blocking off for 5 minutes or 1 hour, then back on by itself.
 
 ### Changed
 - Updated Cino-UI to 0.14.2: pages and dialogs fade and rise in smoothly (Windows' reduce-motion setting turns this off).

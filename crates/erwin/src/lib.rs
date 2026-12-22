@@ -23,6 +23,7 @@ pub mod config;
 pub mod health;
 pub mod latency;
 pub mod probe;
+pub mod site;
 
 use probe::{LinkStats, Transfer};
 

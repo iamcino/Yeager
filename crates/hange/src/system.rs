@@ -401,6 +401,11 @@ pub fn family_covered(current: Option<&FamilyDns>, servers: &[&str], doh: &[usiz
         })
 }
 
+/// Empties Windows' own DNS cache.
+pub fn flush_cache() {
+    win::flush_cache();
+}
+
 /// See [`win::watch_network`].
 pub fn watch_network(f: fn()) {
     win::watch_network(f);

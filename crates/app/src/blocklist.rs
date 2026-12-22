@@ -8,11 +8,20 @@
 use common::lang::{is_en, tr};
 use common::{Config, t};
 use hange::blocklist::{self as bl, LISTS, Settings};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Blocking is paused for a while; the user's own switch stays as it is.
+static PAUSED: AtomicBool = AtomicBool::new(false);
+
+/// Pauses or resumes blocking. Call [`apply`] afterwards.
+pub fn set_paused(paused: bool) {
+    PAUSED.store(paused, Ordering::Relaxed);
+}
 
 /// The engine settings for `cfg`.
 pub fn settings(cfg: &Config) -> Settings {
     Settings {
-        enabled: cfg.blocklist_enabled,
+        enabled: cfg.blocklist_enabled && !PAUSED.load(Ordering::Relaxed),
         list: cfg.blocklist_list.clone(),
         tif: cfg.blocklist_tif,
     }
@@ -117,6 +126,37 @@ pub fn blocked_text(s: &bl::Status) -> String {
     )
 }
 
+/// Rows shown under "Recently blocked".
+const RECENT_ROWS: usize = 10;
+
+/// The names blocked lately, as (name, name short enough for a row, note).
+pub fn recent_rows() -> Vec<(String, String, String)> {
+    bl::recent()
+        .into_iter()
+        .take(RECENT_ROWS)
+        .map(|r| {
+            let when = match r.last.elapsed().as_secs() / 60 {
+                0 => tr("vừa xong", "just now").to_string(),
+                m @ 1..60 => t!("{m} phút trước", "{m} min ago"),
+                m => t!("{} giờ trước", "{} h ago", m / 60),
+            };
+            let note = if r.count == 1 { when } else { t!("{} lần · {when}", "{} times · {when}", thousands(r.count.into())) };
+            (r.name.clone(), shorten(&r.name), note)
+        })
+        .collect()
+}
+
+/// `name` with its middle cut out if it is long: both ends tell it apart.
+fn shorten(name: &str) -> String {
+    const MAX: usize = 44;
+    let chars: Vec<char> = name.chars().collect();
+    if chars.len() <= MAX {
+        return name.to_string();
+    }
+    let (head, tail) = (16, MAX - 17);
+    chars[..head].iter().chain(&['…']).chain(&chars[chars.len() - tail..]).collect()
+}
+
 /// Seconds since the lists in use were downloaded, for `status_text`.
 pub fn age(s: &bl::Status) -> Option<u64> {
     let now = std::time::SystemTime::now()
@@ -211,6 +251,15 @@ mod tests {
         let removed = without_allowed(&added, "shop.example.com");
         assert_eq!(removed, "# mine\r\n\r\nexample.org\r\nexample.net\r\n");
         assert_eq!(without_allowed(&removed, "example.com"), removed);
+    }
+
+    #[test]
+    fn long_names_keep_both_ends() {
+        assert_eq!(shorten("ads.example.com"), "ads.example.com");
+        let long = format!("{}.tracker.example.com", "x".repeat(60));
+        let short = shorten(&long);
+        assert_eq!(short.chars().count(), 44);
+        assert!(short.starts_with("xxxx") && short.ends_with(".tracker.example.com"));
     }
 
     #[test]
