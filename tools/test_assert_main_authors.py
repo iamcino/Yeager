@@ -142,5 +142,26 @@ class TestAssertMainAuthors(unittest.TestCase):
                 proc = guard(repo, "%s..HEAD" % sha_of(repo, "HEAD~1"))
                 self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
+    def test_owner_noreply_exits_0_and_others_exit_1(self):
+        for name, email, code in [
+            ("Cino", "3177672+iamcino@users.noreply.github.com", 0),
+            ("iamcino", "3177672+iamcino@users.noreply.github.com", 0),
+            ("Cino", "1+someone@users.noreply.github.com", 1),
+            ("Cino", "iamcino@users.noreply.github.com", 1),
+            ("Agent", "3177672+iamcino@users.noreply.github.com", 1),
+        ]:
+            with self.subTest(name=name, email=email):
+                repo = make_repo()
+                # A web rebase-merge: the author stays, GitHub's address commits.
+                commit_as(repo, name, email, "web merge",
+                          author="%s <%s>" % (CINO if code == 0 else (name, email)))
+                proc = guard(repo, "%s..HEAD" % sha_of(repo, "HEAD~1"))
+                self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
+                # A web squash-merge: the address is the author too.
+                commit_as(repo, name, email, "web squash")
+                proc = guard(repo, "%s..HEAD" % sha_of(repo, "HEAD~1"))
+                self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
