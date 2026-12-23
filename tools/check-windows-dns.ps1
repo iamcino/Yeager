@@ -1,7 +1,7 @@
 # Runs a built yeager.exe on this PC and checks that Windows itself, not only
 # a query sent straight to 127.0.0.1, resolves through Yeager: a listed name is
 # blocked, other names open, and DNS works again after Yeager is killed. Then
-# the same next to a rule like the one Tailscale adds for every name.
+# the same next to rules like the ones Tailscale and NetBird add for every name.
 #
 # To ask one server by hand use nslookup: Resolve-DnsName -Server still
 # follows Windows' name rules.
@@ -23,8 +23,17 @@ $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 
 $rules = 'HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig'
 $mesh = Join-Path $rules 'Tailscale-like'
+$netbird = Join-Path $rules 'NetBird-Match-0'
 
 function Get-OurRules { @(Get-ChildItem $rules -ErrorAction SilentlyContinue | Where-Object PSChildName -like '{7E1D6C52-0B1B-4C0E-9A55-3E1B0C6A*') }
+
+function Add-Rule([string]$key, [string[]]$names, [string]$server) {
+  New-Item $key -Force | Out-Null
+  New-ItemProperty $key Version -PropertyType DWord -Value 2 | Out-Null
+  New-ItemProperty $key Name -PropertyType MultiString -Value $names | Out-Null
+  New-ItemProperty $key GenericDNSServers -PropertyType String -Value $server | Out-Null
+  New-ItemProperty $key ConfigOptions -PropertyType DWord -Value 8 | Out-Null
+}
 
 function Resolve([string]$name) {
   Clear-DnsClientCache
@@ -63,19 +72,22 @@ try {
   Wait-Until 'a second start blocks again' 60 $blocked
 
   # Tailscale's own resolver address. Nothing answers there on this PC, so a name opens only by Yeager's rules.
-  New-Item $mesh -Force | Out-Null
-  New-ItemProperty $mesh Version -PropertyType DWord -Value 2 | Out-Null
-  New-ItemProperty $mesh Name -PropertyType MultiString -Value @('.') | Out-Null
-  New-ItemProperty $mesh GenericDNSServers -PropertyType String -Value 'fd7a:115c:a1e0::53' | Out-Null
-  New-ItemProperty $mesh ConfigOptions -PropertyType DWord -Value 8 | Out-Null
+  Add-Rule $mesh @('.') 'fd7a:115c:a1e0::53'
   Wait-Until 'rules for top-level domains join a mesh rule for every name' 60 { (Get-OurRules).Count -gt 1 }
   Wait-Until 'a listed name is blocked next to it' 10 $blocked
   Wait-Until 'other names open next to it' 10 $opens
-  Remove-Item $mesh -Recurse
+
+  # NetBird's network can use any range, so its rule is known by its name. Long enough for Yeager to look again.
+  Add-Rule $netbird @('.corp.example', '.') '192.0.2.53'
+  Start-Sleep -Seconds 40
+  if ((Get-OurRules).Count -le 1) { throw 'FAILED: rules for top-level domains stay next to Tailscale and NetBird' }
+  Wait-Until 'a listed name is blocked next to both' 10 $blocked
+  Wait-Until 'other names open next to both' 10 $opens
+  Remove-Item $mesh, $netbird -Recurse
   Wait-Until 'one rule again once it is gone' 60 { (Get-OurRules).Count -eq 1 }
   Wait-Until 'a listed name is still blocked' 10 $blocked
 } finally {
-  Remove-Item $mesh -Recurse -ErrorAction SilentlyContinue
+  Remove-Item $mesh, $netbird -Recurse -ErrorAction SilentlyContinue
   Get-Process yeager -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Process $Exe -ArgumentList '--cleanup' -Wait
 }

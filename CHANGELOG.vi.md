@@ -31,6 +31,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Số lớn có dấu phân cách hàng nghìn, và mỗi mục chỉ có một tên trên mọi trang.
 
 ### Sửa lỗi
+- Tách DNS nội bộ hỏi đúng NetBird khi tìm tên trong mạng NetBird của bạn, không hỏi nhầm các máy chủ DNS công cộng đặt trong đó.
 - Chữ "Nhập danh sách gợi ý" trong danh sách tên miền được xử lý không còn bị cắt: chữ nay nằm trên hàng nút.
 - Chặn quảng cáo, bộ nhớ đệm DNS và Tách DNS nội bộ nay có tác dụng với mọi ứng dụng. Trước đây Windows 11 bỏ qua DNS cục bộ của Yeager và hỏi thẳng máy chủ DNS mã hóa, nên quảng cáo vẫn lọt.
 - Chặn quảng cáo có tác dụng cả khi Tailscale hoặc NetBird giữ toàn bộ DNS. Tên trong các mạng đó vẫn hỏi đúng chỗ, còn trang web dùng DNS của Yeager thay cho máy chủ DNS đặt trong Tailscale hoặc NetBird.
