@@ -31,6 +31,7 @@ All notable changes to Yeager are documented here. The format follows
 - Large counts have thousands separators, and each setting has one name on every page.
 
 ### Fixed
+- Split DNS asks NetBird itself for names in your NetBird network, not the public DNS servers set for it.
 - The "Import suggestions" label in the target domain list is no longer cut off: it now sits above its buttons.
 - Ad blocking, the DNS cache and Split DNS now work for every app. Windows 11 was skipping Yeager's local DNS and asking the encrypted DNS server directly, so ads got through.
 - Ad blocking also works next to Tailscale and NetBird when they handle all DNS. Names inside those networks still go to them; websites go to Yeager's DNS instead of the DNS server set in Tailscale or NetBird.

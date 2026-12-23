@@ -963,6 +963,30 @@ mod tests {
     }
 
     #[test]
+    fn netbird_answers_from_its_own_resolver() {
+        let mut wt0 = Adapter {
+            guid: "wt0".into(),
+            friendly_name: "wt0".into(),
+            description: "WireGuard Tunnel".into(),
+            up: true,
+            has_gateway: false,
+            dns_servers: vec!["10.20.30.254".parse().unwrap()],
+            gateways: vec![],
+            component_id: None,
+            dns_suffix: String::new(),
+        };
+        let rules = [
+            ("{0A1B2C3D}".to_string(), vec!["100.100.100.100".to_string()]),
+            ("NetBird-Match-0".to_string(), vec!["10.20.30.253".to_string()]),
+            ("NetBird-Match-1".to_string(), vec!["10.20.30.253".to_string()]),
+        ];
+        assert_eq!(netbird_resolvers(std::slice::from_ref(&wt0), &rules), ["10.20.30.254"]);
+        wt0.dns_servers = vec!["fec0:0:0:ffff::1".parse().unwrap()];
+        assert_eq!(netbird_resolvers(&[wt0], &rules), ["10.20.30.253"]);
+        assert!(netbird_resolvers(&[], &rules[..1]).is_empty());
+    }
+
+    #[test]
     fn netbird_route_all_null() {
         let json = r#"{
             "daemonStatus": "Connected",
@@ -1467,7 +1491,52 @@ fn read_reg_string(hkey: windows_sys::Win32::System::Registry::HKEY, value: &str
     }
 }
 
+/// NetBird names its NRPT rules `NetBird-Match`, `NetBird-Match-0` and so on.
+pub(crate) fn is_netbird_rule(key: &str) -> bool {
+    key.get(..8).is_some_and(|k| k.eq_ignore_ascii_case("netbird-"))
+}
+
+/// The resolver NetBird runs on this PC, the only one that knows its
+/// machines: the server its connection lists, or else its NRPT rule. The
+/// servers in `netbird status` are the ones that resolver asks in turn.
+fn netbird_resolvers(adapters: &[Adapter], rules: &[(String, Vec<String>)]) -> Vec<String> {
+    let listed: Vec<String> = adapters
+        .iter()
+        .filter(|a| a.up && is_wt_name(&a.friendly_name))
+        .flat_map(|a| &a.dns_servers)
+        .filter(|ip| crate::rule::is_real(**ip))
+        .map(IpAddr::to_string)
+        .collect();
+    if !listed.is_empty() {
+        return listed;
+    }
+    let mut found = Vec::new();
+    for (_, servers) in rules.iter().filter(|(key, _)| is_netbird_rule(key)) {
+        for s in servers.iter().flat_map(|s| s.split([';', ',', ' '])).filter(|s| s.parse::<IpAddr>().is_ok()) {
+            if !found.iter().any(|f| f == s) {
+                found.push(s.to_string());
+            }
+        }
+    }
+    found
+}
+
 pub fn detect_netbird() -> NetBirdDetection {
+    let mut found = ask_netbird();
+    if found.daemon_connected {
+        #[cfg(windows)]
+        let rules = enum_nrpt_subkeys("SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters\\DnsPolicyConfig");
+        #[cfg(not(windows))]
+        let rules = Vec::new();
+        let own = netbird_resolvers(&enumerate_adapters(), &rules);
+        if !own.is_empty() {
+            found.resolvers = own;
+        }
+    }
+    found
+}
+
+fn ask_netbird() -> NetBirdDetection {
     if !netbird_service_running() {
         return NetBirdDetection {
             daemon_connected: false,

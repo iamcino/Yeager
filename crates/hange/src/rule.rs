@@ -55,25 +55,30 @@ fn set_bypass(b: Option<Bypass>) {
 /// names, and Split DNS knows them.
 fn own_dns(adapters: &[Adapter]) -> Option<&Adapter> {
     adapters.iter().find(|a| {
-        let desc = a.description.to_lowercase();
-        let mesh = a.friendly_name == "Tailscale"
-            || crate::detect::is_wt_name(&a.friendly_name)
-            || desc.contains("netbird")
-            || desc.contains("tailscale");
         let ours = a.has_gateway && !crate::detect::tier1_skip(a);
-        a.up && !mesh && !ours && a.dns_servers.iter().any(|ip| is_real(*ip))
+        a.up && !is_mesh_adapter(a) && !ours && a.dns_servers.iter().any(|ip| is_real(*ip))
     })
+}
+
+fn is_mesh_adapter(a: &Adapter) -> bool {
+    let desc = a.description.to_lowercase();
+    a.friendly_name == "Tailscale"
+        || crate::detect::is_wt_name(&a.friendly_name)
+        || desc.contains("netbird")
+        || desc.contains("tailscale")
 }
 
 /// Not loopback, and not one of the `fec0::` placeholders Windows lists when
 /// nothing gave the adapter a server.
-fn is_real(ip: IpAddr) -> bool {
+pub(crate) fn is_real(ip: IpAddr) -> bool {
     !ip.is_loopback() && !ip.is_unspecified() && !matches!(ip, IpAddr::V6(v6) if v6.segments()[0] & 0xffc0 == 0xfec0)
 }
 
-/// Another program's rule: the names it is for and the servers it gives them.
+/// Another program's rule: its key in the registry, the names it is for and
+/// the servers it gives them.
 #[derive(Debug, Clone, Default)]
 struct Rule {
+    key: String,
     names: Vec<String>,
     servers: String,
 }
@@ -83,15 +88,20 @@ impl Rule {
         self.names.iter().any(|n| n == ".")
     }
 
-    /// All its servers are inside a NetBird or Tailscale network.
-    fn is_mesh(&self) -> bool {
+    /// NetBird or Tailscale set it. NetBird names its rules; the servers tell
+    /// for Tailscale, whose rules have random names. The address alone is not
+    /// enough for NetBird, whose network can use any private range.
+    fn is_mesh(&self, adapters: &[Adapter]) -> bool {
         let mut servers = self.servers.split([';', ',', ' ']).filter(|s| !s.is_empty()).peekable();
+        let of_mesh = |ip: IpAddr| {
+            let in_range = match ip {
+                IpAddr::V4(ip) => ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64,
+                IpAddr::V6(ip) => ip.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0],
+            };
+            in_range || adapters.iter().any(|a| a.up && is_mesh_adapter(a) && a.dns_servers.contains(&ip))
+        };
         servers.peek().is_some()
-            && servers.all(|s| match s.parse() {
-                Ok(IpAddr::V4(ip)) => ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64,
-                Ok(IpAddr::V6(ip)) => ip.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0],
-                Err(_) => false,
-            })
+            && (crate::detect::is_netbird_rule(&self.key) || servers.all(|s| s.parse().is_ok_and(of_mesh)))
     }
 }
 
@@ -124,7 +134,7 @@ fn rules(scope: Scope) -> Vec<Vec<String>> {
 fn plan(adapters: &[Adapter], policy_rules: usize, others: &[Rule]) -> Result<Scope, Bypass> {
     let mut everything = others.iter().filter(|r| r.for_every_name()).peekable();
     let scope = if everything.peek().is_some() { Scope::TopLevel } else { Scope::Everything };
-    if policy_rules > 0 || !everything.all(Rule::is_mesh) {
+    if policy_rules > 0 || !everything.all(|r| r.is_mesh(adapters)) {
         return Err(Bypass::Policy);
     }
     match own_dns(adapters) {
@@ -306,8 +316,10 @@ mod reg {
         subkeys(LOCAL)
             .iter()
             .filter(|k| !is_ours(k))
-            .map(|k| format!("{LOCAL}\\{k}"))
-            .map(|path| Rule { names: strings(&path, "Name"), servers: strings(&path, "GenericDNSServers").join(";") })
+            .map(|k| {
+                let path = format!("{LOCAL}\\{k}");
+                Rule { key: k.clone(), names: strings(&path, "Name"), servers: strings(&path, "GenericDNSServers").join(";") }
+            })
             .collect()
     }
 
@@ -402,7 +414,7 @@ mod tests {
     }
 
     fn rule(name: &str, servers: &str) -> Rule {
-        Rule { names: vec![name.into()], servers: servers.into() }
+        Rule { key: "{0A1B2C3D-0000-4000-8000-000000000001}".into(), names: vec![name.into()], servers: servers.into() }
     }
 
     #[test]
@@ -439,6 +451,23 @@ mod tests {
         }
         // Left to the mesh: names for its own machines, and reverse lookups.
         assert!(!all.iter().flatten().any(|n| n == "." || n == ".arpa" || n == ".lan" || n == ".internal"));
+    }
+
+    #[test]
+    fn a_netbird_network_can_use_any_private_range() {
+        let tailscale = rule(".", "100.100.100.100;fd7a:115c:a1e0::53");
+        let mut netbird = Rule {
+            key: "NetBird-Match-0".into(),
+            names: [".corp.example", ".30.20.10.in-addr.arpa", "."].map(String::from).to_vec(),
+            servers: "10.20.30.254".into(),
+        };
+        assert_eq!(plan(&[], 0, &[tailscale.clone(), netbird.clone()]), Ok(Scope::TopLevel));
+        // Under another name, the server its connection lists tells.
+        netbird.key = "{0A1B2C3D-0000-4000-8000-000000000002}".into();
+        let mut wt0 = adapter("wt0", "WireGuard Tunnel", false, &["10.20.30.254"]);
+        assert_eq!(plan(std::slice::from_ref(&wt0), 0, &[tailscale.clone(), netbird.clone()]), Ok(Scope::TopLevel));
+        wt0.up = false;
+        assert_eq!(plan(&[wt0], 0, &[tailscale, netbird]), Err(Bypass::Policy));
     }
 
     #[test]
