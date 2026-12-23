@@ -1,11 +1,11 @@
-# Yeager — Design Document
+# Design
 
 **English** · [Tiếng Việt](DESIGN.vi.md)
 
-> Version 1.7.1 · Windows 11 x64 · Rust + Slint + WinDivert
+How Yeager is put together and the rules its code follows. For using the app,
+see the [Guide](guide.md); for building it, [Build and release](BUILD.md).
 
-This document describes how Yeager is put together and the rules the code
-follows. For installing and using the app, see the [README](../README.md).
+> Written for version 1.8.0 · Windows 11 x64 · Rust, Slint and WinDivert
 
 ## 1. Principles
 
@@ -29,17 +29,18 @@ A Cargo workspace whose crates are named after *Attack on Titan* characters:
 
 ```
 yeager/
-├── Cargo.toml          workspace root
 ├── crates/
-│   ├── app/            Yeager: Slint UI, tray, orchestration (yeager.exe)
-│   ├── levi/           Levi:   connection engine library + levi.exe CLI
-│   ├── erwin/          Erwin:  TCP congestion control, config, startup task
-│   ├── hange/          Hange:  DNS over HTTPS/3 resolver, system DoH setup
-│   └── common/         shared types, config model, errors, process helpers
-├── assets/             driver files, fonts, icons
-├── installer/          Inno Setup script
-├── tools/              icon generator, DNS test script
-└── docs/               this document
+│   ├── app/                 Yeager: Slint UI, tray, orchestration (yeager.exe)
+│   ├── levi/                Levi:   connection engine library + levi.exe CLI
+│   ├── erwin/               Erwin:  TCP tuning, site check, config, startup task
+│   ├── hange/               Hange:  DNS over HTTPS resolver, Windows DNS setup, blocklists
+│   ├── common/              shared types, config model, errors, process helpers
+│   ├── shots/               draws the README pictures from the app's own UI
+│   └── icu-segmenter-data/  line-breaking tables without the word lists (see Size)
+├── assets/                  driver files, icons, screenshots
+├── installer/               Inno Setup script
+├── tools/                   release, signing, CI guards
+└── docs/
 ```
 
 ### Data flow
@@ -65,22 +66,34 @@ yeager/
 
 ### app — Yeager
 
-- Slint UI with pages Home, System, Engine, TCP, DNS and Appearance;
-  Vietnamese and English text.
-- Kit-defined native window frame (`WindowShell`, `TitleBar`, `ResizeFrame`) with minimize, maximize, and close buttons plus native Windows Snap and Snap Layouts.
-- Two Cino-UI themes, picked on the Appearance page: Cinder (default, solid) and Liquid Glass (DWM `ClearGlass` backdrop behind see-through surfaces). The software renderer has no in-app `backdrop-blur`, so glass cards keep their tint, rim and sheen over the DWM blur. The frosted background adds Mica under Cinder on a DWM-rounded frame. Windows' reduce-transparency and High Contrast settings switch glass to solid surfaces.
-- Appearance goes through Cino-UI's `cino_ui::bootstrap!`, the same wiring as the other apps on the kit: it loads and saves every Appearance choice (theme, light/dark, accent, glass style and opacity, icon style, frosted background, language) in `%APPDATA%\Yeager\appearance.ini`, and follows Windows' transparency setting, contrast themes (`Theme.high-contrast`, `Theme.contrast-colors`) and text size (`Theme.text-scale`, 100-225%), checked again every 3 seconds. Until the user picks a language it follows Windows. Rust only reacts outside the window: `backdrop-changed` re-applies the DWM backdrop and `min-size-changed` the native minimum size. With a larger text size, fixed row heights add `Theme.line-grow`, the sidebar widens to its longest label, and the Home overview cards stack in one column when the two columns no longer fit.
-- Custom system tray menu (`tray-icon` + `muda`); closing the window (caption button, `Alt+F4`, or system menu) hides it to the tray, and *Quit* exits.
-- Long operations run on background threads and report back to the UI thread.
-- On exit: stop the engine, restore TCP settings, disable DoH.
-- The engine is reached only through `crates/app/src/engine.rs`
-  (`start`, `stop`, `is_running`).
-- Ships a `requireAdministrator` manifest and the app icon via `embed-resource`.
+- Slint pages: Home, Engine, TCP, DNS, Ad blocking, General and Appearance,
+  plus the domain editors, the site check and the license page. Every text has
+  a Vietnamese and an English version.
+- **Cino-UI** draws the window frame (minimize, maximize, close, Snap Layouts),
+  the controls and both themes. `cino_ui::bootstrap!` loads and saves the
+  Appearance choices in `%APPDATA%\Yeager\appearance.ini` and follows
+  Windows' theme, accent, language, transparency, contrast and text size when
+  Windows announces a change. Rust only reacts outside the window:
+  `backdrop-changed` sets the DWM backdrop and `min-size-changed` the native
+  minimum size.
+- **Text size.** Fixed row heights add `Theme.line-grow`, the sidebar widens to
+  its longest label, and the Home cards stack when two columns no longer fit.
+- **Tray** (`tray-icon` and `muda`): closing the window hides it there, *Quit*
+  exits. *Pause* stops the engine and ad blocking for 5 minutes or 1 hour.
+- **Site check**: asks the blocklist, then `erwin::site` opens the site once
+  over TCP and TLS. `site_check.rs` turns the outcome into one sentence and at
+  most one button.
+- **Settings backup**: one JSON file with the config, the appearance and the
+  domain lists. Importing restarts Yeager.
+- Long work runs on background threads and reports back to the UI thread.
+- On exit: stop the engine, restore TCP, take the DNS settings back.
+- The engine is reached only through `crates/app/src/engine.rs`.
+- Carries a `requireAdministrator` manifest and the icon via `embed-resource`.
 
 ### levi — connection engine
 
 - Native Rust library linked into `yeager.exe`, plus a standalone `levi.exe`
-  command-line build (~486 KB).
+  command-line build.
 - Embeds the signed WinDivert 2.2 driver and unpacks it on start; no separate
   install. The files in `%TEMP%\Yeager_bin` are checked byte-for-byte against
   the embedded copies and kept open read-only while the engine runs, so they
@@ -174,7 +187,11 @@ yeager/
 - Expired answers are served (TTL 30 s) when the upstream fails or takes over
   1.5 s, up to a day past their TTL, and refreshed in the background
   (RFC 8767).
-- Providers: Cloudflare, Google, AdGuard, Quad9, Control D and OpenDNS.
+- Providers: Cloudflare, Google, AdGuard, Quad9, Control D, OpenDNS, and the
+  user's own server by its DoH address. The app sends that one a test query
+  before it is saved.
+- TLS is rustls with aws-lc-rs. Connections offer post-quantum key exchange
+  (X25519MLKEM768) first.
 - Upstreams sit in a pool: the chosen provider and a backup (Cloudflare falls
   back to Google, every other provider to Cloudflare) that answers after the
   chosen one has failed for 10 s; the chosen one is retried every 30 s. In
@@ -199,8 +216,7 @@ yeager/
   while the DNS page is open (every 2 min at most).
 - Each online adapter lists the stub first and then the provider's resolvers,
   with Windows' own DoH required (no UDP fallback), so a stopped stub degrades
-  to Windows DoH, never plaintext. If port 53 is taken or *Speed up with
-  *Local DNS* is off, only Windows DoH is used. In Auto mode Windows lists
+  to Windows DoH, never plaintext. If port 53 is taken or *DNS cache* is off, only Windows DoH is used. In Auto mode Windows lists
   Cloudflare behind the stub.
 - Windows 11 asks an adapter's DoH servers before its other ones, whatever
   their order, so the list alone would leave the stub unused. A rule for every
@@ -227,21 +243,26 @@ yeager/
 `Config`, `Scope`, `Congestion`, `DohProvider`, the shared `Error` type and the
 process helpers that run system tools without a console window.
 
-## 4. Roadmap
+## 4. Size
 
-1. **Foundation** — workspace, Slint shell, tray, engine integration. ✔
-2. **Engine core** — native engine with embedded driver, scopes, CLI. ✔
-3. **TCP and DNS** — congestion control with diagnosis, DoH over HTTP/3. ✔
-4. **1.0.0** — bilingual UI and documentation, first public release. ✔
-5. **Next** — code signing, encrypted Client Hello (ECH) support, a statistics
-   view, per-network profiles.
+One file to download and run, so every megabyte counts.
 
-## 5. Release notes for maintainers
+- The release profile optimises for size, links with full LTO in one codegen
+  unit and strips symbols.
+- Slint breaks lines with ICU4X, whose word lists for Chinese, Japanese, Thai,
+  Lao, Khmer and Burmese take 3 MB. The interface is Vietnamese and English, so
+  `[patch.crates-io]` swaps in `crates/icu-segmenter-data`, the same tables
+  without those lists. `tools/trim_icu_data.py` builds that copy, and CI fails
+  if the full crate comes back.
+- No packer such as UPX: antivirus programs distrust packed files.
+- Yeager keeps unwinding on panic, although aborting would be smaller. The
+  engine relies on it to let traffic through if its capture thread fails.
+
+## 5. Rules to keep
 
 - The WinDivert `.sys` driver is signed by its authors; keep the official
   binaries in `assets/engine/`.
-- Version numbers live in `Cargo.toml` (`workspace.package.version`) and
-  `installer/setup.iss` (`AppVersion`); update [CHANGELOG.md](../CHANGELOG.md)
-  and [CHANGELOG.vi.md](../CHANGELOG.vi.md) with each release.
-- Release assets must keep the "Made with Slint" attribution (see
+- The README and the release page must show the "Made with Slint" badge (see
   [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)).
+- No real IP address in a published picture. `crates/shots` uses sample data
+  from the documentation ranges.

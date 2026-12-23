@@ -1,11 +1,11 @@
-# Yeager — Tài liệu thiết kế
+# Thiết kế
 
 [English](DESIGN.md) · **Tiếng Việt**
 
-> Phiên bản 1.7.1 · Windows 11 x64 · Rust + Slint + WinDivert
+Cấu trúc của Yeager và các nguyên tắc mã nguồn tuân theo. Cách dùng ứng dụng xem
+ở [Hướng dẫn](guide.vi.md); cách build xem ở [Build và phát hành](BUILD.vi.md).
 
-Tài liệu này mô tả cấu trúc của Yeager và các nguyên tắc mã nguồn tuân theo.
-Hướng dẫn cài đặt và sử dụng xem ở [README](../README.vi.md).
+> Viết cho phiên bản 1.8.0 · Windows 11 x64 · Rust, Slint và WinDivert
 
 ## 1. Nguyên tắc
 
@@ -30,17 +30,18 @@ Một Cargo workspace với các crate đặt tên theo nhân vật *Attack on T
 
 ```
 yeager/
-├── Cargo.toml          gốc workspace
 ├── crates/
-│   ├── app/            Yeager: giao diện Slint, khay hệ thống, điều phối (yeager.exe)
-│   ├── levi/           Levi:   thư viện engine kết nối + CLI levi.exe
-│   ├── erwin/          Erwin:  điều khiển tắc nghẽn TCP, cấu hình, khởi động cùng Windows
-│   ├── hange/          Hange:  bộ phân giải DNS over HTTPS/3, thiết lập DoH hệ thống
-│   └── common/         kiểu dùng chung, mô hình cấu hình, lỗi, tiện ích tiến trình
-├── assets/             file driver, phông chữ, icon
-├── installer/          script Inno Setup
-├── tools/              tạo icon, script kiểm tra DNS
-└── docs/               tài liệu này
+│   ├── app/                 Yeager: giao diện Slint, khay hệ thống, điều phối (yeager.exe)
+│   ├── levi/                Levi:   thư viện engine kết nối + CLI levi.exe
+│   ├── erwin/               Erwin:  tối ưu TCP, kiểm tra trang, cấu hình, khởi động cùng Windows
+│   ├── hange/               Hange:  phân giải DNS over HTTPS, đặt DNS cho Windows, danh sách chặn
+│   ├── common/              kiểu dùng chung, mô hình cấu hình, lỗi, tiện ích tiến trình
+│   ├── shots/               vẽ ảnh README từ chính giao diện của ứng dụng
+│   └── icu-segmenter-data/  bảng ngắt dòng đã bỏ từ điển (xem Dung lượng)
+├── assets/                  file driver, icon, ảnh chụp
+├── installer/               script Inno Setup
+├── tools/                   phát hành, ký số, các bước kiểm tra của CI
+└── docs/
 ```
 
 ### Luồng dữ liệu
@@ -53,7 +54,7 @@ yeager/
        │
        ├── DNS (cổng 53) ──► stub Hange 127.0.0.1:53 ──► DoH qua HTTP/3 (→ HTTP/2) ──► nhà cung cấp
        │
-       └── HTTPS (443) ────► Levi: Toàn bộ / Theo tên miền ──► Internet
+       └── HTTPS (443) ────► Levi: Tất cả / Đã chọn ──► Internet
 ```
 
 ### Phụ thuộc giữa các tính năng
@@ -65,22 +66,34 @@ yeager/
 
 ### app — Yeager
 
-- Giao diện Slint gồm các trang Trang chính, Hệ thống, Engine, TCP, DNS và Giao
-  diện; có chữ tiếng Việt và tiếng Anh.
-- Khung cửa sổ native do kit định nghĩa (`WindowShell`, `TitleBar`, `ResizeFrame`) với các nút thu nhỏ, phóng to, đóng cùng Windows Snap và Snap Layouts native.
-- Hai chủ đề Cino-UI, chọn ở trang Giao diện: Cinder (mặc định, bề mặt đặc) và Liquid Glass (nền DWM `ClearGlass` sau các bề mặt trong mờ). Renderer phần mềm không có `backdrop-blur` trong app, nên thẻ kính giữ màu kính, viền và lớp bóng trên lớp mờ của DWM. Nền mờ thêm Mica cho Cinder khi DWM bo góc cửa sổ. Thiết lập giảm trong suốt và Tương phản cao của Windows chuyển kính sang bề mặt đặc.
-- Giao diện đi qua `cino_ui::bootstrap!` của Cino-UI, cùng cách nối như các app khác trên bộ kit: nó nạp và lưu mọi lựa chọn ở trang Giao diện (chủ đề, sáng/tối, màu nhấn, kiểu và độ đục kính, kiểu biểu tượng, nền mờ, ngôn ngữ) trong `%APPDATA%\Yeager\appearance.ini`, và theo thiết lập trong suốt, chủ đề tương phản (`Theme.high-contrast`, `Theme.contrast-colors`) và cỡ chữ của Windows (`Theme.text-scale`, 100-225%), kiểm lại mỗi 3 giây. Khi người dùng chưa chọn ngôn ngữ thì theo Windows. Rust chỉ lo phần ngoài cửa sổ: `backdrop-changed` đặt lại nền DWM, `min-size-changed` đặt lại kích thước tối thiểu. Khi cỡ chữ lớn hơn, các chiều cao cố định cộng thêm `Theme.line-grow`, thanh bên rộng theo nhãn dài nhất, các thẻ Tổng quan ở Trang chính xếp một cột khi hai cột không còn vừa.
-- Menu system tray tùy biến (`tray-icon` + `muda`); đóng cửa sổ (nút đóng, `Alt+F4`, hoặc system menu) sẽ ẩn xuống khay, *Thoát* mới tắt hẳn.
-- Thao tác lâu chạy ở luồng nền rồi báo kết quả về luồng giao diện.
-- Khi thoát: dừng engine, khôi phục thiết lập TCP, tắt DoH.
-- Engine chỉ được gọi qua `crates/app/src/engine.rs` (`start`, `stop`,
-  `is_running`).
-- Kèm manifest `requireAdministrator` và icon ứng dụng qua `embed-resource`.
+- Các trang Slint: Trang chính, Engine, TCP, DNS, Chặn quảng cáo, Chung và Giao
+  diện, cùng các trang sửa tên miền, kiểm tra trang web và giấy phép. Mọi chữ
+  đều có bản tiếng Việt và tiếng Anh.
+- **Cino-UI** vẽ khung cửa sổ (thu nhỏ, phóng to, đóng, Snap Layouts), các điều
+  khiển và cả hai chủ đề. `cino_ui::bootstrap!` nạp và lưu lựa chọn giao diện
+  trong `%APPDATA%\Yeager\appearance.ini`, và theo chế độ màu, màu nhấn, ngôn
+  ngữ, độ trong suốt, tương phản và cỡ chữ của Windows khi Windows báo có thay
+  đổi. Rust chỉ lo phần ngoài cửa sổ: `backdrop-changed` đặt nền DWM,
+  `min-size-changed` đặt kích thước tối thiểu.
+- **Cỡ chữ.** Các chiều cao cố định cộng thêm `Theme.line-grow`, thanh bên rộng
+  theo nhãn dài nhất, các thẻ ở Trang chính xếp một cột khi hai cột không vừa.
+- **Khay hệ thống** (`tray-icon` và `muda`): đóng cửa sổ thì ẩn xuống khay,
+  *Thoát* mới tắt hẳn. *Tạm dừng* ngừng engine và chặn quảng cáo trong 5 phút
+  hoặc 1 giờ.
+- **Kiểm tra trang web**: hỏi danh sách chặn trước, rồi `erwin::site` mở trang
+  đúng một lần qua TCP và TLS. `site_check.rs` đổi kết quả thành một câu và nhiều
+  nhất một nút.
+- **Sao lưu cài đặt**: một file JSON gồm cấu hình, giao diện và các danh sách
+  tên miền. Nhập xong thì Yeager khởi động lại.
+- Việc lâu chạy ở luồng nền rồi báo kết quả về luồng giao diện.
+- Khi thoát: dừng engine, khôi phục TCP, trả lại thiết lập DNS.
+- Engine chỉ được gọi qua `crates/app/src/engine.rs`.
+- Kèm manifest `requireAdministrator` và icon qua `embed-resource`.
 
 ### levi — engine kết nối
 
 - Thư viện Rust gốc liên kết vào `yeager.exe`, cùng bản dòng lệnh `levi.exe`
-  độc lập (~486 KB).
+  độc lập.
 - Nhúng driver WinDivert 2.2 đã ký số và giải nén khi khởi động; không cần cài
   riêng. Các file trong `%TEMP%\Yeager_bin` được so từng byte với bản nhúng và
   được giữ mở chỉ đọc khi engine chạy, nên không thể bị tráo; file sai được
@@ -89,9 +102,9 @@ yeager/
   - `Auto` (Tự động, mặc định của `start`): ClientHello có padding (trình duyệt)
     dùng cách tách của `Fast`, phần còn lại (như Steam, ứng dụng dùng OpenSSL)
     dùng cách tách của `Hardened`.
-  - `Fast` (Tối ưu tốc độ): Phân mảnh 3 đoạn In-Order, 0ms trễ thêm, tối ưu cho Gaming và WireGuard VPN.
+  - `Fast` (Nhanh): Phân mảnh 3 đoạn In-Order, 0ms trễ thêm, tối ưu cho Gaming và WireGuard VPN.
   - `Hardened` (Tăng cường): Phân mảnh chống can thiệp luồng (Disorder + Jitter 3.3ms..3.5ms).
-  - `Observe` (Giám sát): thụ động; đếm handshake, không bỏ gói reset nào và
+  - `Observe` (Chỉ quan sát): thụ động; đếm handshake, không bỏ gói reset nào và
     gửi mọi gói tin nguyên vẹn.
 - Levi chỉ đổi chỗ bắt đầu và kết thúc của các đoạn TCP, không bao giờ sửa nội
   dung ClientHello, vì máy chủ băm các byte đó vào bản ghi bắt tay. Mỗi đoạn tự
@@ -172,7 +185,11 @@ yeager/
   lại ngầm mỗi 10 phút.
 - Khi upstream lỗi hoặc chậm quá 1,5 giây, bản ghi đã hết hạn (trong vòng một
   ngày) được trả với TTL 30 giây rồi làm mới ngầm (RFC 8767).
-- Nhà cung cấp: Cloudflare, Google, AdGuard, Quad9, Control D và OpenDNS.
+- Nhà cung cấp: Cloudflare, Google, AdGuard, Quad9, Control D, OpenDNS, và máy
+  chủ riêng của người dùng theo địa chỉ DoH. Ứng dụng gửi thử một truy vấn trước
+  khi lưu máy chủ đó.
+- TLS dùng rustls với aws-lc-rs. Kết nối đề nghị trao đổi khóa hậu lượng tử
+  (X25519MLKEM768) trước.
 - Upstream nằm trong một nhóm: nhà cung cấp đã chọn và một dự phòng (Cloudflare
   dự phòng bằng Google, mọi nhà cung cấp khác bằng Cloudflare), dự phòng trả lời
   sau khi nhà cung cấp chính lỗi quá 10 giây; nhà cung cấp chính được thử lại mỗi
@@ -197,7 +214,7 @@ yeager/
 - Mỗi card mạng đang hoạt động đặt stub lên đầu, sau đó là máy chủ của nhà cung
   cấp với DoH của Windows bắt buộc (không lùi về UDP), nên khi stub dừng thì
   dùng DoH của Windows, không bao giờ là DNS không mã hóa. Nếu cổng 53 đã bị
-  chiếm hoặc tắt *DNS cục bộ*, chỉ dùng DoH của Windows. Ở chế độ Tự động,
+  chiếm hoặc tắt *Bộ nhớ đệm DNS*, chỉ dùng DoH của Windows. Ở chế độ Tự động,
   Windows đặt Cloudflare phía sau stub.
 - Windows 11 hỏi các máy chủ DoH của card mạng trước những máy chủ khác, bất kể
   thứ tự, nên chỉ xếp stub lên đầu thì stub không được dùng. Một luật cho mọi
@@ -224,21 +241,26 @@ yeager/
 `Config`, `Scope`, `Congestion`, `DohProvider`, kiểu `Error` dùng chung và các
 tiện ích chạy công cụ hệ thống không bật cửa sổ console.
 
-## 4. Lộ trình
+## 4. Dung lượng
 
-1. **Nền tảng** — workspace, khung Slint, khay hệ thống, điểm tích hợp engine. ✔
-2. **Lõi engine** — engine gốc với driver nhúng, phạm vi áp dụng, CLI. ✔
-3. **TCP và DNS** — điều khiển tắc nghẽn có chẩn đoán, DoH qua HTTP/3. ✔
-4. **1.0.0** — giao diện và tài liệu song ngữ, bản phát hành công khai đầu tiên. ✔
-5. **Tiếp theo** — ký số mã nguồn, hỗ trợ Encrypted Client Hello (ECH), màn hình
-   thống kê, cấu hình theo từng mạng.
+Người dùng chỉ tải và chạy một file, nên megabyte nào cũng đáng kể.
 
-## 5. Ghi chú phát hành cho người duy trì
+- Cấu hình release tối ưu theo dung lượng, liên kết bằng LTO đầy đủ trong một
+  codegen unit và bỏ ký hiệu gỡ lỗi.
+- Slint ngắt dòng bằng ICU4X, trong đó từ điển tiếng Trung, Nhật, Thái, Lào,
+  Khmer và Miến Điện chiếm 3 MB. Giao diện chỉ có tiếng Việt và tiếng Anh, nên
+  `[patch.crates-io]` thay bằng `crates/icu-segmenter-data`, cùng các bảng đó
+  nhưng bỏ từ điển. `tools/trim_icu_data.py` tạo bản này, và CI báo lỗi nếu bản
+  đầy đủ quay lại.
+- Không dùng trình nén như UPX, vì phần mềm diệt virus không tin file bị nén.
+- Yeager vẫn dùng unwind khi panic dù abort sẽ nhỏ hơn. Engine cần cơ chế này để
+  cho lưu lượng đi thẳng nếu luồng bắt gói gặp lỗi.
+
+## 5. Các quy tắc cần giữ
 
 - Driver `.sys` của WinDivert được tác giả ký số; giữ nguyên bản chính thức
   trong `assets/engine/`.
-- Số phiên bản nằm ở `Cargo.toml` (`workspace.package.version`) và
-  `installer/setup.iss` (`AppVersion`); cập nhật [CHANGELOG.md](../CHANGELOG.md)
-  và [CHANGELOG.vi.md](../CHANGELOG.vi.md) mỗi lần phát hành.
-- Trang phát hành phải giữ huy hiệu ghi công "Made with Slint" (xem
+- README và trang phát hành phải có huy hiệu "Made with Slint" (xem
   [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)).
+- Không để địa chỉ IP thật trong ảnh công bố. `crates/shots` dùng dữ liệu mẫu
+  thuộc các dải dành cho tài liệu.

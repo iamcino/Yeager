@@ -111,7 +111,9 @@ jobs:
           if (Test-Path THIRD-PARTY-NOTICES.md) { Copy-Item THIRD-PARTY-NOTICES.md $stage/THIRD-PARTY-NOTICES.md }
           if (Test-Path licenses) { Copy-Item licenses $stage/licenses -Recurse -Force }
           if (Test-Path "dist/$zipName") { Remove-Item "dist/$zipName" -Force }
-          Compress-Archive -Path "$stage/*" -DestinationPath "dist/$zipName" -Force
+          # Slower than Compress-Archive and a little smaller; still plain Deflate.
+          & 7z a -tzip -mx=9 -mfb=258 -mpass=15 "dist/$zipName" "./$stage/*"
+          if ($LASTEXITCODE -ne 0) { throw "7z failed with exit code $LASTEXITCODE" }
           $lines = @()
           foreach ($name in @('yeager.exe', $zipName)) {
             $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()

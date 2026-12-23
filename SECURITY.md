@@ -29,8 +29,8 @@ WinDivert, Slint or other dependencies should also be reported upstream.
 
 Every release is published on both [GitHub](https://github.com/iamcino/Yeager/releases)
 and [GitLab](https://gitlab.com/cino-group/yeager/-/releases), with files you can
-check yourself: `SHA256SUMS.txt`, the public certificate `Yeager-codesign.cer`,
-and a signature report (`*-signature.json`) for `yeager.exe` and the installer.
+check yourself against `SHA256SUMS.txt` and the public certificate in this
+repository.
 
 **Digital signature.** `yeager.exe` and `Yeager-Setup-<version>.exe` are
 Authenticode-signed (ECDSA P-256, SHA-256) and timestamped (RFC 3161). The
@@ -68,7 +68,7 @@ time. The figures belong to the signed release files, never to local builds.
 
 Because the certificate is not a commercial one, Windows SmartScreen may still
 say "Unknown publisher". See
-[Windows and antivirus warnings](README.md#windows-and-antivirus-warnings).
+[Windows or antivirus warnings](docs/troubleshooting.md#windows-or-antivirus-warnings).
 
 ### Why some scanners flag Yeager
 
@@ -92,7 +92,9 @@ These are all the connections Yeager makes on its own:
 
 | Endpoint | Purpose |
 |---|---|
-| Your DNS provider (`1.1.1.1` / `1.0.0.1` Cloudflare, Google or AdGuard) | DNS over HTTPS (Hange) |
+| The DNS server you pick, and Cloudflare or Google as its backup | DNS over HTTPS (Hange) |
+| `cdn.jsdelivr.net`, or `raw.githubusercontent.com` or `codeberg.org` if it fails | The blocklist you pick, once a day, only with ad blocking on |
+| The site you type into **Site won't open?** | Opening it once to see where it stops |
 | `github.com/iamcino/Yeager/releases` and `gitlab.com/cino-group/yeager/-/releases` | Update check, and the update download when you agree |
 | `speed.cloudflare.com` | ISP name at start; latency and speed test (Erwin) |
 | `1.1.1.1`, `8.8.8.8` (Cloudflare, Google) | Ping tests when you run **Diagnose** or *Auto* (Erwin) |
@@ -131,9 +133,8 @@ WinDivert, Slint hay thư viện phụ thuộc khác cũng nên được báo ch
 ### Kiểm tra bản tải về
 
 Mỗi bản phát hành được đăng ở cả [GitHub](https://github.com/iamcino/Yeager/releases)
-và [GitLab](https://gitlab.com/cino-group/yeager/-/releases), kèm các file để bạn
-tự kiểm chứng: `SHA256SUMS.txt`, chứng chỉ công khai `Yeager-codesign.cer`, và báo
-cáo chữ ký (`*-signature.json`) cho `yeager.exe` và bộ cài.
+và [GitLab](https://gitlab.com/cino-group/yeager/-/releases). Bạn tự kiểm chứng
+được bằng `SHA256SUMS.txt` và chứng chỉ công khai trong repo này.
 
 **Chữ ký số.** `yeager.exe` và `Yeager-Setup-<phiên bản>.exe` được ký
 Authenticode (ECDSA P-256, SHA-256) và đóng dấu thời gian RFC 3161. Chứng chỉ là
@@ -172,7 +173,7 @@ build tại máy.
 
 Vì chưa dùng chứng chỉ thương mại, Windows SmartScreen vẫn có thể báo
 "Unknown publisher". Xem
-[Cảnh báo của Windows và phần mềm diệt virus](README.vi.md#cảnh-báo-của-windows-và-phần-mềm-diệt-virus).
+[Cảnh báo của Windows hoặc phần mềm diệt virus](docs/troubleshooting.vi.md#cảnh-báo-của-windows-hoặc-phần-mềm-diệt-virus).
 
 #### Vì sao một số trình quét báo Yeager
 
@@ -195,7 +196,9 @@ Vì chưa dùng chứng chỉ thương mại, Windows SmartScreen vẫn có th�
 
 | Địa chỉ | Mục đích |
 |---|---|
-| Nhà cung cấp DNS của bạn (`1.1.1.1` / `1.0.0.1` Cloudflare, Google hoặc AdGuard) | DNS over HTTPS (Hange) |
+| Máy chủ DNS bạn chọn, và Cloudflare hoặc Google làm dự phòng | DNS over HTTPS (Hange) |
+| `cdn.jsdelivr.net`, hoặc `raw.githubusercontent.com` hay `codeberg.org` nếu lỗi | Danh sách chặn bạn chọn, mỗi ngày một lần, chỉ khi bật chặn quảng cáo |
+| Trang bạn nhập ở **Trang không vào được?** | Mở đúng một lần để xem nó dừng ở đâu |
 | `github.com/iamcino/Yeager/releases` và `gitlab.com/cino-group/yeager/-/releases` | Kiểm tra cập nhật, và tải bản cập nhật khi bạn đồng ý |
 | `speed.cloudflare.com` | Biết nhà mạng khi mở; đo độ trễ và tốc độ (Erwin) |
 | `1.1.1.1`, `8.8.8.8` (Cloudflare, Google) | Đo ping khi bạn bấm **Chẩn đoán** hoặc dùng *Tự động* (Erwin) |

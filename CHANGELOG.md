@@ -8,6 +8,8 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-23
+
 ### Added
 - Appearance > Auto for light or dark mode, language and accent color: they follow Windows. A new install starts on Auto; your current choices are kept.
 - Appearance > Compact density: buttons, rows and the sidebar get 4px shorter, so more fits on screen. Off by default.
@@ -18,9 +20,10 @@ All notable changes to Yeager are documented here. The format follows
 - General > Settings backup: export every choice and domain list to one file, and import it on another PC.
 
 ### Changed
+- The installer and the portable zip are about 1 MB smaller than in 1.7.1.
 - Encrypted DNS connections now also resist future quantum computers when the DNS server supports it.
 - Yeager wakes less often in the tray: it follows Windows' colors and language when Windows announces a change instead of checking every few seconds.
-- Updated Cino-UI to 0.15.3: pages and dialogs fade and rise in smoothly (Windows' reduce-motion setting turns this off).
+- Updated Cino-UI to 0.15.4: pages and dialogs fade and rise in smoothly (Windows' reduce-motion setting turns this off), and secondary buttons have a visible edge.
 - TCP algorithm: picking one switches at once, with no separate Apply button.
 - DNS page: the DNS server comes right after encryption, the Split DNS options are greyed out while Split DNS is off, and "Nearest CDN server" says it only works with Google DNS.
 - Ad blocking: unblocked domains are edited inside Yeager instead of Notepad. `allow.txt` and its comments are kept.
@@ -469,7 +472,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/iamcino/Yeager/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/iamcino/Yeager/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/iamcino/Yeager/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/iamcino/Yeager/compare/v1.6.0...v1.6.1

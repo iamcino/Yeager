@@ -1,0 +1,93 @@
+# Hướng dẫn
+
+[English](guide.md) · **Tiếng Việt**
+
+Từng trang của Yeager làm gì. Khi gặp lỗi, xem [Xử lý sự cố](troubleshooting.vi.md).
+
+## Trang chính
+
+Nút nguồn bật DNS mã hóa và engine. Bấm lần nữa chỉ dừng engine: DNS mã hóa, chặn quảng cáo và tối ưu TCP có công tắc riêng và giữ nguyên như bạn đặt. Thoát Yeager thì thiết lập DNS và TCP của Windows trở về như cũ.
+
+- **Bộ đếm**: số kết nối engine đã giữ ổn định, số lần mạng chen vào ngắt mà nó chặn được, và số kết nối đi thẳng.
+- **Tổng quan**: trạng thái từng phần. Bấm vào thẻ để mở trang đó.
+- **Trang không vào được?** Nhập tên trang, Yeager mở trang đó một lần như trình duyệt. Nó cho biết trang dừng ở đâu (chặn quảng cáo, DNS, nhà mạng hay chính trang đó) và đưa sẵn nút để sửa.
+
+Đóng cửa sổ thì Yeager vẫn nằm ở khay hệ thống. Menu ở đó dùng để bật tắt, tạm dừng engine và chặn quảng cáo trong 5 phút hoặc 1 giờ, và thoát hẳn.
+
+## Engine
+
+Một số mạng ngắt hoặc làm treo kết nối HTTPS ngay lúc mở. Engine gửi phần mở đầu kết nối theo cách đi qua được, và bỏ các gói ngắt không phải do máy chủ thật gửi. Engine cần DNS mã hóa và sẽ tự bật nó.
+
+| Thiết lập | Tác dụng |
+|---|---|
+| **Áp dụng cho: Tất cả** | Mọi kết nối web đi qua engine |
+| **Áp dụng cho: Đã chọn** | Chỉ các tên miền bạn thêm, gồm cả tên miền con |
+| **Chế độ tương thích** | Game và phần mềm điều khiển từ xa đi thẳng, tránh lỗi đăng nhập |
+| **Tên miền bỏ qua** | Các tên miền engine không bao giờ đụng tới |
+
+| Chế độ | Khi nào dùng |
+|---|---|
+| **Tự động** | Nên bắt đầu ở đây. Không thêm độ trễ, chạy cả trong VPN |
+| **Nhanh** | Chơi game, đường hầm WireGuard hoặc NetBird |
+| **Tăng cường** | Mạng hay ngắt kết nối. Thêm khoảng 3 ms lúc mở kết nối |
+| **Chỉ quan sát** | Không thay đổi gì, chỉ đếm xem mạng làm gì |
+
+Mạng trong nhà, các thiết bị trong đó và DNS không bao giờ bị đụng tới.
+
+## TCP
+
+Cách Windows gửi dữ liệu. Trang này chạy riêng, không cần engine hay DNS.
+
+| Thuật toán | Hợp với |
+|---|---|
+| **Tự động** | Đa số mọi người. CUBIC khi mạng ổn định, BBRv2 khi mất gói hoặc đi xa. Đo lại khi bạn đổi mạng |
+| **BBRv2** | Mạng hay mất gói. Cần Windows 11 22H2 trở lên |
+| **CUBIC** | Mạng sạch. Mặc định của Windows |
+| **CTCP** | Đường truyền xa, băng thông lớn |
+
+- **Chẩn đoán** tải lên một tệp thử với từng thuật toán, khoảng 40 giây và tối đa 90 MB, rồi gợi ý loại tốt nhất. Nó cũng chấm mức tăng độ trễ khi mạng bận, từ A đến F.
+- **Đo ping** cho biết giật là do mạng nhà hay do nhà mạng.
+- **Độ trễ thấp** giảm giật khi chơi game và điều khiển từ xa. Mạng sẽ ngắt vài giây khi bạn đổi.
+- **Kiểm tra thiết lập TCP** tìm các thiết lập Windows mà công cụ "tăng tốc mạng" hay làm sai và đưa về mặc định. Bạn hoàn tác được.
+- **Khôi phục mặc định Windows** hoàn tác mọi thứ ở trang này.
+
+## DNS
+
+Mã hóa việc tra tên miền, tức là đổi một tên như `example.com` thành địa chỉ, để mạng không đọc hay sửa được.
+
+**Máy chủ DNS.** Tự động dùng bên trả lời nhanh hơn giữa Cloudflare và Google.
+
+| Máy chủ | Lọc sẵn |
+|---|---|
+| Cloudflare, Google, Control D, OpenDNS | Không lọc |
+| AdGuard | Quảng cáo và theo dõi |
+| Quad9 | Trang độc hại |
+| Máy chủ riêng | Tùy bạn. Dán địa chỉ DoH của NextDNS, hồ sơ Control D hoặc máy chủ của bạn; Yeager thử trước khi dùng |
+
+- **Bộ nhớ đệm DNS** trả lời ngay các tên đã tra và đổi máy chủ khi có lỗi. Chặn quảng cáo và Tách DNS nội bộ cần mục này.
+- **Ưu tiên IPv4** có ích khi tuyến IPv6 quốc tế của nhà mạng chậm.
+- **Máy chủ CDN gần nhất** gửi cho Google, và chỉ Google, ba phần đầu địa chỉ IPv4 của bạn để trang web tải từ máy chủ gần bạn. Mặc định tắt.
+- **Kiểm tra** cho biết đang dùng máy chủ và giao thức nào.
+
+**Tách DNS nội bộ** gửi tên trong mạng nhà, NetBird và Tailscale tới DNS riêng của chúng, nên các tên này không ra máy chủ công cộng. Khi Tailscale hoặc NetBird đặt máy chủ DNS cho mọi tên miền, hai mạng đó vẫn trả lời tên của mình, còn trang web dùng DNS của Yeager.
+
+## Chặn quảng cáo
+
+Chặn quảng cáo, theo dõi và trang độc hại ngay khi ứng dụng tra tên miền, nên có tác dụng trong mọi ứng dụng. Mục này cần DNS mã hóa và Bộ nhớ đệm DNS.
+
+- **Mức chặn**: Pro hợp với đa số. Mức cao hơn chặn nhiều hơn và cũng dễ làm hỏng trang hơn. Các bản *mini* ngắn hơn và tốn ít bộ nhớ hơn.
+- **Chặn trang độc hại** thêm danh sách tên miền lừa đảo, mã độc và đào tiền ảo.
+- **Vừa bị chặn** hiện các tên mới bị chặn, mỗi tên có nút **Bỏ chặn**. Danh sách chỉ nằm trong bộ nhớ và mất khi thoát Yeager.
+- **Tên miền bỏ chặn** không bao giờ bị chặn. Trang nào bị hỏng thì thêm tên miền của nó vào đây.
+
+Trình duyệt bật "DNS bảo mật" riêng sẽ đi vòng qua Yeager. Hãy tắt mục đó trong trình duyệt.
+
+## Chung
+
+- **Tự kết nối khi mở** bật Yeager ngay khi mở ứng dụng. **Khởi động cùng Windows** mở Yeager ở khay khi bạn đăng nhập, và cần bản cài đặt.
+- **Cập nhật**: Yeager tìm bản mới lúc mở và mỗi 6 giờ, trên GitHub và GitLab. Nó chỉ cài khi bạn bấm **Cập nhật**, sau khi đối chiếu file tải về với mã kiểm tra của bản phát hành.
+- **Sao lưu cài đặt** lưu mọi lựa chọn và danh sách tên miền ra một file, nhập lại được ở máy khác.
+
+## Giao diện
+
+Sáng hay tối, ngôn ngữ và màu nhấn đều có thể để **Tự động** để đổi theo Windows. Có hai chủ đề: Cinder có bề mặt đặc, Liquid Glass có bề mặt trong. **Mật độ gọn** cho màn hình chứa được nhiều hơn.
