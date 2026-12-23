@@ -8,6 +8,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-23
+
 ### Thêm mới
 - Giao diện > Tự động cho chế độ sáng tối, ngôn ngữ và màu nhấn: đổi theo Windows. Máy cài mới bắt đầu ở Tự động, lựa chọn hiện tại của bạn được giữ nguyên.
 - Giao diện > Mật độ gọn: nút, hàng và thanh bên thấp đi 4px để màn hình chứa được nhiều hơn. Mặc định tắt.
@@ -18,9 +20,10 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Chung > Sao lưu cài đặt: xuất mọi lựa chọn và danh sách tên miền ra một file, nhập lại ở máy khác.
 
 ### Thay đổi
+- Bộ cài và bản portable nhẹ hơn bản 1.7.1 khoảng 1 MB.
 - Kết nối DNS mã hóa nay chống được cả máy tính lượng tử trong tương lai, khi máy chủ DNS có hỗ trợ.
 - Yeager ít chạy ngầm hơn khi ở khay: màu và ngôn ngữ đổi theo khi Windows báo có thay đổi, thay vì vài giây kiểm tra một lần.
-- Cập nhật Cino-UI lên 0.15.3: các trang và hộp thoại hiện lên mượt, mờ dần rồi trượt lên (tắt theo cài đặt giảm hiệu ứng của Windows).
+- Cập nhật Cino-UI lên 0.15.4: các trang và hộp thoại hiện lên mượt, mờ dần rồi trượt lên (tắt theo cài đặt giảm hiệu ứng của Windows), nút phụ có viền dễ thấy hơn.
 - Thuật toán TCP: chọn là đổi ngay, không còn nút Áp dụng riêng.
 - Trang DNS: phần chọn máy chủ nằm ngay sau phần mã hóa, các mục của Tách DNS nội bộ mờ đi khi tính năng này tắt, và "Máy chủ CDN gần nhất" ghi rõ chỉ có tác dụng với Google DNS.
 - Chặn quảng cáo: sửa tên miền bỏ chặn ngay trong Yeager thay vì mở Notepad. File `allow.txt` và các ghi chú trong đó được giữ nguyên.
@@ -469,7 +472,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/iamcino/Yeager/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/iamcino/Yeager/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/iamcino/Yeager/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/iamcino/Yeager/compare/v1.6.0...v1.6.1

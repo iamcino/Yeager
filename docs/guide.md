@@ -1,0 +1,93 @@
+# Guide
+
+**English** · [Tiếng Việt](guide.vi.md)
+
+What each page of Yeager does. For problems, see [Troubleshooting](troubleshooting.md).
+
+## Home
+
+The power button turns on encrypted DNS and the engine. Pressing it again stops the engine only: encrypted DNS, ad blocking and TCP tuning each have their own switch and stay as you set them. Quitting Yeager puts Windows' DNS and TCP settings back.
+
+- **Counters**: connections the engine steadied, resets from the network it stopped, and connections it let straight through.
+- **Overview**: the state of each part. Click a card to open its page.
+- **Site won't open?** Type a site and Yeager opens it once, as a browser would. It tells you where it stops (ad blocking, the DNS, the network or the site itself) and offers the fix as a button.
+
+Closing the window keeps Yeager in the notification area. Its menu there turns Yeager on or off, pauses the engine and ad blocking for 5 minutes or 1 hour, and quits it.
+
+## Engine
+
+Some networks cut or stall HTTPS connections as they open. The engine sends the opening of a connection in a way that gets through, and drops resets that did not come from the real server. It needs encrypted DNS and turns it on.
+
+| Setting | What it does |
+|---|---|
+| **Apply to: All** | Every web connection goes through the engine |
+| **Apply to: Picked** | Only the domains you add, subdomains included |
+| **Compatibility mode** | Games and remote-control apps go straight through, which avoids sign-in errors |
+| **Skipped domains** | Domains the engine never touches |
+
+| Mode | When to use it |
+|---|---|
+| **Auto** | Start here. No added delay, works inside VPNs |
+| **Fast** | Games, and WireGuard or NetBird tunnels |
+| **Hardened** | Networks that keep cutting connections. Adds about 3 ms when one opens |
+| **Observe only** | Changes nothing and counts what the network does |
+
+Your home network, other devices on it and DNS are never touched.
+
+## TCP
+
+How Windows sends data. This page works on its own, without the engine or DNS.
+
+| Algorithm | Good for |
+|---|---|
+| **Auto** | Most people. CUBIC on a steady line, BBRv2 on loss or long routes. Measures again when you change networks |
+| **BBRv2** | Lines that lose packets. Needs Windows 11 22H2 or later |
+| **CUBIC** | Clean lines. Windows' default |
+| **CTCP** | Long, fast routes |
+
+- **Diagnose** uploads a test file with each algorithm, for about 40 seconds and up to 90 MB, then suggests the best one. It also grades how much your latency rises under load, from A to F.
+- **Ping test** tells lag in your home from lag at your provider.
+- **Low latency** lowers stutter in games and remote control. The network drops for a few seconds when you switch it.
+- **Check TCP settings** finds Windows settings that "speed up your Internet" tools often break, and puts them back to the default. You can undo it.
+- **Restore Windows defaults** undoes everything on this page.
+
+## DNS
+
+Encrypts the lookups that turn a name such as `example.com` into an address, so your network can't read or change them.
+
+**DNS server.** Auto uses whichever of Cloudflare and Google answers faster.
+
+| Server | Filters |
+|---|---|
+| Cloudflare, Google, Control D, OpenDNS | Nothing |
+| AdGuard | Ads and trackers |
+| Quad9 | Harmful sites |
+| Your own server | Up to you. Paste the DoH address of NextDNS, a Control D profile or your own server; Yeager tests it before using it |
+
+- **DNS cache** answers repeated lookups at once and switches server when one fails. Ad blocking and Split DNS need it.
+- **Prefer IPv4** helps when your provider's IPv6 routes abroad are slow.
+- **Nearest CDN server** tells Google, and only Google, the first three parts of your IPv4 address, so sites load from a server near you. Off by default.
+- **Check** shows which server and protocol are in use.
+
+**Split DNS** sends the names of your home network, NetBird and Tailscale to their own DNS, so they never reach a public server. When Tailscale or NetBird has a DNS server set for everything, those networks still answer their own names while websites use Yeager's DNS.
+
+## Ad blocking
+
+Blocks ads, trackers and harmful sites when an app looks up their name, so it works in every app. It needs encrypted DNS and the DNS cache.
+
+- **Level**: Pro suits most people. Higher levels block more and break more sites. The *mini* lists are shorter and use less memory.
+- **Block harmful sites** adds a list of phishing, malware and cryptojacking domains.
+- **Recently blocked** shows the last names it stopped, each with an **Unblock** button. The list stays in memory and is gone when Yeager closes.
+- **Unblocked domains** are never blocked. If a site breaks, add its domain here.
+
+A browser with its own "secure DNS" turned on goes around Yeager. Turn that off in the browser.
+
+## General
+
+- **Connect on launch** turns Yeager on when it opens. **Start with Windows** opens it in the notification area when you sign in, and needs the installed version.
+- **Updates**: Yeager looks for a new version at start and every 6 hours, on GitHub and GitLab. It installs one only when you press **Update**, after checking the download against the release's checksums.
+- **Settings backup** saves every choice and domain list to one file, which you can import on another PC.
+
+## Appearance
+
+Light or dark, language and accent color can each stay on **Auto** and follow Windows. There are two themes: Cinder is solid, Liquid Glass is see-through. **Compact density** fits more on screen.

@@ -54,6 +54,15 @@ jobs:
       - name: Refresh Cargo.lock
         run: cargo update 2>&1 | tee "$RUNNER_TEMP/cargo-update.log"
 
+      # A new icu_segmenter may need newer data than the trimmed copy has.
+      - name: Keep the trimmed line-breaking data in use
+        run: |
+          if ! python3 tools/trim_icu_data.py --check; then
+            python3 tools/trim_icu_data.py
+            cargo update icu_segmenter_data
+            python3 tools/trim_icu_data.py --check
+          fi
+
       - name: Write pull request body
         run: python3 tools/deps_update.py report --state "$RUNNER_TEMP/deps.json" --cargo-log "$RUNNER_TEMP/cargo-update.log" --out "$RUNNER_TEMP/body.md"
 

@@ -1,12 +1,12 @@
 ; Yeager — Windows installer (Inno Setup 6)
 ;
 ; Build: run python build.py first (it puts yeager.exe in dist\), then
-;   iscc /DAppVersion=1.7.1 installer\setup.iss
+;   iscc /DAppVersion=1.8.0 installer\setup.iss
 ; The release workflow does both and passes the version from the git tag.
 
 #define AppName "Yeager"
 #ifndef AppVersion
-  #define AppVersion "1.7.1"
+  #define AppVersion "1.8.0"
 #endif
 #ifndef NumericVersion
   #define NumericVersion "0.0.0.0"

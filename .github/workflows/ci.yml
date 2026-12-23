@@ -102,6 +102,8 @@ jobs:
 
       - name: Author guard fixture tests
         run: python3 tools/test_assert_main_authors.py
+      - name: The build leaves out the unused word lists
+        run: python3 tools/trim_icu_data.py --check
       - name: Test
         shell: powershell
         run: cargo test --locked --workspace

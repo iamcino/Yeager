@@ -2,7 +2,7 @@
 
 **English** · [Tiếng Việt](#tiếng-việt)
 
-_Last updated: 15 December 2026_
+_Last updated: 23 December 2026_
 
 Yeager does not collect, store or send any personal data to its authors.
 There is no account, telemetry, analytics, crash reporting or advertising.
@@ -37,7 +37,10 @@ Uninstalling Yeager removes all of these.
   [AdGuard](https://adguard-dns.io/en/privacy.html),
   [Quad9](https://quad9.net/privacy/policy),
   [Control D](https://controld.com/free-dns) and
-  [OpenDNS](https://www.opendns.com/consumer-terms/) pages.
+  [OpenDNS](https://www.opendns.com/consumer-terms/) pages. With your own server,
+  the queries go to the address you entered. If the chosen server stops
+  answering, Cloudflare (or Google, when you chose Cloudflare) stands in until it
+  is back.
 - **EDNS Client Subnet** (off by default): when you turn it on, Yeager tells
   Google only (never the other providers) the first three parts of your public
   IPv4 address (a /24), so Google can pick servers near you.
@@ -50,10 +53,13 @@ Uninstalling Yeager removes all of these.
   your IP address, as with any download; see the
   [jsDelivr privacy policy](https://jsdelivr.com/privacy-policy-jsdelivr-net).
   Matching happens on your computer: blocked names are answered locally and
-  never sent to any DNS provider. Only a count of blocked queries is kept, in
-  memory.
+  never sent to any DNS provider. The count of blocked queries and the names
+  under *Recently blocked* are kept in memory only.
 - **TCP Auto and Diagnose** (only when you use them): pings to 1.1.1.1 and
-  8.8.8.8, and a short download from `speed.cloudflare.com`.
+  8.8.8.8, and, for Diagnose, test uploads to `speed.cloudflare.com`.
+- **Site won't open?** (only when you press Check): Yeager opens the site you
+  typed once, as a browser would. Its name goes to your DNS server and the site
+  itself, nowhere else.
 - **ISP name** (once a few seconds after start, and when you run Diagnose): a
   request to `speed.cloudflare.com/meta`, which answers with the network
   (AS number and its owner) your connection comes from, shown in the sidebar.
@@ -78,7 +84,7 @@ connections.
 
 ## Tiếng Việt
 
-_Cập nhật lần cuối: 15/12/2026_
+_Cập nhật lần cuối: 23/12/2026_
 
 Yeager không thu thập, lưu trữ hay gửi bất kỳ dữ liệu cá nhân nào cho tác giả.
 Không có tài khoản, không thu thập dữ liệu sử dụng, không phân tích, không báo
@@ -114,7 +120,9 @@ Gỡ cài đặt Yeager sẽ xoá toàn bộ những mục trên.
   [AdGuard](https://adguard-dns.io/en/privacy.html),
   [Quad9](https://quad9.net/privacy/policy),
   [Control D](https://controld.com/free-dns) và
-  [OpenDNS](https://www.opendns.com/consumer-terms/).
+  [OpenDNS](https://www.opendns.com/consumer-terms/). Với máy chủ riêng, truy vấn
+  được gửi tới địa chỉ bạn nhập. Nếu máy chủ đã chọn không trả lời, Cloudflare
+  (hoặc Google, khi bạn chọn Cloudflare) tạm thay cho tới khi nó trở lại.
 - **EDNS Client Subnet** (mặc định tắt): khi bạn bật, Yeager chỉ gửi cho Google
   (không gửi nhà cung cấp nào khác) ba phần đầu địa chỉ IPv4 công cộng của bạn
   (một dải /24), để Google chọn máy chủ gần bạn.
@@ -126,10 +134,13 @@ Gỡ cài đặt Yeager sẽ xoá toàn bộ những mục trên.
   hay `codeberg.org` nếu lỗi. Các trang này thấy địa chỉ IP của bạn như mọi lần
   tải; xem [chính sách của jsDelivr](https://jsdelivr.com/privacy-policy-jsdelivr-net).
   Việc so khớp diễn ra trên máy bạn: tên miền bị chặn được trả lời ngay tại
-  máy, không gửi tới nhà cung cấp DNS nào. Yeager chỉ đếm số truy vấn đã chặn,
-  giữ trong bộ nhớ.
+  máy, không gửi tới nhà cung cấp DNS nào. Số truy vấn đã chặn và các tên ở mục
+  *Vừa bị chặn* chỉ nằm trong bộ nhớ.
 - **TCP Tự động và Chẩn đoán** (chỉ khi bạn dùng): ping tới 1.1.1.1 và 8.8.8.8,
-  và một lần tải ngắn từ `speed.cloudflare.com`.
+  và với Chẩn đoán là các lần tải lên thử tới `speed.cloudflare.com`.
+- **Trang không vào được?** (chỉ khi bạn bấm Kiểm tra): Yeager mở trang bạn nhập
+  đúng một lần như trình duyệt. Tên trang chỉ gửi tới máy chủ DNS của bạn và
+  chính trang đó.
 - **Tên nhà mạng** (một lần vài giây sau khi mở, và khi bạn bấm Chẩn đoán):
   một yêu cầu tới `speed.cloudflare.com/meta`, trả về mạng (số AS và đơn vị sở
   hữu) mà kết nối của bạn đi ra, hiện ở thanh bên.
@@ -137,7 +148,7 @@ Gỡ cài đặt Yeager sẽ xoá toàn bộ những mục trên.
   phút một lần khi đang mở trang chính): một yêu cầu tới
   `speed.cloudflare.com/meta` qua IPv4 và một qua IPv6, để hiện địa chỉ công
   cộng của bạn. Địa chỉ nội bộ đọc từ Windows, không gửi gì đi.
-- **Kiểm tra cập nhật** (khi mở và vài giờ một lần, trừ khi bạn tắt ở Hệ thống
+- **Kiểm tra cập nhật** (khi mở và vài giờ một lần, trừ khi bạn tắt ở Chung
   → Cập nhật): một yêu cầu tới `github.com` và một tới `gitlab.com` để đọc số
   phiên bản mới nhất. Chỉ khi bạn bấm **Cập nhật** thì `yeager.exe` mới và danh
   sách mã kiểm tra mới được tải, từ nơi có bản mới nhất. Cả hai thấy địa chỉ IP

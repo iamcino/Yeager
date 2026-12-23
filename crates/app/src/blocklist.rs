@@ -2,8 +2,7 @@
 //! text the settings page shows. The blocking itself is in
 //! [`hange::blocklist`].
 //!
-//! The settings page binds these with the Slint properties and callbacks
-//! listed in `docs/blocklist-ui.md`.
+//! `ui/app.slint` binds these.
 
 use common::lang::{is_en, tr};
 use common::{Config, t};

@@ -2,13 +2,13 @@
   "capture": "render-software",
   "app": "yeager",
   "app_version": "1.7.1",
-  "commit": "5e115099bd7c77f9247474eb93e3c2df0aaa1313",
-  "kit_version": "0.15.0",
+  "commit": "d315bef09c7b392c9409a1f86106e82dd5cfdfa5",
+  "kit_version": "0.15.4",
   "screen": "dns",
   "theme": "dark",
   "lang": "vi",
   "width": 945,
   "height": 600,
-  "scale": 1.5,
-  "png_sha256": "04ed1cea5d5e6ddbefb93fac9cbcbc93e4f9e0036eddd1beef451a8c8f0291f0"
+  "scale": 2,
+  "png_sha256": "a415cb50244e7cca432d976f7044adf1c41cca9f7d46d6b761ef904b1b75ae31"
 }

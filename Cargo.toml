@@ -1,9 +1,10 @@
 [workspace]
 resolver = "2"
 members = ["crates/app", "crates/erwin", "crates/hange", "crates/common", "crates/levi", "crates/shots"]
+exclude = ["crates/icu-segmenter-data"]
 
 [workspace.package]
-version = "1.7.1"
+version = "1.8.0"
 edition = "2024"
 authors = ["Cino"]
 license = "PolyForm-Noncommercial-1.0.0"
@@ -22,6 +23,11 @@ slint = { version = "=1.19.1", default-features = false }
 slint-build = "=1.19.1"
 tray-icon = "0.28"
 muda = "0.22.3"
+
+# Slint's line breaking without its 3 MB of Chinese, Japanese and Southeast
+# Asian word lists; see tools/trim_icu_data.py.
+[patch.crates-io]
+icu_segmenter_data = { path = "crates/icu-segmenter-data" }
 
 [profile.release]
 opt-level = "z"
