@@ -1,0 +1,88 @@
+# Mirror a published GitHub release onto GitLab (mirror leg only).
+#
+# GitHub is the only place that builds, signs and publishes. This workflow
+# runs after the Release workflow finishes, downloads the published release,
+# verifies SHA256SUMS.txt against the downloaded assets, then runs
+# tools/mirror-to-gitlab.py, which fast-forwards GitLab master, pushes any
+# missing v* tag and republishes the same assets and notes on GitLab with
+# per-asset SHA-256 parity. Nothing is built or signed again here.
+#
+# Secret: GITLAB_TOKEN, a GitLab token for cino-group/yeager with the api
+# and write_repository scopes (the same name tools/mirror-to-gitlab.py reads
+# from the environment). Without it this workflow fails loud and mirrors
+# nothing; the reference-PC lane can still mirror by hand.
+#
+# Backfill an older tag (for example v1.8.0) with workflow_dispatch.
+
+name: Mirror release to GitLab
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to mirror, for example v1.8.0"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-gitlab
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Mirror the published release to GitLab
+    # A failed or dry-run Release publishes nothing worth mirroring; the
+    # mirror tool itself refuses a tag with no GitHub release.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.event.inputs.tag || github.event.workflow_run.head_branch }}
+      GH_TOKEN: ${{ github.token }}
+      GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Require the GitLab token secret
+        run: |
+          if [ -z "$GITLAB_TOKEN" ]; then
+            echo "::error::GITLAB_TOKEN secret is not set. Create a GitLab token for cino-group/yeager with api and write_repository scopes and add it as the GITLAB_TOKEN repository secret, then re-run this workflow."
+            exit 1
+          fi
+          case "$TAG" in
+            v*) ;;
+            *) echo "::error::tag '$TAG' does not look like a release tag"; exit 1 ;;
+          esac
+
+      - name: Wait for the GitHub release and verify SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$attempt" = 30 ]; then
+              echo "::error::GitHub release $TAG not found after waiting"
+              exit 1
+            fi
+            sleep 20
+          done
+          mkdir -p "$RUNNER_TEMP/release-assets"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --dir "$RUNNER_TEMP/release-assets" --clobber
+          cd "$RUNNER_TEMP/release-assets"
+          sha256sum --check SHA256SUMS.txt
+
+      - name: Mirror master, tag and release assets to GitLab
+        run: |
+          set -euo pipefail
+          git remote add gl "https://oauth2:${GITLAB_TOKEN}@gitlab.com/cino-group/yeager.git"
+          python3 tools/mirror-to-gitlab.py -Push -Tag "$TAG"
