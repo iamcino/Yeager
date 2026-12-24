@@ -8,6 +8,7 @@ web page in the world outside.
 """
 import math
 import sys
+import festive
 import scene_blocks as hs
 from scene_blocks import OUT, TONES, box, poly, shadow
 
@@ -32,6 +33,8 @@ def page(t, y):
     o.append(poly([f(.07, .92), f(.93, .92), f(.93, .08), f(.07, .08)], f'fill="{t["screen"]}"'))
     for u0, u1, v in ((.16, .5, .76), (.16, .84, .56), (.16, .84, .39), (.16, .66, .22)):
         o.append(line(f(u0, v), f(u1, v), t["mark"], 3, 'opacity=".7"'))
+    if t.get("snow"):
+        o.append(festive.cap(at(-1.7, y, 2.7), at(1.7, y, 2.7), at(1.7, y + .4, 2.7), at(-1.7, y + .4, 2.7), 3))
     return "".join(o)
 
 
@@ -47,12 +50,15 @@ def ring(angle, radius, z=0.0):
 
 def disc(t, radius):
     """The town's ground, a round slab."""
-    edge = [ring(a, radius) for a in range(0, 360, 5)]
-    low = [ring(a, radius, -.55) for a in range(-45, 136, 5)]
-    rim = [ring(a, radius) for a in range(-45, 136, 5)]
-    left = [ring(a, radius) for a in range(45, 136, 5)] + [ring(a, radius, -.55) for a in range(135, 44, -5)]
+    edge = [ring(a, radius) for a in range(0, 360, 3)]
+    low = [ring(a, radius, -.55) for a in range(-45, 136, 3)]
+    rim = [ring(a, radius) for a in range(-45, 136, 3)]
+    # A round edge has no corner: its tone runs evenly from the lit side.
+    x0, x1 = rim[-1][0], rim[0][0]
+    turn = (f'<linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="{x0:.1f}" y1="0" x2="{x1:.1f}" y2="0">'
+            f'<stop offset=".08" stop-color="{t["ground"][1]}"/><stop offset=".92" stop-color="{t["ground"][2]}"/></linearGradient>')
     return (shadow([(x, y + 24) for x, y in edge], t, 9)
-            + poly(rim + low[::-1], f'fill="{t["ground"][2]}"') + poly(left, f'fill="{t["ground"][1]}"')
+            + turn + poly(rim + low[::-1], 'fill="url(#edge)"')
             + poly(edge, f'fill="{t["ground"][0]}"')
             + f'<path d="M{"L".join("%.1f %.1f" % q for q in rim)}" fill="none" stroke="{t["rim"]}" stroke-width="1" opacity=".75"/>')
 
@@ -107,6 +113,9 @@ def wall(t, _y):
     dash = ' stroke-linecap="round" stroke-dasharray="3 3.4"' if stitch else ""
     o.append(f'<path d="{"".join(joints)}" fill="none" stroke="{t["joint"]}" stroke-width="{1.4 if stitch else .9}" opacity="{.8 if stitch else .34}"{dash}/>')
     o += gate_in_wall(t)
+    if t.get("snow"):
+        o.append(festive.garland([ring(a, RING, TALL - .25) for a in range(first + 4, -47, 12)]))
+        o.append(festive.wreath(at(0, TOWN[1] - RING + .05, 1.75), 11))
     # The far end is cut square as well, and shows how thick the wall is.
     o.append(end(t, first))
     # The houses stand before the inner face and behind the near part.
@@ -133,6 +142,10 @@ def wall(t, _y):
     return "".join(o) + "</g>"
 
 
+def dark(t):
+    return t["shadow"] == "#000000"
+
+
 def house(t, x, y, w, d, h, turn=False):
     """A block with a pitched roof, low beside the wall."""
     c, roof = t["item"], t["wall"]
@@ -145,11 +158,19 @@ def house(t, x, y, w, d, h, turn=False):
         o += [poly([at(x - e, y - e, h), at(m, y - e, h + k), at(m, y + d + e, h + k), at(x - e, y + d + e, h)], f'fill="{roof[0]}"'),
               poly([at(x, y + d, h), at(x + w, y + d, h), at(m, y + d, h + k)], f'fill="{c[1]}"'),
               poly([at(x + w + e, y - e, h), at(m, y - e, h + k), at(m, y + d + e, h + k), at(x + w + e, y + d + e, h)], f'fill="{roof[2]}"')]
+        if t.get("snow"):
+            ridge = (at(m, y - e, h + k), at(m, y + d + e, h + k))
+            o += [festive.roof_snow(ridge, (at(x + w + e, y - e, h), at(x + w + e, y + d + e, h)), True),
+                  festive.window(*(at(x + w * u, y + d, h * v) for u, v in ((.32, .25), (.68, .25), (.68, .72), (.32, .72))), dark(t))]
     else:
         m = y + d / 2
         o += [poly([at(x - e, y - e, h), at(x - e, m, h + k), at(x + w + e, m, h + k), at(x + w + e, y - e, h)], f'fill="{roof[0]}"'),
               poly([at(x + w, y, h), at(x + w, y + d, h), at(x + w, m, h + k)], f'fill="{c[2]}"'),
               poly([at(x - e, y + d + e, h), at(x - e, m, h + k), at(x + w + e, m, h + k), at(x + w + e, y + d + e, h)], f'fill="{roof[1]}"')]
+        if t.get("snow"):
+            ridge = (at(x - e, m, h + k), at(x + w + e, m, h + k))
+            o += [festive.roof_snow(ridge, (at(x - e, y + d + e, h), at(x + w + e, y + d + e, h)), True),
+                  festive.window(*(at(x + w, y + d * u, h * v) for u, v in ((.68, .25), (.32, .25), (.32, .72), (.68, .72))), dark(t))]
     return "".join(o)
 
 
@@ -158,7 +179,14 @@ HOUSES = [(-3.6, -4.0, 1.3, 1.1, .9, 0), (-5.6, -2.7, 1.2, 1.5, .8, 1), (3.0, -4
 
 
 def town(t):
-    return "".join(house(t, *h) for h in sorted(HOUSES, key=lambda h: h[0] + h[1]))
+    things = [(x + y, house(t, x, y, *more)) for x, y, *more in HOUSES]
+    if t.get("snow"):
+        # The tree stands before the wall, with presents under it.
+        x, y = -5.0, -4.6
+        gifts = [festive.present(x - .9, y + .9, 0, .6, .6, .5, festive.GIFTS["cream"], festive.BERRY, t["rim"]),
+                 festive.present(x + .5, y + .6, 0, .55, .55, .7, festive.GIFTS["red"], festive.GOLD, t["rim"])]
+        things += [(x + y, festive.tree(t, x, y, 4.3, dark(t), True) + "".join(gifts)), (3.6, festive.tree(t, 6.2, -2.6, 2.4, dark(t)))]
+    return "".join(drawn for _, drawn in sorted(things, key=lambda it: it[0]))
 
 
 def lanes(t, y0, y1):
@@ -178,11 +206,20 @@ def gate(t, y):
         o.append(line(at(x, y + .25, 2.4), at(x, y + .25, 1.25), t["mark"], 2.6, 'opacity=".55"'))
     o.append(box(1.65, y, 0, .5, .5, 2.6, t["item"], t["rim"]))
     o.append(box(-2.3, y - .08, 2.6, 4.6, .66, .42, t["item"], t["rim"]))
+    if t.get("snow"):
+        o.insert(1, festive.cane(-2.15, y, 0, .5, 2.6))
+        o.insert(-1, festive.cane(1.65, y, 0, .5, 2.6))
+        o.append(festive.cap(at(-2.3, y - .08, 3.02), at(2.3, y - .08, 3.02), at(2.3, y + .58, 3.02), at(-2.3, y + .58, 3.02), 3.4))
     return "".join(o)
 
 
 def junk(t, y):
     c = t["wall"]
+    if t.get("snow"):   # what the gate stops lies there wrapped
+        g, r = festive.GIFTS, t["rim"]
+        return "".join([shadow([at(2.8, y), at(4.6, y), at(4.6, y + 1.9), at(2.8, y + 1.9)], t, 4, .8),
+                        festive.present(2.8, y, 0, .8, .8, .8, g["green"], festive.GOLD, r), festive.present(3.75, y + .25, 0, .75, .75, .75, g["cream"], festive.BERRY, r),
+                        festive.present(3.0, y + 1, 0, .75, .75, .7, g["red"], "#fff4e0", r)])
     return "".join([shadow([at(2.8, y), at(4.6, y), at(4.6, y + 1.9), at(2.8, y + 1.9)], t, 4, .8),
                     box(2.8, y, 0, .75, .75, .75, c, t["rim"]), box(3.7, y + .25, 0, .75, .75, .75, c, t["rim"]),
                     box(3.0, y + 1, 0, .7, .7, .7, c, t["rim"]), box(3.15, y + .35, .75, .65, .65, .65, c, t["rim"])])
@@ -200,6 +237,9 @@ def signpost(t, y):
         o.append(poly([at(px, y + .26, pz) for px, pz in f], f'fill="{t["item"][2]}" stroke="{t["item"][2]}" stroke-width="3" stroke-linejoin="round"'))
         o.append(poly([at(px, y + .42, pz) for px, pz in f], f'fill="{t["item"][0]}" stroke="{t["rim"]}" stroke-width="1" stroke-linejoin="round"'))
         o.append(line(at(x + .35, y + .42, z + .32), at(x + w - .35, y + .42, z + .32), t["mark"], 3, 'opacity=".7"'))
+    if t.get("snow"):
+        o.append(festive.cap(at(-3.6, y + .2, 3.54), at(-1.1, y + .2, 3.54), at(-1.1, y + .42, 3.54), at(-3.6, y + .42, 3.54), 2.6))
+        o.append(festive.blob([(p[0] + dx, p[1] + dy) for p in (at(-2.47, y + .13, 3.9),) for dx, dy in ((-7, 3), (-6, -5), (0, -8), (6, -5), (7, 3), (0, 6))], festive.SNOW))
     return "".join(o)
 
 
@@ -210,6 +250,11 @@ def pc(t, y):
          box(-1.8, y + .3, .6, 3.6, .36, 2.2, t["item"], t["rim"])]
     f = lambda u, v: at(-1.8 + u * 3.6, y + .66, .6 + v * 2.2)  # noqa: E731
     o.append(poly([f(.06, .91), f(.94, .91), f(.94, .09), f(.06, .09)], f'fill="{t["screen"]}"'))
+    if t.get("snow"):
+        o.append(festive.cap(at(-1.8, y + .3, 2.8), at(1.8, y + .3, 2.8), at(1.8, y + .66, 2.8), at(-1.8, y + .66, 2.8), 3.2))
+        for low, half, up in ((.18, .19, .42), (.36, .15, .60), (.54, .11, .78)):
+            o.append(poly([f(.5 - half, low), f(.5 + half, low), f(.5, up)], f'fill="{t["mark"]}"'))
+        o.append(festive.dot(f(.5, .81), 3, festive.GOLD))
     return "".join(o)
 
 
@@ -237,10 +282,15 @@ def svg(name, body, area=(0, 0, W, H)):
             f"{DEFS}<g{look}>{body}</g></svg>\n")
 
 
+def yard(t):
+    """The free ground in front, in the season."""
+    return festive.tree(t, 9.3, 5.4, 1.7, dark(t)) + festive.tree(t, 8.9, 6.7, 1.45, dark(t)) + festive.snowman(t, 7.45, 7.85)
+
+
 def grounds(t):
     path = lambda y0, y1: poly([at(-1.4, y0), at(1.4, y0), at(1.4, y1), at(-1.4, y1)], f'fill="{t["ground"][1]}" opacity=".55"')  # noqa: E731
     far = ground(t, -3, -16.6, 6, 4.2) + ground(t, -1.4, -12.4, 2.8, 4.0)
-    return far + disc(t, RING + THICK + .5) + path(-6.9, 11.2)
+    return far + disc(t, RING + THICK + .5) + path(-6.9, 11.2) + (yard(t) if t.get("snow") else "")
 
 
 def files():
@@ -249,6 +299,7 @@ def files():
         for what, (draw, area) in OBJECTS.items():
             yield f"{what}-{name}.svg", svg(name, draw(t), area)
     yield "drop.svg", hs.drop()
+    yield "sleigh.svg", festive.sleigh()
 
 
 if __name__ == "__main__":

@@ -37,7 +37,8 @@ là sứ (bỏ tham số này). Dùng `glass`, `paper`, `ink` cũng được.
 `tools/wing.py` vẽ chiếc cánh theo từng chất liệu, cho app và làm icon của file
 exe cùng các shortcut (cần numpy, scipy và Pillow). `RELEASE` trong đó là icon
 của bản phát hành kế tiếp.
-`tools/route_map.py` vẽ thị trấn ở Trang chính.
+`tools/route_map.py` vẽ thị trấn ở Trang chính,
+`tools/festive.py` vẽ phần thêm vào dịp Noel.
 
 ## Thư viện phụ thuộc
 

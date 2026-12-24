@@ -10,11 +10,15 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [1.9.1] - 2026-12-24
 
+### Added
+- Christmas comes to the town: a tree, lights on the wall, snow on the roofs, presents, a snowman, and Santa's sleigh. Snow falls for a few seconds when you open Yeager or turn it on.
+
 ### Fixed
 - Home: the houses stand in front of the wall instead of being cut off by it, and the wall's left end has its full thickness.
 - Home: the round ground lies centred under the wall.
 - Home: TCP is easy to click, also on its line. The area of ad blocking used to reach into it.
 - Home: the DNS line shows who answers and how fast ("Google · 48 ms") and no longer runs over the edge of the town.
+- Home: the edge of the round ground is one smooth band, without a corner in the middle.
 
 ## [1.9.0] - 2026-12-24
 
