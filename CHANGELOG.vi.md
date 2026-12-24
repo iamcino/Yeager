@@ -8,6 +8,9 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thêm mới
+- Tết, bằng sơn mài, là mặc định từ hai tuần trước mùng Một đến một tuần sau đó. Thị trấn có cây mai, đèn lồng, cây nêu, bánh chưng, cây quất và trống hội, cánh hoa rơi vài giây khi bạn mở hoặc bật Yeager. Nếu dịp Noel bạn đã chọn chất liệu khác, Tết vẫn đến.
+
 ## [1.9.1] - 2026-12-24
 
 ### Thêm mới

@@ -1,5 +1,5 @@
-//! The look: which of Cino UI's materials the window is made of, when the
-//! Christmas one is on offer, and the wing as the tray and the taskbar need it.
+//! The look: which of Cino UI's materials the window is made of, when that of
+//! a season is on offer, and the wing as the tray and the taskbar need it.
 
 use crate::{AppearanceEvents, Art, MainWindow, Material, Theme};
 use common::Config;
@@ -9,54 +9,63 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-/// Material number of the Christmas look; 0 to 3 are porcelain, glass, paper
-/// and ink.
-pub const FESTIVE: i32 = 4;
+/// Material numbers of the seasons; 0 to 3 are porcelain, glass, paper and ink.
+pub const CHRISTMAS: i32 = 4;
+pub const TET: i32 = 5;
 /// The number of the glass, the only one Windows' blur shows through.
 pub const GLASS: i32 = 1;
 
-/// Whether Christmas is on offer: December to 6 January, by this PC's date.
-fn in_season(month: u16, day: u16) -> bool {
-    month == 12 || (month == 1 && day <= 6)
+/// The season on offer on a day, by this PC's date: its material, or 0.
+fn season((year, month, day): (u16, u16, u16)) -> i32 {
+    match cino_ui::season::on(year.into(), month.into(), day.into()) {
+        Some(cino_ui::material::Kind::Christmas) => CHRISTMAS,
+        Some(cino_ui::material::Kind::Tet) => TET,
+        _ => 0,
+    }
 }
 
 /// The material to show. Out of season the one chosen before comes back.
-fn kind(cfg: &Config, season: bool) -> i32 {
-    if cfg.festive && season { FESTIVE } else { cfg.material.map_or(0, |m| i32::from(m.min(3))) }
+fn kind(cfg: &Config, season: i32) -> i32 {
+    let wanted = (season == CHRISTMAS && cfg.festive) || (season == TET && cfg.tet);
+    if wanted { season } else { cfg.material.map_or(0, |m| i32::from(m.min(3))) }
 }
 
-/// Records a pick from the Appearance page. One made out of season says
-/// nothing about the next Christmas.
-fn pick(cfg: &mut Config, picked: i32, season: bool) {
-    if season {
-        cfg.festive = picked == FESTIVE;
+/// Records a pick from the Appearance page. It says nothing about the other
+/// season, and one made out of season nothing about either.
+fn pick(cfg: &mut Config, picked: i32, season: i32) {
+    match season {
+        CHRISTMAS => cfg.festive = picked == CHRISTMAS,
+        TET => cfg.tet = picked == TET,
+        _ => {}
     }
-    if (0..FESTIVE).contains(&picked) {
+    if (0..CHRISTMAS).contains(&picked) {
         cfg.material = Some(picked as u8);
     }
 }
 
 #[cfg(windows)]
-fn today() -> (u16, u16) {
+fn today() -> (u16, u16, u16) {
     // SAFETY: fills in a plain struct.
     let now = unsafe {
         let mut now = std::mem::zeroed();
         windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut now);
         now
     };
-    (now.wMonth, now.wDay)
+    (now.wYear, now.wMonth, now.wDay)
 }
 
 #[cfg(not(windows))]
-fn today() -> (u16, u16) {
-    (7, 1)
+fn today() -> (u16, u16, u16) {
+    (2026, 7, 1)
 }
 
 fn apply(ui: &MainWindow, cfg: &Config) {
-    let (month, day) = today();
-    let season = in_season(month, day);
-    ui.set_season(season);
+    let season = season(today());
     let (material, kind) = (Material::get(ui), kind(cfg, season));
+    ui.set_season(season);
+    if season != 0 {
+        material.set_season(season);
+    }
     if material.get_kind() != kind {
         material.set_kind(kind);
         ui.invoke_backdrop_changed();
@@ -198,36 +207,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn christmas_runs_from_december_to_epiphany() {
-        for (month, day, on) in [(11, 30, false), (12, 1, true), (12, 31, true), (1, 6, true), (1, 7, false), (6, 1, false)] {
-            assert_eq!(in_season(month, day), on, "{day}/{month}");
+    fn a_season_is_the_default_while_it_lasts_and_porcelain_after_it() {
+        let cfg = Config::default();
+        for (day, shown) in [((2026, 12, 24), CHRISTMAS), ((2027, 1, 7), 0), ((2027, 2, 6), TET), ((2027, 2, 14), 0)] {
+            assert_eq!(kind(&cfg, season(day)), shown, "{day:?}");
         }
     }
 
     #[test]
-    fn christmas_is_the_default_in_its_season_and_porcelain_after_it() {
-        let cfg = Config::default();
-        assert_eq!(kind(&cfg, true), FESTIVE);
-        assert_eq!(kind(&cfg, false), 0);
+    fn the_former_material_comes_back_after_a_season() {
+        for festive in [CHRISTMAS, TET] {
+            let mut cfg = Config::default();
+            pick(&mut cfg, 2, 0);
+            assert_eq!(kind(&cfg, festive), festive, "picked in summer, so the season still comes");
+            assert_eq!(kind(&cfg, 0), 2);
+            pick(&mut cfg, 3, festive);
+            assert_eq!(kind(&cfg, festive), 3);
+            pick(&mut cfg, festive, festive);
+            assert_eq!(kind(&cfg, festive), festive);
+            assert_eq!(kind(&cfg, 0), 3);
+        }
     }
 
     #[test]
-    fn the_former_material_comes_back_after_christmas() {
+    fn turning_down_christmas_leaves_tet_alone() {
         let mut cfg = Config::default();
-        pick(&mut cfg, 2, false);
-        assert_eq!(kind(&cfg, true), FESTIVE, "picked in summer, so Christmas still comes");
-        assert_eq!(kind(&cfg, false), 2);
-        pick(&mut cfg, 3, true);
-        assert_eq!(kind(&cfg, true), 3);
-        pick(&mut cfg, FESTIVE, true);
-        assert_eq!(kind(&cfg, true), FESTIVE);
-        assert_eq!(kind(&cfg, false), 3);
+        pick(&mut cfg, 0, CHRISTMAS);
+        assert_eq!(kind(&cfg, CHRISTMAS), 0);
+        assert_eq!(kind(&cfg, TET), TET);
     }
 
     #[test]
     fn an_edited_file_cannot_name_an_unknown_material() {
         let cfg = Config { material: Some(9), ..Config::default() };
-        assert_eq!(kind(&cfg, false), 3);
+        assert_eq!(kind(&cfg, 0), 3);
     }
 
     #[test]

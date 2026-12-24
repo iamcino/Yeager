@@ -6,7 +6,7 @@
 use std::path::Path;
 
 /// The wings by material number, as `tools/wing.py` names them.
-const WINGS: [&str; 5] = ["porcelain", "glass", "paper", "ink", "wool"];
+const WINGS: [&str; 6] = ["porcelain", "glass", "paper", "ink", "wool", "lacquer"];
 /// The one this release carries as the icon of the exe, as `RELEASE` in wing.py.
 const RELEASE: usize = 4;
 

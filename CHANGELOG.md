@@ -8,6 +8,9 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Tết, in polished lacquer, is the default from two weeks before the first day of the lunar new year until a week after it. The town gets an apricot tree, lanterns, a New Year's pole, rice cakes, a kumquat and a drum, and petals fall for a few seconds when you open Yeager or turn it on. If you chose another material at Christmas, Tết still comes.
+
 ## [1.9.1] - 2026-12-24
 
 ### Added

@@ -227,8 +227,8 @@ mod tests {
 
     #[test]
     fn every_look_has_an_icon_of_its_own() {
-        let ids: std::collections::HashSet<i32> = (0..=crate::look::FESTIVE).map(icon_id).collect();
-        assert_eq!(ids.len(), crate::look::FESTIVE as usize + 1);
+        let ids: std::collections::HashSet<i32> = (0..=crate::look::TET).map(icon_id).collect();
+        assert_eq!(ids.len(), crate::look::TET as usize + 1);
         assert!(ids.contains(&1), "the release's icon is one of them");
     }
 }

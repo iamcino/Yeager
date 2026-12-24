@@ -40,6 +40,15 @@ TONES = {
     "wool-dark": dict(
         ground=("#2f5046", "#213b33", "#182d27"), wall=("#c9443a", "#9b2c23", "#741d16"), item=("#4b6f63", "#345248", "#263f37"),
         rim="#e9f1ec", joint="#ffe6d6", shadow="#000000", shade=0.45, mark="#b7ccc3", screen="#17302a", stitch=True, snow=True),
+    # Tết: eggshell or black lacquer underfoot, a cinnabar wall topped with gold leaf.
+    "lacquer-light": dict(
+        ground=("#f8efdc", "#e2cda2", "#cdb282"), wall=("#ecc264", "#b92c1c", "#8f1d11"), item=("#fff8e6", "#efdcb4", "#d6bc88"),
+        rim="#fff0c4", joint="#f3c968", shadow="#4a1a08", shade=0.24, mark="#a5190f", screen="#fff9ea", tet=True,
+        roof=("#96522c", "#74391c", "#532612"), house=("#fbdc8c", "#f2c661", "#d3a03c"), coats=("#a5190f", "#dda63c", "#5e2410")),
+    "lacquer-dark": dict(
+        ground=("#3b1a10", "#260f09", "#1a0a06"), wall=("#dba745", "#96200f", "#6a1408"), item=("#8a4526", "#642d17", "#4a1f0f"),
+        rim="#eebf62", joint="#eebf62", shadow="#000000", shade=0.5, mark="#f2bd62", screen="#1f0c07", tet=True,
+        roof=("#7a3d1f", "#5c2b14", "#431e0d"), house=("#e0ac48", "#bd8834", "#926425"), coats=("#dda63c", "#b0251a", "#7a3a12")),
 }
 
 

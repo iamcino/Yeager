@@ -365,8 +365,8 @@ export component MainWindow inherits Window {
     // Picked by the user or, on Auto, changed by Windows.
     changed english => { root.language-changed(root.english); }
     changed min-width-px => { root.min-size-changed(); }
-    // The material: 0 to 3, 4 is Christmas, offered while `season` is on.
-    in property <bool> season: false;
+    // The material of the season on offer, 4 Christmas or 5 Tết, or 0.
+    in property <int> season: 0;
     callback pick-material(int);
     // Glass shows the desktop behind the window; see `backdrop_for` in Rust.
     in property <bool> see-through: false;
@@ -437,6 +437,8 @@ export component MainWindow inherits Window {
                 see-through: root.see-through;
                 foot: 0px;
             }
+            // Gold dust as bright as the words would put false dots on letters.
+            if Material.tet && Theme.dark: Rectangle { width: 100%; height: 100%; background: #0a0504.with-alpha(0.62); }
 
             // --- Content ---
             // Esc goes back one page; a sheet or dialog takes it first.
@@ -662,7 +664,7 @@ export component MainWindow inherits Window {
                                 GroupBox {
                                     ValueRow {
                                         title: Lang.t("Giao diện", "Appearance");
-                                        value: Material.kind == 4 ? Lang.t("Noel", "Christmas") : Material.names[Material.kind];
+                                        value: Material.kind > 3 ? Material.season-name : Material.names[Material.kind];
                                         clicked => { root.page = 5; }
                                     }
                                 }
@@ -1515,13 +1517,13 @@ export component MainWindow inherits Window {
                                         alignment: center;
                                         padding: Theme.sp-2;
                                         MaterialPicker {
-                                            choices: root.season
-                                                ? [{ name: Material.names[0], art: Art.wings[0] }, { name: Material.names[1], art: Art.wings[1] }, { name: Material.names[2], art: Art.wings[2] }, { name: Material.names[3], art: Art.wings[3] }, { name: Lang.t("Noel", "Christmas"), art: Art.wings[4] }]
+                                            choices: root.season > 3
+                                                ? [{ name: Material.names[0], art: Art.wings[0] }, { name: Material.names[1], art: Art.wings[1] }, { name: Material.names[2], art: Art.wings[2] }, { name: Material.names[3], art: Art.wings[3] }, { name: Material.season-name, art: Art.wings[root.season] }]
                                                 : [{ name: Material.names[0], art: Art.wings[0] }, { name: Material.names[1], art: Art.wings[1] }, { name: Material.names[2], art: Art.wings[2] }, { name: Material.names[3], art: Art.wings[3] }];
-                                            current: Material.kind;
+                                            current: min(Material.kind, 4);
                                             art-size: 56px;
-                                            cell: root.season ? 76px : 96px;
-                                            selected(i) => { root.pick-material(i); }
+                                            cell: root.season > 3 ? 76px : 96px;
+                                            selected(i) => { root.pick-material(i == 4 ? root.season : i); }
                                         }
                                     }
                                 }

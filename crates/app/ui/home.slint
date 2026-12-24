@@ -9,15 +9,15 @@ import { Theme, Lang, IconData, Material, Motion, Curves, FocusRing, InputModali
 export global Art {
     // A circle with a bar, on the 20-unit grid of the kit's Fluent icons.
     out property <IconData> block: { glyph: "M10 2A8 8 0 1 1 10 18A8 8 0 0 1 10 2ZM14.58 4.71A7 7 0 0 0 4.71 14.58ZM5.42 15.29A7 7 0 0 0 15.29 5.42Z" };
-    out property <int> at: clamp(Material.kind, 0, 4);
-    out property <[image]> wings-dark: [@image-url("wing/porcelain-dark.png"), @image-url("wing/glass-dark.png"), @image-url("wing/paper-dark.png"), @image-url("wing/ink-dark.png"), @image-url("wing/wool-dark.png")];
-    out property <[image]> wings-light: [@image-url("wing/porcelain-light.png"), @image-url("wing/glass-light.png"), @image-url("wing/paper-light.png"), @image-url("wing/ink-light.png"), @image-url("wing/wool-light.png")];
+    out property <int> at: clamp(Material.kind, 0, 5);
+    out property <[image]> wings-dark: [@image-url("wing/porcelain-dark.png"), @image-url("wing/glass-dark.png"), @image-url("wing/paper-dark.png"), @image-url("wing/ink-dark.png"), @image-url("wing/wool-dark.png"), @image-url("wing/lacquer-dark.png")];
+    out property <[image]> wings-light: [@image-url("wing/porcelain-light.png"), @image-url("wing/glass-light.png"), @image-url("wing/paper-light.png"), @image-url("wing/ink-light.png"), @image-url("wing/wool-light.png"), @image-url("wing/lacquer-light.png")];
     out property <[image]> wings: Theme.dark ? root.wings-dark : root.wings-light;
     out property <[image]> resting: Theme.dark
-        ? [@image-url("wing/porcelain-dark-off.png"), @image-url("wing/glass-dark-off.png"), @image-url("wing/paper-dark-off.png"), @image-url("wing/ink-dark-off.png"), @image-url("wing/wool-dark-off.png")]
-        : [@image-url("wing/porcelain-light-off.png"), @image-url("wing/glass-light-off.png"), @image-url("wing/paper-light-off.png"), @image-url("wing/ink-light-off.png"), @image-url("wing/wool-light-off.png")];
-    out property <[image]> small-wings-dark: [@image-url("wing/porcelain-dark-24.png"), @image-url("wing/glass-dark-24.png"), @image-url("wing/paper-dark-24.png"), @image-url("wing/ink-dark-24.png"), @image-url("wing/wool-dark-24.png")];
-    out property <[image]> small-wings-light: [@image-url("wing/porcelain-light-24.png"), @image-url("wing/glass-light-24.png"), @image-url("wing/paper-light-24.png"), @image-url("wing/ink-light-24.png"), @image-url("wing/wool-light-24.png")];
+        ? [@image-url("wing/porcelain-dark-off.png"), @image-url("wing/glass-dark-off.png"), @image-url("wing/paper-dark-off.png"), @image-url("wing/ink-dark-off.png"), @image-url("wing/wool-dark-off.png"), @image-url("wing/lacquer-dark-off.png")]
+        : [@image-url("wing/porcelain-light-off.png"), @image-url("wing/glass-light-off.png"), @image-url("wing/paper-light-off.png"), @image-url("wing/ink-light-off.png"), @image-url("wing/wool-light-off.png"), @image-url("wing/lacquer-light-off.png")];
+    out property <[image]> small-wings-dark: [@image-url("wing/porcelain-dark-24.png"), @image-url("wing/glass-dark-24.png"), @image-url("wing/paper-dark-24.png"), @image-url("wing/ink-dark-24.png"), @image-url("wing/wool-dark-24.png"), @image-url("wing/lacquer-dark-24.png")];
+    out property <[image]> small-wings-light: [@image-url("wing/porcelain-light-24.png"), @image-url("wing/glass-light-24.png"), @image-url("wing/paper-light-24.png"), @image-url("wing/ink-light-24.png"), @image-url("wing/wool-light-24.png"), @image-url("wing/lacquer-light-24.png")];
     out property <[image]> small-wings: Theme.dark ? root.small-wings-dark : root.small-wings-light;
 }
 
@@ -170,12 +170,13 @@ component Station inherits Rectangle {
     }
 }
 
-// Snow over the town: it falls for a while when the window opens and when Yeager
+// Snow over the town, or petals at Tết: it falls for a while when the window opens and when Yeager
 // is switched on, then every flake rests where it started, clear of the texts.
 struct Flake { x: length, y: length, size: length, laps: int }
 
 component Snow inherits Rectangle {
     in property <bool> on;
+    in property <bool> petals;
     // Whole falls so far; a flake goes round `laps` times in each.
     property <float> falls: 0;
     property <float> fallen: self.falls;
@@ -187,11 +188,12 @@ component Snow inherits Rectangle {
         property <float> way: Math.mod((f.y + 30px) / 1px + root.fallen * f.laps * 610, 610);
         x: f.x + 7px * Math.sin(self.way * 1.77deg) - 7px * Math.sin((f.y + 30px) / 1px * 1.77deg);
         y: self.way * 1px - 30px;
-        width: f.size;
-        height: f.size;
-        border-radius: self.width / 2;
-        background: #ffffff;
-        opacity: Theme.dark ? 0.75 : 0.95;
+        width: root.petals ? f.size * 0.9 + 3px : f.size;
+        height: root.petals ? f.size * 0.6 + 2px : f.size;
+        border-radius: self.height / 2;
+        // Apricot from the south, peach from the north.
+        background: !root.petals ? #ffffff : Math.mod(f.x / 1px, 5) < 3 ? #f7c02f : #ee7f93;
+        opacity: root.petals ? 1 : Theme.dark ? 0.75 : 0.95;
     }
 }
 
@@ -202,7 +204,8 @@ component Snow inherits Rectangle {
 //   glass lets light through: it follows the pointer and flares at a touch;
 //   paper folds: the wing closes and opens as it flies;
 //   ink is wet: the route is brushed on slowly and a drop spreads in the sheet;
-//   wool gives: the wing leans to the pointer, stretches and springs back.
+//   wool gives: the wing leans to the pointer, stretches and springs back;
+//   lacquer is polished: a ring of gold leaf comes up where it is touched.
 export component RouteMap inherits Rectangle {
     in property <bool> on;
     // Only watching: the route is there, pale, as nothing is changed.
@@ -230,7 +233,7 @@ export component RouteMap inherits Rectangle {
     animate pan-x, pan-y { duration: Motion.reduced ? 0ms : Material.porcelain ? 420ms : Material.christmas ? 620ms : 520ms; easing: Material.christmas ? ease-out-back : Curves.decelerate; }
 
     property <duration> flight: Motion.reduced ? 0ms
-        : Material.porcelain ? 520ms : Material.glass ? 820ms : Material.paper ? 900ms : Material.ink-kind ? 1300ms : Material.christmas ? 1050ms : 520ms;
+        : Material.porcelain ? 520ms : Material.glass ? 820ms : Material.paper ? 900ms : Material.ink-kind ? 1300ms : Material.christmas ? 1050ms : Material.tet ? 780ms : 520ms;
     property <float> up: root.on ? 1 : 0;
     animate up { duration: root.on ? root.flight : root.flight * 0.6; easing: Material.ink-kind ? ease-out-quad : Material.paper ? ease-in-out : Curves.decelerate; }
 
@@ -305,7 +308,7 @@ export component RouteMap inherits Rectangle {
             opacity: 1 - root.up;
         }
         Thing { art: root.layers[2]; left: 690px; top: 60px; wide: 130px; high: 165px; hot: s5.hot; down: s5.down; }
-        Thing { art: root.layers[3]; left: 195px; top: 55px; wide: 535px; high: 460px; hot: s4.hot; down: s4.down; }
+        Thing { art: root.layers[3]; left: 195px; top: 5px; wide: 535px; high: 510px; hot: s4.hot; down: s4.down; }
         // Drawn from the PC towards the web, over the wall.
         Rectangle {
             x: 0px;
@@ -350,7 +353,15 @@ export component RouteMap inherits Rectangle {
             height: 62px;
             source: @image-url("scene/sleigh.svg");
         }
-        if Material.christmas: Snow { x: 0px; y: 0px; width: 880px; height: 580px; on: root.on; }
+        if Material.tet: Image {
+            // The swallows of the spring fly on ahead.
+            x: 366px + 30px * root.up;
+            y: clamp(2px - root.pan-y, 4px, 24px) - 8px * Math.sin(root.up * 180deg);
+            width: 140px;
+            height: 62px;
+            source: @image-url("scene/swallows.svg");
+        }
+        if Material.christmas || Material.tet: Snow { petals: Material.tet; x: 0px; y: 0px; width: 880px; height: 580px; on: root.on; }
 
         s4 := Station {
             width: 100%; height: 100%;
@@ -467,6 +478,14 @@ export component RouteMap inherits Rectangle {
                 }
                 clicked => { root.flip(); }
             }
+        }
+        if Material.tet && root.ringing: Rectangle {
+            width: 40px + 380px * root.ring;
+            height: self.width;
+            x: root.hit-x - self.width / 2;
+            y: root.hit-y - self.height / 2;
+            opacity: 1 - root.ring;
+            background: @radial-gradient(circle, #dda63c00 0%, #dda63c.with-alpha(0.16) 38%, #ffe29a.with-alpha(0.75) 50%, #dda63c.with-alpha(0.5) 55%, #b0251a.with-alpha(0.4) 60%, #b0251a00 68%);
         }
         if Material.glass && root.ringing: Rectangle {
             width: 60px + 620px * root.ring;
