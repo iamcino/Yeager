@@ -20,7 +20,7 @@ Encrypted DNS, ad blocking, a connection engine and TCP tuning in one small app.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/home-dark-en.png">
-  <img src="assets/screenshots/home-light-en.png" width="760" alt="Yeager's home page: on, with counters and an overview of the engine, DNS and TCP">
+  <img src="assets/screenshots/home-light-en.png" width="480" alt="Yeager's home page: on, the wing carries the connection over the wall, with the engine, DNS and TCP below">
 </picture>
 
 </div>
@@ -30,7 +30,7 @@ Encrypted DNS, ad blocking, a connection engine and TCP tuning in one small app.
 ## Start in a minute
 
 1. **Install.** Run the installer and accept the administrator prompt.
-2. **Press the power button** on Home.
+2. **Press Turn on** on Home, or click the wing.
 3. **Browse as usual.** Yeager stays in the notification area when you close its window.
 
 If Windows shows "Windows protected your PC", see [why, and how to check your download](docs/troubleshooting.md#windows-or-antivirus-warnings).

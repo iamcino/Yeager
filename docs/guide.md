@@ -82,7 +82,7 @@ Blocks ads, trackers and harmful sites when an app looks up their name, so it wo
 
 A browser with its own "secure DNS" turned on goes around Yeager. Turn that off in the browser.
 
-## General
+## Settings
 
 - **Connect on launch** turns Yeager on when it opens. **Start with Windows** opens it in the notification area when you sign in, and needs the installed version.
 - **Updates**: Yeager looks for a new version at start and every 6 hours, on GitHub and GitLab. It installs one only when you press **Update**, after checking the download against the release's checksums.
@@ -90,4 +90,15 @@ A browser with its own "secure DNS" turned on goes around Yeager. Turn that off 
 
 ## Appearance
 
-Light or dark, language and accent color can each stay on **Auto** and follow Windows. There are two themes: Cinder is solid, Liquid Glass is see-through. **Compact density** fits more on screen.
+Under **Settings > Appearance**. The window is made of one of four materials, and answers your touch the way that material would:
+
+| Material | When you touch it |
+|---|---|
+| **Porcelain** | Hard, stops dead, a glint runs over the glaze |
+| **Glass** | Light follows the pointer, the desktop shows through, blurred |
+| **Paper** | Folds and opens again |
+| **Ink** | The stroke appears slowly, a drop spreads in the sheet |
+
+From 1 December to 6 January there is also **Christmas**, in wool. After the season the window goes back to the material you had.
+
+The icons in the tray and on the taskbar follow the material. Light or dark and language can each stay on **Auto** and follow Windows. **Compact density** fits more on screen. When Windows has animations off, high contrast on or transparency off, Yeager does the same.

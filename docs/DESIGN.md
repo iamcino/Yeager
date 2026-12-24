@@ -66,18 +66,24 @@ yeager/
 
 ### app — Yeager
 
-- Slint pages: Home, Engine, TCP, DNS, Ad blocking, General and Appearance,
+- Slint pages: Home, Engine, TCP, DNS, Ad blocking, Settings and Appearance,
   plus the domain editors, the site check and the license page. Every text has
   a Vietnamese and an English version.
 - **Cino-UI** draws the window frame (minimize, maximize, close, Snap Layouts),
-  the controls and both themes. `cino_ui::bootstrap!` loads and saves the
+  the controls and the materials. `cino_ui::bootstrap!` loads and saves the
   Appearance choices in `%APPDATA%\Yeager\appearance.ini` and follows
-  Windows' theme, accent, language, transparency, contrast and text size when
+  Windows' light or dark mode, language, transparency, contrast and text size when
   Windows announces a change. Rust only reacts outside the window:
   `backdrop-changed` sets the DWM backdrop and `min-size-changed` the native
   minimum size.
-- **Text size.** Fixed row heights add `Theme.line-grow`, the sidebar widens to
-  its longest label, and the Home cards stack when two columns no longer fit.
+- **Text size.** Fixed row heights add `Theme.line-grow`, and the
+  smallest window width grows with the text.
+- **Look** (`look.rs`, `ui/surfaces.slint`, `ui/home.slint`): porcelain, glass,
+  paper and ink from Cino-UI, and wool in the Christmas season. `Config` keeps
+  the choice. The wing (`tools/wing.py`) and the scene on Home
+  (`tools/home_scene.py`) are drawn once per material, light and dark; the tray
+  and taskbar icons are scaled from the same wing. The exe icon never changes.
+- **Title row**: Windows drags the window by all of it, so Back sits below it.
 - **Tray** (`tray-icon` and `muda`): closing the window hides it there, *Quit*
   exits. *Pause* stops the engine and ad blocking for 5 minutes or 1 hour.
 - **Site check**: asks the blocklist, then `erwin::site` opens the site once

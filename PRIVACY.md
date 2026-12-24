@@ -12,7 +12,7 @@ There is no account, telemetry, analytics, crash reporting or advertising.
 | Item | Location |
 |------|----------|
 | Settings (`config.json`) | `%LOCALAPPDATA%\Yeager` |
-| Appearance choices: theme, light or dark, accent, glass, language (`appearance.ini`) | `%APPDATA%\Yeager` |
+| Appearance choices: light or dark, density, language (`appearance.ini`) | `%APPDATA%\Yeager` |
 | TCP settings backup (`tcp-backup.json`) | `%LOCALAPPDATA%\Yeager` |
 | DNS settings backup (`dns-backup.json`), used to put your adapters' DNS back after a crash, shutdown or sign-out | `%LOCALAPPDATA%\Yeager` |
 | Ad and tracker blocklist and your allow list (`allow.txt`), only if you turn blocking on | `%LOCALAPPDATA%\Yeager\blocklists` |
@@ -62,9 +62,10 @@ Uninstalling Yeager removes all of these.
   itself, nowhere else.
 - **ISP name** (once a few seconds after start, and when you run Diagnose): a
   request to `speed.cloudflare.com/meta`, which answers with the network
-  (AS number and its owner) your connection comes from, shown in the sidebar.
-- **Network card** (on the home page: when you press Refresh, and at most
-  every 10 minutes while the home page shows): one request to
+  (AS number and its owner) your connection comes from, shown in
+  Settings.
+- **Network card** (in Settings: when you press Refresh, and at most every
+  10 minutes while Settings shows): one request to
   `speed.cloudflare.com/meta` over IPv4 and one over IPv6, to show your public
   addresses. The local addresses are read from Windows; nothing is sent for
   them.
@@ -95,7 +96,7 @@ cáo lỗi tự động và không quảng cáo.
 | Mục | Vị trí |
 |-----|--------|
 | Thiết lập (`config.json`) | `%LOCALAPPDATA%\Yeager` |
-| Lựa chọn giao diện: chủ đề, sáng hay tối, màu nhấn, kính, ngôn ngữ (`appearance.ini`) | `%APPDATA%\Yeager` |
+| Lựa chọn giao diện: sáng hay tối, mật độ, ngôn ngữ (`appearance.ini`) | `%APPDATA%\Yeager` |
 | Bản sao lưu thiết lập TCP (`tcp-backup.json`) | `%LOCALAPPDATA%\Yeager` |
 | Bản sao lưu DNS (`dns-backup.json`), dùng để trả DNS của card mạng về như cũ khi app bị tắt đột ngột, tắt máy hay đăng xuất | `%LOCALAPPDATA%\Yeager` |
 | Danh sách chặn quảng cáo, theo dõi và danh sách cho phép của bạn (`allow.txt`), chỉ khi bạn bật chặn | `%LOCALAPPDATA%\Yeager\blocklists` |
@@ -143,9 +144,9 @@ Gỡ cài đặt Yeager sẽ xoá toàn bộ những mục trên.
   chính trang đó.
 - **Tên nhà mạng** (một lần vài giây sau khi mở, và khi bạn bấm Chẩn đoán):
   một yêu cầu tới `speed.cloudflare.com/meta`, trả về mạng (số AS và đơn vị sở
-  hữu) mà kết nối của bạn đi ra, hiện ở thanh bên.
-- **Thẻ thông tin mạng** (ở trang chính: khi bạn bấm Làm mới, và tối đa 10
-  phút một lần khi đang mở trang chính): một yêu cầu tới
+  hữu) mà kết nối của bạn đi ra, hiện ở Cài đặt.
+- **Thẻ thông tin mạng** (ở Cài đặt: khi bạn bấm Làm mới, và tối đa 10 phút
+  một lần khi đang mở Cài đặt): một yêu cầu tới
   `speed.cloudflare.com/meta` qua IPv4 và một qua IPv6, để hiện địa chỉ công
   cộng của bạn. Địa chỉ nội bộ đọc từ Windows, không gửi gì đi.
 - **Kiểm tra cập nhật** (khi mở và vài giờ một lần, trừ khi bạn tắt ở Chung

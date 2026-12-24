@@ -12,6 +12,7 @@ mod pause;
 mod site_check;
 mod engine;
 mod license;
+mod look;
 #[cfg(windows)]
 mod platform;
 mod split_dns;
@@ -34,6 +35,8 @@ const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 const NETWORK_SETTLE: Duration = Duration::from_secs(10);
 /// How often the network card on the home page looks up the addresses again
 /// while the window shows.
+/// Settings, which shows the addresses.
+const SETTINGS_PAGE: i32 = 1;
 const NETWORK_REFRESH: Duration = Duration::from_secs(10 * 60);
 /// How long the domain sheets wait after the last edit before writing config.json.
 const DOMAIN_SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
@@ -239,12 +242,14 @@ fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
     // Cino-UI wiring shared with the other apps on the kit: loads and saves
     // the Appearance choices and follows Windows' transparency, contrast
-    // theme, text size and, on Auto, its dark mode, language and accent. Before the window size below, which depends on
-    // the text size. Keep `kit` alive while the window runs.
+    // theme, text size and, on Auto, its dark mode and
+    // language. Before the window size below, which depends on the text size. Keep `kit` alive while the window runs.
     let kit = cino_ui::bootstrap!(ui, APP_ID);
     let cfg = Rc::new(RefCell::new(load_config()));
     UI_CFG.with(|c| *c.borrow_mut() = Some(cfg.clone()));
-    if let Some([width, height]) = cfg.borrow().window_size {
+    look::bind(&ui, &cfg);
+    let size = cfg.borrow().window_size;
+    if let Some([width, height]) = size {
         let (min_w, min_h) = (ui.get_min_width_px(), ui.get_min_height_px());
         ui.window().set_size(slint::LogicalSize::new((width as f32).max(min_w), (height as f32).max(min_h)));
     }
@@ -786,7 +791,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 if ui.get_page() == BLOCKLIST_PAGE {
                     refresh_blocklist(&ui);
                 }
-                if ui.get_page() == 0 && network_at.get().is_none_or(|at| at.elapsed() >= NETWORK_REFRESH) {
+                if ui.get_page() == SETTINGS_PAGE && network_at.get().is_none_or(|at| at.elapsed() >= NETWORK_REFRESH) {
                     network_at.set(Some(Instant::now()));
                     refresh_network(&ui);
                 }
@@ -1524,7 +1529,7 @@ pub(crate) fn ensure_valid_window_size(ui: &MainWindow) {
     if !ui.window().is_minimized() {
         let size = ui.window().size().to_logical(ui.window().scale_factor());
         if size.width < min_w || size.height < min_h {
-            ui.window().set_size(slint::LogicalSize::new(860.0_f32.max(min_w), 600.0_f32.max(min_h)));
+            ui.window().set_size(slint::LogicalSize::new(560.0_f32.max(min_w), 660.0_f32.max(min_h)));
         }
     }
 }

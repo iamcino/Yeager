@@ -1,0 +1,226 @@
+//! Exercise the production Slint tree: the rows of Home, Back, the wing that
+//! switches Yeager, the title row, and the contrast of every material.
+use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, LogicalSize};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+slint::include_modules!();
+
+#[path = "../src/license.rs"]
+mod license;
+#[path = "../src/look.rs"]
+#[allow(dead_code)]
+mod look;
+
+#[test]
+fn license_preserves_original_word_sequence() {
+    // Frozen LICENSE from 18738d7 (footer font name later set to Inter). Strip only
+    // presentation and local link targets.
+    let original = include_str!("license-original.txt")
+        .replace("](#distribution-license)", "")
+        .replace("](#changes-and-new-works-license)", "")
+        .replace(['#', '*', '`', '<', '>', '['], "");
+    let plain = include_str!("../../../LICENSE");
+    assert!(plain.starts_with("Copyright (c) 2026 Cino"));
+    assert!(plain.contains("https://polyformproject.org/licenses/noncommercial/1.0.0"));
+    assert_eq!(
+        original.split_whitespace().collect::<Vec<_>>(),
+        plain.split_whitespace().collect::<Vec<_>>()
+    );
+}
+
+const WIDTH: usize = 560;
+const HEIGHT: usize = 660;
+
+/// The rows of Home from the top: (page it opens, middle of the row).
+const ROWS: [(i32, f32); 6] = [
+    (2, 312.), // Engine
+    (4, 356.), // DNS
+    (7, 400.), // Ad blocking
+    (3, 444.), // TCP
+    (8, 488.), // Site won't open
+    (1, 532.), // Settings
+];
+
+struct Backend(Rc<MinimalSoftwareWindow>, Rc<Cell<u64>>);
+impl Platform for Backend {
+    fn duration_since_start(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(self.1.get())
+    }
+
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+        Ok(self.0.clone())
+    }
+}
+
+type Rgb = (u8, u8, u8);
+
+fn luminance(c: Rgb) -> f64 {
+    let f = |v: u8| {
+        let v = v as f64 / 255.0;
+        if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * f(c.0) + 0.7152 * f(c.1) + 0.0722 * f(c.2)
+}
+
+fn ratio(a: Rgb, b: Rgb) -> f64 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+#[test]
+fn the_window_works_by_mouse_and_keyboard_in_every_material() {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
+    let clock = Rc::new(Cell::new(0));
+    slint::platform::set_platform(Box::new(Backend(window.clone(), clock.clone()))).unwrap();
+    let ui = MainWindow::new().unwrap();
+    license::bind(&ui);
+    assert_eq!(ui.get_license_label(), "PolyForm Noncommercial 1.0.0");
+    assert_eq!(ui.get_license_text(), include_str!("../../../LICENSE"));
+    cino_ui::bind_materials!(ui.global::<Material>());
+
+    let switched = Rc::new(RefCell::new(Vec::new()));
+    let (heard, weak) = (switched.clone(), ui.as_weak());
+    ui.on_toggle_engine(move |on| {
+        heard.borrow_mut().push(on);
+        weak.unwrap().set_engine_active(on);
+    });
+
+    ui.show().unwrap();
+    window.set_size(LogicalSize::new(WIDTH as f32, HEIGHT as f32));
+    let pixels = RefCell::new(vec![slint::Rgb8Pixel::default(); WIDTH * HEIGHT]);
+    // A page exists once it is drawn, its entrance starts on the next timer
+    // tick and is done 200 ms later: draw, then ticks, then the real draw.
+    let render = || {
+        let draw = || {
+            window.request_redraw();
+            window.draw_if_needed(|renderer| {
+                renderer.render(&mut pixels.borrow_mut(), WIDTH);
+            });
+        };
+        draw();
+        for _ in 0..4 {
+            clock.set(clock.get() + 700);
+            slint::platform::update_timers_and_animations();
+        }
+        draw();
+    };
+    let click = |x, y| {
+        let (position, button) = (LogicalPosition::new(x, y), PointerEventButton::Left);
+        window.dispatch_event(WindowEvent::PointerMoved { position });
+        window.dispatch_event(WindowEvent::PointerPressed { position, button });
+        window.dispatch_event(WindowEvent::PointerReleased { position, button });
+    };
+    let key = |text: slint::SharedString| {
+        window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        window.dispatch_event(WindowEvent::KeyReleased { text });
+    };
+
+    let material = ui.global::<Material>();
+    for kind in 0..=look::FESTIVE {
+        for dark in [false, true] {
+            let case = format!("material {kind}, dark {dark}");
+            material.set_kind(kind);
+            ui.set_dark(dark);
+            ui.set_page(0);
+            render();
+
+            // Every pixel of the empty right half of the Engine row's text
+            // band and of the ground: text must be readable on all of them.
+            let rgb = |c: slint::Color| (c.red(), c.green(), c.blue());
+            for (place, ys) in [("card", 300..324), ("ground", 645..656)] {
+                for y in ys {
+                    for x in 150..400 {
+                        let p = pixels.borrow()[y * WIDTH + x];
+                        let under = (p.r, p.g, p.b);
+                        for (name, text) in [("ink", material.get_ink()), ("ink2", material.get_ink2())] {
+                            let r = ratio(rgb(text), under);
+                            assert!(r >= 4.5, "{name} on the {place} at {x},{y}: {r:.2}, {case}");
+                        }
+                    }
+                }
+            }
+
+            // The tray's wing stands out from the taskbar and is not blank.
+            for on in [false, true] {
+                let wing = look::tray_wing(&ui, 16, !dark, on).expect("a wing");
+                let bar = if dark { (0x20, 0x20, 0x20) } else { (0xf3, 0xf3, 0xf3) };
+                let solid: Vec<_> = wing.rgba.chunks(4).filter(|p| p[3] > 200).collect();
+                assert!(solid.len() > 30, "{} solid pixels in the tray, {case}", solid.len());
+                for p in solid {
+                    assert!(ratio((p[0], p[1], p[2]), bar) >= 2.9, "tray {p:?}, {case}");
+                }
+            }
+            assert_eq!(look::window_wing(&ui, 32, !dark).expect("a wing").rgba.len(), 32 * 32 * 4);
+
+            // Both ends of each row open its page; Back and Esc return.
+            // The rows are the same parts in all of them, so once in light
+            // and once in dark is enough.
+            for (page, y) in ROWS.into_iter().filter(|_| kind == 0) {
+                for x in [34., 526.] {
+                    ui.set_page(0);
+                    render();
+                    click(x, y);
+                    assert_eq!(ui.get_page(), page, "row at {x},{y}, {case}");
+                    render();
+                    if x < 100. {
+                        click(34., 60.);
+                    } else {
+                        key(slint::platform::Key::Escape.into());
+                    }
+                    assert_eq!(ui.get_page(), 0, "back from page {page}, x {x}, {case}");
+                }
+            }
+
+            // The wing itself is a switch, where it stands off and on.
+            ui.set_engine_active(false);
+            render();
+            switched.borrow_mut().clear();
+            click(322., 140.);
+            render();
+            click(368., 92.);
+            render();
+            assert_eq!(*switched.borrow(), [true, false], "the wing, {case}");
+            // The rest of the picture is not: nobody turns Yeager off by
+            // touching the wall.
+            click(470., 248.);
+            assert_eq!(switched.borrow().len(), 2, "{case}");
+        }
+    }
+
+    // On Windows the whole title row drags the window and swallows clicks, so
+    // nothing in it may be needed: a click there changes nothing.
+    ui.set_page(2);
+    render();
+    for x in (20..400).step_by(20) {
+        click(x as f32, 20.);
+        assert_eq!(ui.get_page(), 2, "a control lies in the title row at {x}");
+    }
+
+    // The licence and the look go back to Settings, not Home.
+    for page in [5, 6] {
+        ui.set_page(page);
+        render();
+        key(slint::platform::Key::Escape.into());
+        assert_eq!(ui.get_page(), 1);
+    }
+
+    // By keyboard alone: Tab reaches every row of Home, Enter opens it.
+    let mut opened = std::collections::BTreeSet::new();
+    for steps in 1..14 {
+        ui.set_page(1);
+        render();
+        ui.set_page(0);
+        render();
+        for _ in 0..steps {
+            key(slint::platform::Key::Tab.into());
+        }
+        key(slint::platform::Key::Return.into());
+        opened.insert(ui.get_page());
+    }
+    for (page, _) in ROWS {
+        assert!(opened.contains(&page), "page {page} cannot be opened by keyboard: {opened:?}");
+    }
+}

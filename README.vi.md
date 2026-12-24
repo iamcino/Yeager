@@ -20,7 +20,7 @@ DNS mã hóa, chặn quảng cáo, engine kết nối và tối ưu TCP trong m�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/home-dark-vi.png">
-  <img src="assets/screenshots/home-light-vi.png" width="760" alt="Trang chính của Yeager: đang bật, có bộ đếm và tổng quan engine, DNS, TCP">
+  <img src="assets/screenshots/home-light-vi.png" width="480" alt="Trang chính của Yeager: đang bật, cánh đưa kết nối bay qua bức tường, bên dưới là engine, DNS và TCP">
 </picture>
 
 </div>
@@ -30,7 +30,7 @@ DNS mã hóa, chặn quảng cáo, engine kết nối và tối ưu TCP trong m�
 ## Bắt đầu trong một phút
 
 1. **Cài đặt.** Chạy bộ cài và đồng ý cấp quyền quản trị.
-2. **Bấm nút nguồn** ở Trang chính.
+2. **Bấm Bật Yeager** ở Trang chính, hoặc bấm vào chiếc cánh.
 3. **Lướt web như bình thường.** Đóng cửa sổ thì Yeager vẫn chạy ở khay hệ thống.
 
 Nếu Windows hiện "Windows protected your PC", xem [vì sao, và cách kiểm tra file đã tải](docs/troubleshooting.vi.md#cảnh-báo-của-windows-hoặc-phần-mềm-diệt-virus).

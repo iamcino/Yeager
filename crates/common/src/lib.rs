@@ -292,14 +292,19 @@ pub struct Config {
     pub doh_http3: bool,
     pub connect_on_launch: bool,
     pub launch_at_login: bool,
-    // The Appearance choices (theme, light/dark, accent, glass style and
-    // opacity, icon style, frosted background, language) are saved by
+    // The other Appearance choices (light/dark, density, language) are saved by
     // Cino-UI's `bootstrap!` in its own `appearance.ini`, as in the other
     // apps on the kit. Their old keys in config.json are ignored on load and
     // dropped on the next save.
     /// Look for a new release at start and every few hours.
     pub check_updates: bool,
     pub transport_profile: TransportProfile,
+    /// The material of the window: 0 porcelain, 1 glass, 2 paper, 3 ink. `None`
+    /// until the first start with these looks.
+    pub material: Option<u8>,
+    /// The Christmas look was picked. It shows only in its season; `material`
+    /// keeps the one to go back to.
+    pub festive: bool,
     /// Window size in logical pixels, as the user last left it.
     pub window_size: Option<[u32; 2]>,
     /// Whether compatibility pass-through mode for game launchers and remote tools is enabled.
@@ -370,6 +375,8 @@ impl Default for Config {
             launch_at_login: false,
             check_updates: true,
             transport_profile: TransportProfile::default(),
+            material: None,
+            festive: false,
             window_size: None,
             compatibility_mode_enabled: true,
             custom_excluded_domains: Vec::new(),

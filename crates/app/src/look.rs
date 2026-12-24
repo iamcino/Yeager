@@ -1,0 +1,239 @@
+//! The look: which of Cino UI's materials the window is made of, when the
+//! Christmas one is on offer, and the wing as the tray and the taskbar need it.
+
+use crate::{AppearanceEvents, Art, MainWindow, Material, Theme};
+use common::Config;
+use erwin::config;
+use slint::{ComponentHandle, Global, Model};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+/// Material number of the Christmas look; 0 to 3 are porcelain, glass, paper
+/// and ink.
+pub const FESTIVE: i32 = 4;
+/// The number of the glass, the only one Windows' blur shows through.
+pub const GLASS: i32 = 1;
+
+/// Whether Christmas is on offer: December to 6 January, by this PC's date.
+fn in_season(month: u16, day: u16) -> bool {
+    month == 12 || (month == 1 && day <= 6)
+}
+
+/// The material to show. Out of season the one chosen before comes back.
+fn kind(cfg: &Config, season: bool) -> i32 {
+    if cfg.festive && season { FESTIVE } else { cfg.material.map_or(0, |m| i32::from(m.min(3))) }
+}
+
+/// Records a pick from the Appearance page.
+fn pick(cfg: &mut Config, picked: i32) {
+    cfg.festive = picked == FESTIVE;
+    if (0..FESTIVE).contains(&picked) {
+        cfg.material = Some(picked as u8);
+    }
+}
+
+#[cfg(windows)]
+fn today() -> (u16, u16) {
+    // SAFETY: fills in a plain struct.
+    let now = unsafe {
+        let mut now = std::mem::zeroed();
+        windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut now);
+        now
+    };
+    (now.wMonth, now.wDay)
+}
+
+#[cfg(not(windows))]
+fn today() -> (u16, u16) {
+    (7, 1)
+}
+
+fn apply(ui: &MainWindow, cfg: &Config) {
+    let (month, day) = today();
+    let season = in_season(month, day);
+    ui.set_season(season);
+    let (material, kind) = (Material::get(ui), kind(cfg, season));
+    if material.get_kind() != kind {
+        material.set_kind(kind);
+        ui.invoke_backdrop_changed();
+    }
+}
+
+/// Dresses the window in the saved material and keeps it so. Call once, after
+/// `bootstrap!`, which has loaded the choices of earlier versions by then.
+pub fn bind(ui: &MainWindow, cfg: &Rc<RefCell<Config>>) {
+    cino_ui::bind_materials!(Material::get(ui));
+    let theme = Theme::get(ui);
+    {
+        let mut cfg = cfg.borrow_mut();
+        if cfg.material.is_none() {
+            // The first start of the new look. Who had Liquid Glass gets
+            // glass, and the wide window of before is not kept.
+            cfg.material = Some(if theme.get_family() == 1 { GLASS as u8 } else { 0 });
+            cfg.window_size = None;
+            config::save(&cfg);
+        }
+    }
+    // The material decides these now; only light or dark is left to choose.
+    theme.set_family(0);
+    theme.set_frosted(false);
+    AppearanceEvents::get(ui).set_auto_accent(false);
+
+    apply(ui, &cfg.borrow());
+    {
+        let (w, cfg) = (ui.as_weak(), cfg.clone());
+        ui.on_pick_material(move |picked| {
+            let Some(ui) = w.upgrade() else { return };
+            pick(&mut cfg.borrow_mut(), picked);
+            config::save(&cfg.borrow());
+            apply(&ui, &cfg.borrow());
+        });
+    }
+    // Yeager runs for weeks: notice the season come and go.
+    let (w, cfg) = (ui.as_weak(), cfg.clone());
+    let timer = Box::leak(Box::new(slint::Timer::default()));
+    timer.start(slint::TimerMode::Repeated, Duration::from_secs(3600), move || {
+        if let Some(ui) = w.upgrade() {
+            apply(&ui, &cfg.borrow());
+        }
+    });
+}
+
+/// `side` x `side` RGBA pixels, not premultiplied.
+#[derive(Clone)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct Pixels {
+    pub side: usize,
+    pub rgba: Vec<u8>,
+}
+
+/// The wing of the current material at `side` pixels, for a taskbar that is
+/// `light` or not: in its colours while Yeager is `on`, grey while it is off.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn tray_wing(ui: &MainWindow, side: usize, light: bool, on: bool) -> Option<Pixels> {
+    let art = Art::get(ui);
+    let set = if light { art.get_small_wings_light() } else { art.get_small_wings_dark() };
+    let mut wing = resized(&set.row_data(art.get_at() as usize)?, side)?;
+    for p in wing.rgba.chunks_exact_mut(4) {
+        let mut c = [p[0], p[1], p[2]];
+        if !on {
+            c = if light { [0x6a, 0x70, 0x7b] } else { [0xa9, 0xaf, 0xba] };
+        }
+        c = legible(c, light);
+        p[..3].copy_from_slice(&c);
+    }
+    Some(wing)
+}
+
+/// The large wing, for the taskbar button and Alt+Tab.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn window_wing(ui: &MainWindow, side: usize, light: bool) -> Option<Pixels> {
+    let art = Art::get(ui);
+    let set = if light { art.get_wings_light() } else { art.get_wings_dark() };
+    resized(&set.row_data(art.get_at() as usize)?, side)
+}
+
+fn luminance(c: [u8; 3]) -> f32 {
+    let f = |v: u8| {
+        let v = f32::from(v) / 255.0;
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+}
+
+/// Moves a colour away from the taskbar's until it stands out 3 to 1 (WCAG
+/// 1.4.11). Windows' own taskbars are about #f3f3f3 and #202020.
+fn legible(mut c: [u8; 3], light: bool) -> [u8; 3] {
+    for _ in 0..40 {
+        let l = luminance(c) + 0.05;
+        if (light && 0.94 / l >= 3.0) || (!light && l / 0.064 >= 3.0) {
+            break;
+        }
+        c = c.map(|v| if light { (f32::from(v) * 0.95) as u8 } else { v + ((255 - v) / 12).max(1).min(255 - v) });
+    }
+    c
+}
+
+/// Averages the square picture down (or repeats pixels up) to `side`.
+fn resized(image: &slint::Image, side: usize) -> Option<Pixels> {
+    let from = image.to_rgba8()?;
+    let n = from.width() as usize;
+    if n == 0 || side == 0 || from.height() as usize != n {
+        return None;
+    }
+    let px = from.as_slice();
+    let step = n as f32 / side as f32;
+    // How much of source pixel `i` lies under target pixel `t`.
+    let cover = |t: usize, i: usize| ((t + 1) as f32 * step).min((i + 1) as f32) - (t as f32 * step).max(i as f32);
+    let range = |t: usize| (t as f32 * step) as usize..(((t + 1) as f32 * step).ceil() as usize).min(n);
+    let mut rgba = Vec::with_capacity(side * side * 4);
+    for y in 0..side {
+        for x in 0..side {
+            let (mut sum, mut alpha, mut area) = ([0f32; 3], 0f32, 0f32);
+            for sy in range(y) {
+                for sx in range(x) {
+                    let share = (cover(x, sx) * cover(y, sy)).max(0.0);
+                    let p = px[sy * n + sx];
+                    let a = share * f32::from(p.a);
+                    area += share;
+                    alpha += a;
+                    for (s, c) in sum.iter_mut().zip([p.r, p.g, p.b]) {
+                        *s += a * f32::from(c);
+                    }
+                }
+            }
+            rgba.extend(sum.map(|s| if alpha > 0.0 { (s / alpha).round() as u8 } else { 0 }));
+            rgba.push((alpha / area.max(f32::EPSILON)).round() as u8);
+        }
+    }
+    Some(Pixels { side, rgba })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn christmas_runs_from_december_to_epiphany() {
+        for (month, day, on) in [(11, 30, false), (12, 1, true), (12, 31, true), (1, 6, true), (1, 7, false), (6, 1, false)] {
+            assert_eq!(in_season(month, day), on, "{day}/{month}");
+        }
+    }
+
+    #[test]
+    fn the_former_material_comes_back_after_christmas() {
+        let mut cfg = Config::default();
+        assert_eq!(kind(&cfg, true), 0);
+        pick(&mut cfg, 2);
+        pick(&mut cfg, FESTIVE);
+        assert_eq!(kind(&cfg, true), FESTIVE);
+        assert_eq!(kind(&cfg, false), 2);
+        pick(&mut cfg, 3);
+        assert_eq!(kind(&cfg, true), 3);
+    }
+
+    #[test]
+    fn an_edited_file_cannot_name_an_unknown_material() {
+        let cfg = Config { material: Some(9), ..Config::default() };
+        assert_eq!(kind(&cfg, false), 3);
+    }
+
+    #[test]
+    fn every_colour_ends_up_legible_on_the_taskbar() {
+        for c in [[0x35, 0xd8, 0xf5], [255, 255, 255], [0, 0, 0], [0x16, 0x50, 0xb8], [0x80, 0x80, 0x80]] {
+            assert!(0.94 / (luminance(legible(c, true)) + 0.05) >= 3.0, "{c:?} on light");
+            assert!((luminance(legible(c, false)) + 0.05) / 0.064 >= 3.0, "{c:?} on dark");
+        }
+    }
+
+    #[test]
+    fn shrinking_keeps_colour_and_coverage() {
+        let mut from = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(6, 6);
+        for (i, p) in from.make_mut_slice().iter_mut().enumerate() {
+            *p = slint::Rgba8Pixel { r: 200, g: 10, b: 30, a: if i % 6 < 3 { 255 } else { 0 } };
+        }
+        let to = resized(&slint::Image::from_rgba8(from), 2).unwrap();
+        assert_eq!(to.rgba[..8], [200, 10, 30, 255, 0, 0, 0, 0]);
+    }
+}

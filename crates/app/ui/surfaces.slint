@@ -1,0 +1,494 @@
+// The parts of Yeager's pages, made of the chosen material (Cino UI's
+// porcelain, glass, paper, ink, and wool at Christmas). They keep the names
+// and the properties of the kit's own parts, so a page reads the same.
+
+import { Theme, Material, MaterialSurface, MaterialRule, MaterialSwitch, MaterialPart, KeyFace, SmoothRect, FocusRing, InputModality, Motion, Curves, BadgeTone } from "@cino-ui";
+
+// A titled card of rows.
+export component GroupBox {
+    in property <string> title;
+    in property <int> seed: 1;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+    VerticalLayout {
+        spacing: Theme.sp-2;
+        if root.title != "": HorizontalLayout {
+            padding-left: Theme.sp-1;
+            Text {
+                text: root.title;
+                font-size: Theme.fs-heading;
+                font-weight: 600;
+                color: Material.ink;
+            }
+        }
+        card := MaterialSurface {
+            seed: root.seed;
+            height: rows.preferred-height;
+            rows := VerticalLayout {
+                height: self.preferred-height;
+                padding: 4px;
+                @children
+            }
+        }
+    }
+}
+
+export component RowSeparator {
+    height: 4px;
+    MaterialRule { x: 14px; width: parent.width - 28px; }
+}
+
+export component Row {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <length> indent: 0px;
+    HorizontalLayout {
+        padding-left: 14px + root.indent;
+        padding-right: 14px;
+        padding-top: Theme.sp-2;
+        padding-bottom: Theme.sp-2;
+        spacing: Theme.sp-4;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                text: root.title;
+                color: Material.ink;
+                font-size: Theme.fs-body;
+                line-height-factor: Theme.lh-body;
+                font-weight: 500;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                color: Material.ink2;
+                font-size: Theme.fs-sub;
+                line-height-factor: Theme.lh-sub;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            min-height: 34px - Theme.density-cut;
+            HorizontalLayout {
+                spacing: Theme.sp-2;
+                @children
+            }
+        }
+    }
+}
+
+export component Switch {
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> label;
+    callback toggled(bool);
+    horizontal-stretch: 0;
+    VerticalLayout {
+        alignment: center;
+        MaterialSwitch {
+            checked <=> root.checked;
+            enabled: root.enabled;
+            label: root.label;
+            toggled(v) => { root.toggled(v); }
+        }
+    }
+}
+
+export component ToggleRow inherits Row {
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    VerticalLayout {
+        alignment: center;
+        MaterialSwitch {
+            checked <=> root.checked;
+            enabled: root.enabled;
+            label: root.title;
+            accessible-description: root.subtitle;
+            toggled(v) => { root.toggled(v); }
+        }
+    }
+}
+
+// A button that is a key of the material.
+export component PillButton {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    // A Dialog or ListSheet opened from here gives the focus back on closing.
+    in property <bool> returns-focus: true;
+    callback clicked();
+    function act() {
+        if (!root.enabled) { return; }
+        Material.touched(4);
+        root.clicked();
+    }
+    property <length> radius: Material.r-small;
+    min-width: label.preferred-width + 28px;
+    height: Theme.h-control + Theme.line-grow;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    opacity: root.enabled ? 1 : 0.5;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.act(); }
+    face := KeyFace {
+        width: 100%;
+        height: 100%;
+        on: root.primary;
+        latches: false;
+        down: ta.pressed || fs.held;
+        radius: root.radius;
+        seed: 21;
+        touch-x: fs.held ? self.width / 2 : ta.pressed-x;
+        touch-y: fs.held ? self.height / 2 : ta.pressed-y;
+    }
+    label := Text {
+        y: face.sink;
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        color: Material.on-fill.mix(Material.ink, face.legend);
+        font-size: Theme.fs-heading;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    fs := FocusScope {
+        property <bool> held: false;
+        enabled: root.enabled;
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                if (!event.repeat) {
+                    self.held = true;
+                    root.act();
+                }
+                return accept;
+            }
+            reject
+        }
+        key-released(event) => {
+            self.held = false;
+            reject
+        }
+        focus-lost(reason) => { self.held = false; }
+        focus-gained(reason) => {
+            ring.note();
+            if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+            if (reason == FocusReason.pointer-click) { InputModality.pointer(); }
+        }
+    }
+    ring := FocusRing { focused: fs.has-focus; returns-focus: root.returns-focus; restore => { fs.focus(); } radius: root.radius + 4px; x: -4px; y: -4px; width: parent.width + 8px; height: parent.height + 8px; }
+    ta := TouchArea {
+        enabled: root.enabled;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) { InputModality.pointer(); }
+        }
+        clicked => {
+            fs.focus();
+            root.act();
+        }
+    }
+}
+
+// Two to four words in a well, one of them a key that is down.
+export component Segmented {
+    in property <[string]> options;
+    in-out property <int> current;
+    in property <bool> enabled: true;
+    callback selected(int);
+    function go(i: int) {
+        if (!root.enabled || i < 0 || i >= root.options.length || i == root.current) { return; }
+        root.current = i;
+        Material.touched(4);
+        root.selected(i);
+    }
+    property <length> cell: (root.width - 6px) / max(1, root.options.length);
+    min-width: root.options.length * 78px * (Theme.fs-body / 14px);
+    height: Theme.h-control + 6px + Theme.line-grow;
+    opacity: root.enabled ? 1 : 0.5;
+    accessible-role: radio-group;
+    accessible-enabled: root.enabled;
+    if !Material.ink-kind: MaterialSurface { width: 100%; height: 100%; part: MaterialPart.well; radius: Material.r-small + 3px; seed: 9; }
+    if root.options.length > 0: KeyFace {
+        x: 3px + clamp(root.current, 0, root.options.length - 1) * root.cell;
+        y: 3px;
+        width: root.cell;
+        height: parent.height - 6px;
+        on: true;
+        radius: Material.r-small;
+        seed: 12;
+        animate x { duration: Motion.slow; easing: Curves.decelerate; }
+    }
+    for opt[i] in root.options: Rectangle {
+        property <bool> on: i == root.current;
+        x: 3px + i * root.cell;
+        y: 3px;
+        width: root.cell;
+        height: root.height - 6px;
+        accessible-role: radio-button;
+        accessible-label: opt;
+        accessible-checkable: true;
+        accessible-checked: self.on;
+        accessible-item-index: i;
+        accessible-item-count: root.options.length;
+        accessible-enabled: root.enabled;
+        accessible-action-default => { root.go(i); }
+        Text {
+            width: 100%;
+            height: 100%;
+            text: opt;
+            font-size: Theme.fs-heading;
+            font-weight: 500;
+            color: parent.on ? Material.on-fill : ta.has-hover ? Material.ink : Material.ink2;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+            animate color { duration: Motion.base; }
+        }
+        FocusRing { focused: fs.has-focus && parent.on; radius: Material.r-small + 3px; x: -3px; y: -3px; width: parent.width + 6px; height: parent.height + 6px; }
+        ta := TouchArea {
+            enabled: root.enabled;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) { InputModality.pointer(); }
+            }
+            clicked => {
+                fs.focus();
+                root.go(i);
+            }
+        }
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow || event.text == Key.UpArrow) { InputModality.tab(); root.go(root.current - 1); return accept; }
+            if (event.text == Key.RightArrow || event.text == Key.DownArrow) { InputModality.tab(); root.go(root.current + 1); return accept; }
+            if (event.text == Key.Home) { InputModality.tab(); root.go(0); return accept; }
+            if (event.text == Key.End) { InputModality.tab(); root.go(root.options.length - 1); return accept; }
+            reject
+        }
+        focus-gained(reason) => {
+            if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+            if (reason == FocusReason.pointer-click) { InputModality.pointer(); }
+        }
+    }
+}
+
+export component RadioRow {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> selected: false;
+    in property <image> logo;
+    in property <length> logo-height: 22px;
+    in property <image> icon;
+    in property <length> icon-size: 20px;
+    in property <string> badge;
+    callback clicked();
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-label: root.title;
+    accessible-description: root.subtitle;
+    accessible-action-default => { root.clicked(); }
+    if root.selected && !Material.ink-kind: MaterialSurface { x: 2px; y: 1px; width: parent.width - 4px; height: parent.height - 2px; part: MaterialPart.well; radius: Material.r-small; seed: 8; }
+    if !root.selected && ta.has-hover: SmoothRect { x: 2px; y: 1px; width: parent.width - 4px; height: parent.height - 2px; radius: Material.r-small; fill: Material.ink.with-alpha(0.05); stroke: Theme.sel-outline; stroke-width: Theme.high-contrast ? 1px : 0px; }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 5px;
+        padding-bottom: 5px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Image {
+                visible: root.logo.width > 0;
+                height: root.logo.width > 0 ? root.logo-height : 0px;
+                source: root.logo;
+                image-fit: contain;
+                horizontal-alignment: left;
+            }
+            HorizontalLayout {
+                visible: root.logo.width == 0;
+                height: root.logo.width == 0 ? self.preferred-height : 0px;
+                spacing: 8px;
+                alignment: start;
+                if root.icon.width > 0: Image { width: root.icon-size; height: root.icon-size; source: root.icon; image-fit: contain; }
+                Text {
+                    text: root.title;
+                    color: Material.ink;
+                    font-size: Theme.fs-body;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                color: Material.ink2;
+                font-size: Theme.fs-sub;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            min-height: 34px;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+                if root.badge != "": Text {
+                    text: root.badge;
+                    color: Material.ink2;
+                    font-size: Theme.fs-sub;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    dot := Rectangle {
+                        width: 18px;
+                        height: 18px;
+                        SmoothRect {
+                            width: 100%;
+                            height: 100%;
+                            radius: Material.paper ? 3px : 9px;
+                            fill: root.selected ? Material.fill : transparent;
+                            stroke: root.selected ? Material.fill : Material.ink2;
+                            stroke-width: 1.5px;
+                        }
+                        SmoothRect {
+                            property <length> side: root.selected ? 7px : 0px;
+                            width: self.side;
+                            height: self.side;
+                            radius: Material.paper ? 1.5px : self.side / 2;
+                            fill: Material.on-fill;
+                            animate side { duration: Motion.base; easing: Curves.decelerate; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fs := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+        focus-gained(reason) => {
+            if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+            if (reason == FocusReason.pointer-click) { InputModality.pointer(); }
+        }
+    }
+    FocusRing { focused: fs.has-focus; radius: Material.r-small + 2px; x: 0px; y: -1px; width: parent.width; height: parent.height + 2px; }
+    ta := TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) { InputModality.pointer(); }
+        }
+        clicked => {
+            fs.focus();
+            Material.touched(4);
+            root.clicked();
+        }
+    }
+}
+
+// A line to write on, sunk into the material.
+export component Field {
+    in property <string> placeholder;
+    // The name screen readers read; the placeholder when empty.
+    in property <string> label;
+    in-out property <string> text;
+    in property <bool> enabled: true;
+    callback accepted(string);
+    height: Theme.h-control + Theme.line-grow;
+    min-width: 120px;
+    horizontal-stretch: 1;
+    if !Material.ink-kind: MaterialSurface { width: 100%; height: 100%; part: MaterialPart.well; radius: Material.r-small; seed: 14; }
+    // Ink writes on a ruled line.
+    if Material.ink-kind: MaterialRule { y: parent.height - 5px; width: 100%; seed: 11; }
+    FocusRing { focused: input.has-focus; radius: Material.r-small + 3px; x: -3px; y: -3px; width: parent.width + 6px; height: parent.height + 6px; }
+    if root.text == "": Text {
+        x: 10px;
+        y: 0px;
+        width: max(parent.width - 20px, 0px);
+        height: 100%;
+        text: root.placeholder;
+        color: Material.ink2;
+        font-size: Theme.fs-body;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    input := TextInput {
+        x: 10px;
+        y: 0px;
+        width: parent.width - 20px;
+        height: 100%;
+        text <=> root.text;
+        color: Material.ink;
+        selection-background-color: Material.fill;
+        selection-foreground-color: Material.on-fill;
+        font-size: Theme.fs-body;
+        vertical-alignment: center;
+        single-line: true;
+        enabled: root.enabled;
+        accessible-role: text-input;
+        accessible-label: root.label != "" ? root.label : root.placeholder;
+        accessible-placeholder-text: root.placeholder;
+        accessible-enabled: root.enabled;
+        accepted => { root.accepted(self.text); }
+        key-pressed(event) => {
+            if (event.text == Key.Tab) { InputModality.tab(); }
+            reject
+        }
+    }
+}
+
+// A state in a word or two. The dot carries the colour, the word the meaning.
+export component Tag {
+    in property <string> text;
+    in property <BadgeTone> tone: BadgeTone.neutral;
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        spacing: 6px;
+        padding-right: 2px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 8px;
+                height: 8px;
+                border-radius: Material.paper ? 1.5px : 4px;
+                background: root.tone == BadgeTone.success ? Theme.success-text
+                    : root.tone == BadgeTone.warning ? Theme.warning-text
+                    : root.tone == BadgeTone.danger ? Theme.danger-text
+                    : transparent;
+                border-width: root.tone == BadgeTone.neutral ? 1.5px : 0px;
+                border-color: Material.ink2;
+            }
+        }
+        Text {
+            text: root.text;
+            color: root.tone == BadgeTone.neutral ? Material.ink2 : Material.ink;
+            font-size: Theme.fs-sub;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+}

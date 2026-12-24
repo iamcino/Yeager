@@ -1,16 +1,19 @@
 import { Theme, Lang, WindowFrame } from "@cino-ui";
-import { Cino } from "@cino-ui";
-import { AppearanceGroup, Dialog, GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, TextField, ValueRow, LinkRow, PowerButton, FocusRing, FocusReturn, InputModality, Motion, SidebarItem, SidebarSection, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Badge, BadgeTone, StatTile, SummaryCard, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
-import { BrandMark, BlockMark } from "brand.slint";
-// `cino_ui::bootstrap!` in main.rs needs these three globals.
-export { Theme, Lang, AppearanceEvents } from "@cino-ui";
+import { Cino, Fluent } from "@cino-ui";
+import { AppearanceEvents, Material, MaterialGround, MaterialSurface, MaterialRow, MaterialRule, MaterialPicker, MaterialChoice } from "@cino-ui";
+import { Dialog, ValueRow, LinkRow, Icon, IconData, FocusRing, FocusReturn, InputModality, Motion, Curves, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, BadgeTone, RollingNumber, SmoothRect, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
+import { GroupBox, Row, RowSeparator, ToggleRow, Switch, Segmented, PillButton, RadioRow, Field, Tag } from "surfaces.slint";
+import { Art, Wing, WallScene } from "home.slint";
+export { Art }
+// `cino_ui::bootstrap!` in main.rs needs the first three globals, `bind_materials!` the fourth.
+export { Theme, Lang, AppearanceEvents, Material } from "@cino-ui";
 
 // One address on the network card; long IPv6 addresses are cut with "…".
 component AddressRow inherits Row {
     in property <string> value;
     Text {
         text: root.value;
-        color: Theme.label2;
+        color: Material.ink2;
         font-size: Theme.fs-body;
         font-weight: 500;
         vertical-alignment: center;
@@ -20,160 +23,70 @@ component AddressRow inherits Row {
     }
 }
 
-// Floating sidebar panel (owner direction A, 2026-12-14; unified title row
-// 2026-12-15): a rounded panel inset 10px from the window edges that runs
-// up into the title row, as in current macOS sidebars. The brand at its top
-// sits inside the caption drag strip; every clickable row starts below
-// frame.caption-height. Empty panel areas drag the window; rows keep room
-// for the outward focus ring inside the panel padding.
-// UX-TARGET-01, UX-SPACE-01, UX-FOCUS-01.
-component SidebarMenu inherits Rectangle {
-    callback drag();
-    width: 248px;
-    panel := Rectangle {
-        x: 10px;
-        y: 10px;
-        width: root.width - 20px;
-        height: parent.height - 20px;
-        background: Theme.sidebar-bg;
-        border-radius: Theme.r-hero;
-        border-width: 1px;
-        border-color: Theme.separator;
-        clip: true;
-        TouchArea {
-            pointer-event(e) => {
-                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
-                    root.drag();
-                }
+// A quiet key in the title row: back, settings.
+component BackKey {
+    in property <string> label;
+    in property <IconData> icon;
+    callback clicked();
+    width: 36px;
+    height: 32px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    SmoothRect {
+        width: 100%;
+        height: 100%;
+        radius: Material.r-small;
+        fill: Material.ink.with-alpha(ta.pressed ? 0.11 : ta.has-hover ? 0.06 : 0.0);
+        stroke: Theme.sel-outline;
+        stroke-width: Theme.high-contrast && ta.has-hover ? 1px : 0px;
+        animate fill { duration: Motion.fast; easing: Curves.standard; }
+    }
+    Icon { x: (parent.width - 18px) / 2; y: (parent.height - 18px) / 2; width: 18px; height: 18px; icon: root.icon; color: Material.ink; }
+    fs := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.clicked();
+                return accept;
             }
+            reject
         }
-        VerticalLayout {
-            padding: 10px;
-            spacing: 2px;
-            @children
+        focus-gained(reason) => {
+            if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+            if (reason == FocusReason.pointer-click) { InputModality.pointer(); }
         }
     }
-}
-
-component SidebarMenuItem inherits SidebarItem {
-    // Grows with Windows "Text size", as the kit's own rows do, and loses
-    // 4px in compact density (Theme.h-item: 36px, 32px compact).
-    height: Theme.h-item + 2px + Theme.line-grow;
-}
-
-// A small rounded label in the home hero: the ISP, the DNS in use, its ping.
-component Chip inherits Rectangle {
-    in property <string> text;
-    in property <bool> live: false;
-    in property <bool> muted: false;
-    // Full width of the chip; a parent may set a narrower `width`, and the
-    // text then ends in "…".
-    out property <length> natural: row.preferred-width;
-    height: 26px + Theme.line-grow;
-    width: root.natural;
-    border-radius: self.height / 2;
-    background: Theme.group-alt;
-    // On light glass the fill is close to the card's, so the edge shows it.
-    border-width: Theme.glass ? 1px : 0px;
-    border-color: Theme.separator;
-    row := HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 6px;
-        if root.live: VerticalLayout {
-            alignment: center;
-            Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.success; }
+    FocusRing { focused: fs.has-focus; radius: Material.r-small + 2px; x: -2px; y: -2px; width: parent.width + 4px; height: parent.height + 4px; }
+    ta := TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) { InputModality.pointer(); }
         }
-        Text {
-            text: root.text;
-            font-size: Theme.fs-sub;
-            font-weight: 500;
-            color: root.muted ? Theme.label2 : Theme.label;
-            vertical-alignment: center;
-            overflow: elide;
+        clicked => {
+            fs.focus();
+            root.clicked();
         }
     }
 }
 
-// The home hero's chips, in reading order, flowing onto a new line when the
-// next one does not fit (a long ISP name used to push the rest past the
-// card's edge). An empty `isp`, `ping` or `block` hides that chip. A chip
-// wider than the whole row ends in "…". The height follows the lines used.
-component HeroChips {
-    in property <string> isp;
-    in property <bool> live;
-    in property <string> dns;
-    in property <bool> dns-muted;
-    in property <string> ping;
-    in property <string> block;
-    property <length> gap: 6px;
-    property <length> line-h: 26px + Theme.line-grow;
-    // Width of each chip, 0 when hidden.
-    property <length> w1: root.isp != "" ? min(c1.natural, root.width) : 0;
-    property <length> w2: min(c2.natural, root.width);
-    property <length> w3: root.ping != "" ? min(c3.natural, root.width) : 0;
-    property <length> w4: root.block != "" ? min(c4.natural, root.width) : 0;
-    // Flow: for each chip, where it starts (x, line) and where its line ends.
-    // A chip goes on a new line when the line already holds one and the chip
-    // would cross the right edge.
-    property <length> x1: 0;
-    property <int> l1: 0;
-    property <length> e1: root.w1;
-    property <bool> b2: root.e1 > 0 && root.e1 + root.gap + root.w2 > root.width;
-    property <length> x2: root.e1 == 0 || root.b2 ? 0 : root.e1 + root.gap;
-    property <int> l2: root.b2 ? root.l1 + 1 : root.l1;
-    property <length> e2: root.x2 + root.w2;
-    property <bool> b3: root.w3 > 0 && root.e2 + root.gap + root.w3 > root.width;
-    property <length> x3: root.b3 ? 0 : root.e2 + root.gap;
-    property <int> l3: root.b3 ? root.l2 + 1 : root.l2;
-    property <length> e3: root.w3 > 0 ? root.x3 + root.w3 : root.e2;
-    property <bool> b4: root.w4 > 0 && root.e3 + root.gap + root.w4 > root.width;
-    property <length> x4: root.b4 ? 0 : root.e3 + root.gap;
-    property <int> l4: root.b4 ? root.l3 + 1 : root.l3;
-    property <int> lines: (root.w4 > 0 ? root.l4 : root.w3 > 0 ? root.l3 : root.l2) + 1;
-    min-width: 0;
-    horizontal-stretch: 1;
-    height: root.lines * root.line-h + (root.lines - 1) * root.gap;
-    c1 := Chip {
-        visible: root.isp != "";
-        text: root.isp;
-        live: root.live;
-        x: root.x1;
-        y: root.l1 * (root.line-h + root.gap);
-        width: root.w1;
-    }
-    c2 := Chip {
-        text: root.dns;
-        muted: root.dns-muted;
-        x: root.x2;
-        y: root.l2 * (root.line-h + root.gap);
-        width: root.w2;
-    }
-    c3 := Chip {
-        visible: root.ping != "";
-        text: root.ping;
-        x: root.x3;
-        y: root.l3 * (root.line-h + root.gap);
-        width: root.w3;
-    }
-    c4 := Chip {
-        visible: root.block != "";
-        text: root.block;
-        x: root.x4;
-        y: root.l4 * (root.line-h + root.gap);
-        width: root.w4;
-    }
-}
-
-// Section label above a block that is not a GroupBox (the home cards).
-component GroupHeading inherits HorizontalLayout {
-    in property <string> text;
-    padding-left: Theme.sp-1;
-    Text {
-        text: root.text;
-        font-size: Theme.fs-heading;
-        font-weight: 600;
-        color: Theme.label;
+// A number with what it counts.
+component Count {
+    in property <int> value;
+    in property <bool> idle;
+    in property <string> label;
+    width: (root.parent-width - 4px) / 3;
+    in property <length> parent-width;
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 8px;
+        padding-top: 9px;
+        padding-bottom: 10px;
+        if root.idle: Text { text: "-"; font-size: 21px * (Theme.fs-body / 14px); color: Material.ink2; }
+        if !root.idle: RollingNumber { value: root.value; label: root.label; font-size: 21px * (Theme.fs-body / 14px); color: Material.ink; }
+        Text { text: root.label; font-size: Theme.fs-sub; color: Material.ink2; wrap: word-wrap; }
     }
 }
 
@@ -205,7 +118,7 @@ component TcpHealthRow inherits Row {
     subtitle: root.item.problem != "" ? root.item.problem
         : root.item.value == "?" ? Lang.t("Không đọc được trên Windows này", "Could not be read on this Windows")
         : Lang.t("Đúng mặc định của Windows", "Matches the Windows default");
-    Badge {
+    Tag {
         text: root.item.value;
         tone: root.item.value == "?" ? BadgeTone.neutral : root.item.problem != "" ? BadgeTone.warning : BadgeTone.success;
     }
@@ -217,43 +130,18 @@ export component MainWindow inherits Window {
     no-frame: true;
     default-font-family: Theme.font;
     background: transparent;
-    preferred-width: max(920px, root.min-width-px * 1px);
-    preferred-height: 640px;
+    preferred-width: max(560px, root.min-width-px * 1px);
+    preferred-height: 660px;
     min-width: root.min-width-px * 1px;
     min-height: root.min-height-px * 1px;
-    // Narrowest window that keeps a full IPv6 address on one line in the
-    // Home Network card: sidebar, page gutters, the left card column at
-    // `home-left-min`, the gap, and the right column at `net-card-min`.
-    // With a larger Windows text size the Overview cards stack in one column
-    // (see `cards`), so only the Network card alone has to fit; at 100% the
-    // two columns still fit side by side as before.
-    out property <float> min-width-px: max(760px, root.side-w + 2 * Theme.sp-6
-        + max(root.home-left-min + Theme.sp-3 + root.net-card-base, root.net-card-min)) / 1px;
-    out property <float> min-height-px: 540;
-    // Measured, not fixed, so it follows the font: the widest IPv6 the card
-    // can show is a global address (2000::/3) with eight four-digit groups of
-    // the widest hex glyphs, plus the card's padding, icon, gaps and the
-    // refresh glyph (SummaryCard layout), plus 2px for rounding.
-    property <length> home-left-min: 240px;
-    property <length> net-card-min: max(net6-digits.preferred-width, net6-letters.preferred-width)
-        + 2 * Theme.sp-4 + 20px + 2 * Theme.sp-3 + net-refresh.preferred-width + 2px;
-    net6-digits := Text { visible: false; text: "IPv6 2444:4444:4444:4444:4444:4444:4444:4444"; font-size: Theme.fs-sub; }
-    net6-letters := Text { visible: false; text: "IPv6 2ddd:dddd:dddd:dddd:dddd:dddd:dddd:dddd"; font-size: Theme.fs-sub; }
-    net-refresh := Text { visible: false; text: "↻"; font-size: Theme.fs-title; }
-    // The same card at 100% text size, for the two-column minimum.
-    property <float> text-scale: clamp(Theme.text-scale, 1.0, 2.25);
-    property <length> net-card-base: max(net6-digits-base.preferred-width, net6-letters-base.preferred-width)
-        + 2 * Theme.sp-4 + 20px + 2 * Theme.sp-3 + net-refresh-base.preferred-width + 2px;
-    net6-digits-base := Text { visible: false; text: net6-digits.text; font-size: Theme.fs-sub / root.text-scale; }
-    net6-letters-base := Text { visible: false; text: net6-letters.text; font-size: Theme.fs-sub / root.text-scale; }
-    net-refresh-base := Text { visible: false; text: net-refresh.text; font-size: Theme.fs-title / root.text-scale; }
-    // Home's column: wide enough for the Network card at any text size.
-    property <length> home-column: max(Theme.content-max, root.net-card-min);
+    // The pages need 500px at 100% text and grow with Windows' "Text size".
+    out property <float> min-width-px: 500 * clamp(Theme.text-scale, 1.0, 1.5);
+    out property <float> min-height-px: 480;
 
     // One frame value drives all kit surfaces, including the non-native fallback.
     in property <WindowFrame> frame: {
-        active: true, resizable: true, minimize: true, maximize: true,
-        radius: Theme.r-window, caption-height: 52px, button-width: 46px, button-height: 40px,
+        active: true, resizable: true, minimize: true, maximize: false,
+        radius: Theme.r-window, caption-height: 40px, button-width: 46px, button-height: 40px,
     };
 
     // --- Window chrome callbacks ---
@@ -481,6 +369,11 @@ export component MainWindow inherits Window {
     // Picked by the user or, on Auto, changed by Windows.
     changed english => { root.language-changed(root.english); }
     changed min-width-px => { root.min-size-changed(); }
+    // The material: 0 to 3, 4 is Christmas, offered while `season` is on.
+    in property <bool> season: false;
+    callback pick-material(int);
+    // Glass shows the desktop behind the window; see `backdrop_for` in Rust.
+    in property <bool> see-through: false;
     callback check-update();
     callback install-update();
     callback open-release-notes();
@@ -488,21 +381,17 @@ export component MainWindow inherits Window {
     callback set-check-updates(bool);
 
     in-out property <int> page: 0;
-    // Width of the sidebar column (panel 228px plus 10px insets). It widens
-    // with Windows "Text size" so the longest entry is not cut: 116px is
-    // what a row needs besides its label (insets, padding, icon, dot).
-    property <length> side-w: max(248px, nav-longest.preferred-width + 116px);
-    nav-longest := Text {
-        visible: false;
-        text: Lang.t("Chặn quảng cáo", "Appearance");
-        font-size: Theme.fs-body;
-        font-weight: 600;
-    }
+    // The row that was pressed is gone with its page; keys go to the new one.
+    changed page => { content.focus(); }
+    // Where "Back" leads: the license and the look belong to Settings.
+    property <int> parent-page: root.page == 5 || root.page == 6 ? 1 : 0;
     property <[string]> page-titles: [
-        Lang.t("Trang chính", "Home"), Lang.t("Chung", "General"), "Engine", "TCP", "DNS",
+        "Yeager", Lang.t("Cài đặt", "Settings"), "Engine", "TCP", "DNS",
         Lang.t("Giao diện", "Appearance"), Lang.t("Giấy phép", "License"), Lang.t("Chặn quảng cáo", "Ad blocking"),
         Lang.t("Trang không vào được", "Site won't open"),
     ];
+    // Height of the row with Back and the page's title; Home has none.
+    property <length> header: root.page == 0 ? 0px : 40px + Theme.line-grow;
     // 5216 as "5.216" in Vietnamese and "5,216" in English.
     pure function pad3(n: int) -> string { return n < 10 ? "00" + n : n < 100 ? "0" + n : "" + n; }
     pure function grouped(n: int) -> string {
@@ -514,6 +403,10 @@ export component MainWindow inherits Window {
         if (m < 1000) { return m + sep + root.pad3(mod(k, 1000)) + sep + root.pad3(mod(n, 1000)); }
         return floor(m / 1000) + sep + root.pad3(mod(m, 1000)) + sep + root.pad3(mod(k, 1000)) + sep + root.pad3(mod(n, 1000));
     }
+    // The kit's own fields, dialogs and rings take the material's colour.
+    property <color> dye: Material.fill;
+    changed dye => { Theme.accent = root.dye; }
+
     // Status changes from Rust show as a short toast instead of a footer.
     changed log => { toast.shown = true; }
 
@@ -541,276 +434,182 @@ export component MainWindow inherits Window {
         // above the content column, and the caption buttons stay right.
         // Everything inside frame.caption-height is drag surface.
         area := Rectangle {
-            // --- Sidebar --- (its empty areas drag the window)
-            menu := SidebarMenu {
-                x: 0px;
-                y: 0px;
-                width: root.side-w;
-                height: parent.height;
-                drag => { root.drag-window(); }
-
-                // Brand: logo and name. Sits in the drag strip, so it is not
-                // a button; "Home" below opens page 0. The version sits at
-                // the foot of the sidebar.
-                HorizontalLayout {
-                    height: 48px;
-                    padding-left: 6px;
-                    spacing: 12px;
-                    VerticalLayout {
-                        alignment: center;
-                        BrandMark { width: 40px; height: 40px; }
-                    }
-                    Text {
-                        text: "Yeager";
-                        font-size: 22px;
-                        font-weight: 700;
-                        color: Theme.label;
-                        vertical-alignment: center;
-                    }
-                }
-                Rectangle { height: 10px; }
-
-                SidebarMenuItem {
-                    text: Lang.t("Trang chính", "Home");
-                    icon: Cino.pack-home;
-                    selected: root.page == 0 || root.page == 8;
-                    dot: root.engine-active ? Theme.success : transparent;
-                    clicked => { root.page = 0; }
-                }
-                SidebarSection { text: Lang.t("Bảo vệ", "Protection"); }
-                SidebarMenuItem { text: "Engine"; icon: Cino.pack-shield; selected: root.page == 2; clicked => { root.page = 2; } }
-                SidebarMenuItem { text: "TCP"; icon: Cino.pack-bolt; selected: root.page == 3; clicked => { root.page = 3; } }
-                SidebarMenuItem { text: "DNS"; icon: Cino.pack-globe; selected: root.page == 4; clicked => { root.page = 4; } }
-                SidebarMenuItem {
-                    text: Lang.t("Chặn quảng cáo", "Ad blocking");
-                    icon: Cino.pack-block;
-                    selected: root.page == 7;
-                    dot: root.blocking ? Theme.success : transparent;
-                    clicked => { root.page = 7; }
-                }
-                SidebarSection { text: Lang.t("Ứng dụng", "App"); }
-                SidebarMenuItem { text: Lang.t("Chung", "General"); icon: Cino.settings; selected: root.page == 1 || root.page == 6; clicked => { root.page = 1; } }
-                SidebarMenuItem { text: Lang.t("Giao diện", "Appearance"); icon: Cino.theme; selected: root.page == 5; clicked => { root.page = 5; } }
-
-                // Empty space drags the window.
-                Rectangle {
-                    TouchArea {
-                        pointer-event(event) => {
-                            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
-                                root.drag-window();
-                            }
-                        }
-                    }
-                }
-
-                // A newer version is out: one click offers it.
-                Rectangle {
-                    visible: root.update-version != "";
-                    height: self.visible ? 34px + Theme.line-grow : 0px;
-                    border-radius: Theme.r-control;
-                    background: update-ta.has-hover ? Theme.success.transparentize(0.75) : Theme.success.transparentize(0.85);
-                    HorizontalLayout {
-                        padding-left: 12px;
-                        Text {
-                            text: Lang.t("↑ Có bản ", "↑ Version ") + root.update-version + Lang.t("", " is out");
-                            vertical-alignment: center;
-                            font-size: Theme.fs-sub;
-                            font-weight: 600;
-                            color: Theme.success-text;
-                        }
-                    }
-                    accessible-role: button;
-                    accessible-label: Lang.t("Có bản mới ", "New version ") + root.update-version;
-                    accessible-action-default => { root.forget-opener(); root.update-dialog = 1; }
-                    update-ta := TouchArea { clicked => { root.forget-opener(); root.update-dialog = 1; } }
-                }
-
-                // Foot: the version, quiet, below everything else. The author is on
-                // the General page.
-                HorizontalLayout {
-                    height: 28px + Theme.line-grow;
-                    padding-left: 12px;
-                    padding-top: 6px;
-                    Text {
-                        text: root.version == "" ? "" : Lang.t("Phiên bản ", "Version ") + root.version;
-                        font-size: Theme.fs-caption;
-                        color: Theme.label2;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-                }
+            MaterialGround {
+                width: 100%;
+                height: 100%;
+                see-through: root.see-through;
+                foot: 0px;
             }
 
             // --- Content ---
-            content := Rectangle {
-                x: root.side-w;
+            // Esc goes back one page; a sheet or dialog takes it first.
+            content := FocusScope {
+                x: 0px;
                 y: root.frame.caption-height;
-                width: parent.width - root.side-w;
+                width: parent.width;
                 height: parent.height - root.frame.caption-height;
-                        // Page 0: Trang chính
+                focus-on-click: false;
+                focus-on-tab-navigation: false;
+                key-pressed(event) => {
+                    if (event.text == Key.Escape && root.page != 0) {
+                        root.page = root.parent-page;
+                        return accept;
+                    }
+                    reject
+                }
+                // Back lives here and not in the title row: on Windows that whole
+                // row drags the window, whatever lies on it.
+                if root.page != 0: HorizontalLayout {
+                    x: 16px;
+                    y: 0px;
+                    height: root.header;
+                    spacing: 6px;
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: center;
+                        BackKey {
+                            label: Lang.t("Quay lại", "Back");
+                            icon: Fluent.chevron-left;
+                            clicked => { root.page = root.parent-page; }
+                        }
+                    }
+                    Text {
+                        text: root.page-titles[root.page];
+                        font-size: Theme.fs-title;
+                        font-weight: 600;
+                        color: Material.ink;
+                        vertical-alignment: center;
+                        accessible-role: text;
+                    }
+                }
+                Rectangle {
+                    y: root.header;
+                    width: parent.width;
+                    height: parent.height - root.header;
+                        // Page 0: Home. The scene says whether Yeager works,
+                        // the rows say how, each with its value.
                         if root.page == 0: Page {
                             width: parent.width;
                             height: parent.height;
-                            top-inset: Theme.sp-3;
-                            column-max: root.home-column;
+                            top-inset: 2px;
                             VerticalLayout {
-                                spacing: Theme.sp-4;
-                                // Hero: the one switch that matters, its state
-                                // and the three facts that explain it.
-                                Rectangle {
-                                    background: Theme.group;
-                                    border-radius: Theme.r-hero;
-                                    border-width: 1px;
-                                    border-color: root.engine-active ? Theme.accent-fill.transparentize(0.6) : Theme.separator;
-                                    HorizontalLayout {
-                                        padding: Theme.sp-6;
-                                        padding-left: Theme.sp-4;
-                                        spacing: Theme.sp-4;
-                                        VerticalLayout {
-                                            alignment: center;
-                                            PowerButton {
-                                                label: "Yeager";
-                                                active: root.engine-active;
+                                spacing: Theme.sp-3;
+                                stage := MaterialSurface {
+                                    seed: 3;
+                                    height: max(236px, hero.preferred-height);
+                                    WallScene {
+                                        width: 100%;
+                                        height: 100%;
+                                        on: root.engine-active;
+                                        watching: root.transport-profile == 3;
+                                        flip => {
+                                            Material.touched(root.engine-active ? 3 : 2);
+                                            root.toggle-engine(!root.engine-active);
+                                        }
+                                    }
+                                    hero := VerticalLayout {
+                                        x: 0px;
+                                        width: max(200px, parent.width * 0.41);
+                                        height: 100%;
+                                        padding: 20px;
+                                        spacing: 6px;
+                                        Text {
+                                            text: root.paused-left != "" ? Lang.t("Đang tạm dừng", "Paused")
+                                                : root.engine-active ? Lang.t("Đang bật", "On") : Lang.t("Đang tắt", "Off");
+                                            font-size: 30px * (Theme.fs-body / 14px);
+                                            font-weight: 500;
+                                            letter-spacing: -0.8px;
+                                            color: Material.ink;
+                                            accessible-role: text;
+                                            accessible-label: "Yeager. " + self.text;
+                                            accessible-live-region: polite;
+                                        }
+                                        Text {
+                                            text: root.paused-left != "" ? Lang.t("Tự bật lại sau ", "Back on in ") + root.paused-left
+                                                : root.engine-active && root.transport-profile == 3 ? Lang.t("Chỉ quan sát, không sửa kết nối", "Only watching, connections are left as they are")
+                                                : root.engine-active ? Lang.t("Kết nối đi vòng qua chỗ mạng chen vào", "Connections get past network interference")
+                                                : Lang.t("Mạng có thể chen vào kết nối của bạn", "The network can interfere with your connections");
+                                            font-size: Theme.fs-body;
+                                            line-height-factor: Theme.lh-body;
+                                            color: Material.ink2;
+                                            wrap: word-wrap;
+                                        }
+                                        Rectangle { vertical-stretch: 1; min-height: 12px; }
+                                        HorizontalLayout {
+                                            alignment: start;
+                                            PillButton {
+                                                text: root.engine-active ? Lang.t("Tắt", "Turn off") : root.paused-left != "" ? Lang.t("Bật ngay", "Turn on now") : Lang.t("Bật Yeager", "Turn on");
+                                                primary: !root.engine-active;
                                                 clicked => { root.toggle-engine(!root.engine-active); }
                                             }
                                         }
-                                        VerticalLayout {
-                                            alignment: center;
-                                            spacing: Theme.sp-2;
-                                            Text {
-                                                text: root.paused-left != "" ? Lang.t("Yeager đang tạm dừng", "Yeager is paused")
-                                                    : root.engine-active ? Lang.t("Yeager đang bật", "Yeager is on") : Lang.t("Yeager đang tắt", "Yeager is off");
-                                                font-size: Theme.fs-page;
-                                                font-weight: 700;
-                                                color: Theme.label;
-                                            }
-                                            Text {
-                                                text: root.paused-left != ""
-                                                    ? Lang.t("Tự bật lại sau ", "Comes back on in ") + root.paused-left + Lang.t(". Bấm nút để bật ngay", ". Press the button to turn it on now")
-                                                    : root.engine-active && root.transport-profile == 3
-                                                    ? Lang.t("Chỉ quan sát và đếm, không can thiệp vào kết nối", "Only watching and counting, connections are left as they are")
-                                                    : root.engine-active
-                                                    ? Lang.t("Đang ổn định kết nối với chế độ ", "Stabilising connections in ") + root.profile-name + Lang.t("", " mode")
-                                                    : Lang.t("Bấm nút để bật. DNS mã hóa sẽ bật trước", "Press the button to turn it on. Encrypted DNS comes on first");
-                                                font-size: Theme.fs-sub;
-                                                line-height-factor: Theme.lh-sub;
-                                                color: Theme.label2;
-                                                wrap: word-wrap;
-                                            }
-                                            HeroChips {
-                                                isp: root.isp;
-                                                live: root.engine-active;
-                                                dns: root.doh-enabled ? root.doh-name : Lang.t("DNS mã hóa đang tắt", "Encrypted DNS is off");
-                                                dns-muted: !root.doh-enabled;
-                                                ping: root.doh-enabled && root.dns-ping != "…" && root.dns-ping != "" ? "DNS " + root.dns-ping : "";
-                                                block: root.blocking ? Lang.t("Chặn quảng cáo · ", "Ad blocking · ") + root.blocklist-options[root.blocklist-index]
-                                                    : root.doh-enabled && root.blocklist-enabled ? Lang.t("Chưa chặn quảng cáo", "Not blocking ads") : "";
-                                            }
+                                    }
+                                }
+
+                                MaterialSurface {
+                                    seed: 5;
+                                    height: rows.preferred-height;
+                                    rows := VerticalLayout {
+                                        height: self.preferred-height;
+                                        if root.update-version != "": MaterialRow {
+                                            icon: Fluent.download;
+                                            text: Lang.t("Đã có bản ", "Version ") + root.update-version + Lang.t("", " is out");
+                                            value: Lang.t("Cập nhật", "Update");
+                                            clicked => { root.forget-opener(); root.update-dialog = 1; }
                                         }
-                                    }
-                                }
-
-                                stats := HorizontalLayout {
-                                    spacing: Theme.sp-3;
-                                    property <length> cell: (self.width - 2 * Theme.sp-3) / 3;
-                                    StatTile {
-                                        width: stats.cell;
-                                        value: root.engine-active ? root.grouped(root.stats-stabilized) : "-";
-                                        idle: !root.engine-active;
-                                        label: Lang.t("Kết nối đã ổn định", "Connections stabilised");
-                                    }
-                                    StatTile {
-                                        width: stats.cell;
-                                        value: root.engine-active ? root.grouped(root.stats-rst-silenced) : "-";
-                                        idle: !root.engine-active;
-                                        label: Lang.t("Lần ngắt bất thường đã chặn", "Abnormal resets blocked");
-                                    }
-                                    StatTile {
-                                        width: stats.cell;
-                                        value: root.engine-active ? root.grouped(root.stats-untouched) : "-";
-                                        idle: !root.engine-active;
-                                        label: Lang.t("Kết nối đi thẳng", "Passed straight through");
-                                    }
-                                }
-
-                                GroupHeading { text: Lang.t("Tổng quan", "Overview"); }
-                                cards := VerticalLayout {
-                                    spacing: Theme.sp-3;
-                                    // Two columns while both fit: the right column is at
-                                    // least as wide as the Network card needs for a full
-                                    // IPv6 on one line, the left column takes the rest but
-                                    // no less than home-left-min. With a larger Windows
-                                    // text size they no longer fit, and the cards stack in
-                                    // one column at full width.
-                                    property <bool> stacked: self.width < root.home-left-min + Theme.sp-3 + root.net-card-min;
-                                    property <length> right: max(root.net-card-min, (self.width - Theme.sp-3) / 2);
-                                    property <length> left: self.width - Theme.sp-3 - self.right;
-                                    Rectangle {
-                                        height: cards.stacked
-                                            ? card-engine.preferred-height + Theme.sp-3 + card-dns.preferred-height
-                                            : max(card-engine.preferred-height, card-dns.preferred-height);
-                                        card-engine := SummaryCard {
-                                            x: 0px;
-                                            y: 0px;
-                                            width: cards.stacked ? parent.width : cards.left;
-                                            height: cards.stacked ? self.preferred-height : parent.height;
-                                            icon: Cino.pack-shield;
-                                            title: "Engine";
-                                            detail: (root.scope == 0 ? Lang.t("Tất cả kết nối", "All connections") : Lang.t(root.hosts.length + " tên miền", root.hosts.length + (root.hosts.length == 1 ? " domain" : " domains"))) + " · " + root.profile-name;
-                                            badge: root.game-protection ? Lang.t("Tương thích bật", "Compatibility on") : Lang.t("Tương thích tắt", "Compatibility off");
-                                            badge-tone: root.game-protection ? BadgeTone.success : BadgeTone.neutral;
+                                        MaterialRow {
+                                            icon: Fluent.shield;
+                                            text: "Engine";
+                                            value: root.profile-name + (root.scope == 1 ? " · " + Lang.t(root.hosts.length + " tên miền", root.hosts.length + (root.hosts.length == 1 ? " domain" : " domains")) : "");
                                             clicked => { root.page = 2; }
                                         }
-                                        card-dns := SummaryCard {
-                                            x: cards.stacked ? 0px : cards.left + Theme.sp-3;
-                                            y: cards.stacked ? card-engine.height + Theme.sp-3 : 0px;
-                                            width: cards.stacked ? parent.width : cards.right;
-                                            height: cards.stacked ? self.preferred-height : parent.height;
-                                            icon: Cino.pack-globe;
-                                            title: "DNS";
-                                            detail: root.doh-enabled
+                                        MaterialRow {
+                                            icon: Fluent.globe;
+                                            seed: 5;
+                                            text: "DNS";
+                                            value: root.doh-enabled
                                                 ? root.doh-name + (root.dns-ping != "…" && root.dns-ping != "" ? " · " + root.dns-ping : "")
-                                                : Lang.t("DNS mã hóa đang tắt", "Encrypted DNS is off");
-                                            badge: root.dns-split-enabled ? Lang.t("Tách DNS nội bộ bật", "Split DNS on") : Lang.t("Tách DNS nội bộ tắt", "Split DNS off");
-                                            badge-tone: root.dns-split-enabled && root.doh-enabled ? BadgeTone.success : BadgeTone.neutral;
+                                                : Lang.t("Chưa mã hóa", "Not encrypted");
                                             clicked => { root.page = 4; }
                                         }
-                                    }
-                                    Rectangle {
-                                        height: cards.stacked
-                                            ? card-tcp.preferred-height + Theme.sp-3 + card-net.preferred-height
-                                            : max(card-tcp.preferred-height, card-net.preferred-height);
-                                        card-tcp := SummaryCard {
-                                            x: 0px;
-                                            y: 0px;
-                                            width: cards.stacked ? parent.width : cards.left;
-                                            height: cards.stacked ? self.preferred-height : parent.height;
-                                            icon: Cino.pack-bolt;
-                                            title: "TCP";
-                                            detail: root.congestion.to-uppercase() + " · " + (root.low-latency ? Lang.t("Độ trễ thấp bật", "Low latency on") : Lang.t("Độ trễ thấp tắt", "Low latency off"));
-                                            badge: root.tcp-enabled ? Lang.t("Đang tối ưu", "Tuned") : Lang.t("Mặc định Windows", "Windows default");
-                                            badge-tone: root.tcp-enabled ? BadgeTone.success : BadgeTone.neutral;
+                                        MaterialRow {
+                                            icon: Art.block;
+                                            seed: 6;
+                                            text: Lang.t("Chặn quảng cáo", "Ad blocking");
+                                            value: root.blocking ? root.blocklist-options[root.blocklist-index] : Lang.t("Tắt", "Off");
+                                            clicked => { root.page = 7; }
+                                        }
+                                        MaterialRow {
+                                            icon: Fluent.flash;
+                                            seed: 7;
+                                            text: "TCP";
+                                            value: root.tcp-enabled ? root.congestion.to-uppercase() : Lang.t("Mặc định Windows", "Windows default");
                                             clicked => { root.page = 3; }
                                         }
-                                        card-net := SummaryCard {
-                                            x: cards.stacked ? 0px : cards.left + Theme.sp-3;
-                                            y: cards.stacked ? card-tcp.height + Theme.sp-3 : 0px;
-                                            width: cards.stacked ? parent.width : cards.right;
-                                            height: cards.stacked ? self.preferred-height : parent.height;
-                                            icon: Cino.pack-network;
-                                            title: Lang.t("Mạng", "Network");
-                                            detail: "IPv4 " + root.net-public4 + "\nIPv6 " + root.net-public6;
-                                            badge: root.net-busy ? Lang.t("Đang kiểm tra…", "Checking…") : "";
-                                            trailing: "↻";
-                                            clicked => { if (!root.net-busy) { root.refresh-network(); } }
+                                        MaterialRow {
+                                            icon: Fluent.search;
+                                            seed: 8;
+                                            text: Lang.t("Trang không vào được?", "Site won't open?");
+                                            clicked => { root.page = 8; }
+                                        }
+                                        MaterialRow {
+                                            icon: Fluent.settings;
+                                            text: Lang.t("Cài đặt", "Settings");
+                                            rule: false;
+                                            clicked => { root.page = 1; }
                                         }
                                     }
                                 }
-                                GroupBox {
-                                    ValueRow {
-                                        title: Lang.t("Trang không vào được?", "Site won't open?");
-                                        subtitle: Lang.t("Tìm xem trang bị chặn ở đâu và cách sửa", "Finds where it is blocked and how to fix it");
-                                        clicked => { root.page = 8; }
+
+                                MaterialSurface {
+                                    seed: 8;
+                                    height: counts.preferred-height;
+                                    counts := HorizontalLayout {
+                                        height: self.preferred-height;
+                                        padding-left: 4px;
+                                        Count { parent-width: counts.width; value: root.stats-stabilized; idle: !root.engine-active; label: Lang.t("Đã giữ ổn định", "Kept steady"); }
+                                        Count { parent-width: counts.width; value: root.stats-rst-silenced; idle: !root.engine-active; label: Lang.t("Lần ngắt đã chặn", "Resets blocked"); }
+                                        Count { parent-width: counts.width; value: root.stats-untouched; idle: !root.engine-active; label: Lang.t("Đi thẳng", "Straight through"); }
                                     }
                                 }
                             }
@@ -829,7 +628,7 @@ export component MainWindow inherits Window {
                                     HorizontalLayout {
                                         padding: Theme.sp-4;
                                         spacing: Theme.sp-2;
-                                        TextField {
+                                        Field {
                                             label: Lang.t("Tên trang", "Site");
                                             placeholder: "example.com";
                                             enabled: !root.site-busy;
@@ -858,14 +657,14 @@ export component MainWindow inherits Window {
                                             Text {
                                                 text: root.site-title;
                                                 font-size: Theme.fs-title;
-                                                font-weight: 700;
-                                                color: root.site-ok ? Theme.success-text : Theme.label;
+                                                font-weight: 600;
+                                                color: root.site-ok ? Theme.success-text : Material.ink;
                                             }
                                         }
                                         Text {
                                             text: root.site-text;
                                             font-size: Theme.fs-body;
-                                            color: Theme.label2;
+                                            color: Material.ink2;
                                             wrap: word-wrap;
                                         }
                                         if root.site-fix-label != "": HorizontalLayout {
@@ -883,7 +682,7 @@ export component MainWindow inherits Window {
                                     text: Lang.t("Yeager mở trang như trình duyệt, thử lại vài cách nếu kết nối bị cắt, và không gửi tên trang đi đâu khác.", "Yeager opens the site as a browser would, tries a few ways if the connection is cut, and sends its name nowhere else.");
                                     font-size: Theme.fs-caption;
                                     line-height-factor: Theme.lh-sub;
-                                    color: Theme.label2;
+                                    color: Material.ink2;
                                     wrap: word-wrap;
                                 }
                             }
@@ -897,6 +696,13 @@ export component MainWindow inherits Window {
                             description: Lang.t("Khởi động, cập nhật, mạng và thông tin ứng dụng", "Startup, updates, network and app info");
                             VerticalLayout {
                                 spacing: Theme.sp-6;
+                                GroupBox {
+                                    ValueRow {
+                                        title: Lang.t("Giao diện", "Appearance");
+                                        value: Material.kind == 4 ? Material.season-name : Material.names[Material.kind];
+                                        clicked => { root.page = 5; }
+                                    }
+                                }
                                 GroupBox {
                                     title: Lang.t("Khởi động", "Startup");
                                     ToggleRow {
@@ -943,6 +749,8 @@ export component MainWindow inherits Window {
                                 }
                                 GroupBox {
                                     title: Lang.t("Mạng", "Network");
+                                    if root.isp != "": AddressRow { title: Lang.t("Nhà mạng", "Provider"); value: root.isp; }
+                                    if root.isp != "": RowSeparator { }
                                     AddressRow { title: Lang.t("IPv4 nội bộ", "Local IPv4"); value: root.net-local4; }
                                     RowSeparator { }
                                     AddressRow { title: Lang.t("IPv4 công cộng", "Public IPv4"); value: root.net-public4; }
@@ -996,27 +804,27 @@ export component MainWindow inherits Window {
                                         spacing: Theme.sp-1;
                                         HorizontalLayout {
                                             alignment: center;
-                                            BrandMark { width: 72px; height: 72px; }
+                                            Wing { width: 80px; height: 80px; }
                                         }
                                         Rectangle { height: Theme.sp-2; }
                                         Text {
                                             text: "Yeager";
                                             font-size: Theme.fs-page;
-                                            font-weight: 700;
-                                            color: Theme.label;
+                                            font-weight: 600;
+                                            color: Material.ink;
                                             horizontal-alignment: center;
                                         }
                                         Text {
                                             text: root.version == "" ? "" : Lang.t("Phiên bản ", "Version ") + root.version;
                                             font-size: Theme.fs-sub;
-                                            color: Theme.label2;
+                                            color: Material.ink2;
                                             horizontal-alignment: center;
                                         }
                                         Rectangle { height: Theme.sp-2; }
                                         Text {
                                             text: Lang.t("Internet mượt và thông thoáng hơn trên Windows 11, chỉ với một nút bấm.", "A smoother, more open Internet on Windows 11, in one switch.");
                                             font-size: Theme.fs-body;
-                                            color: Theme.label;
+                                            color: Material.ink;
                                             horizontal-alignment: center;
                                             wrap: word-wrap;
                                         }
@@ -1024,7 +832,7 @@ export component MainWindow inherits Window {
                                         Text {
                                             text: Lang.t("Phát triển bởi Cino", "Made by Cino");
                                             font-size: Theme.fs-caption;
-                                            color: Theme.label2;
+                                            color: Material.ink2;
                                             horizontal-alignment: center;
                                         }
                                     }
@@ -1060,16 +868,13 @@ export component MainWindow inherits Window {
                             top-inset: Theme.sp-1;
                             description: root.license-label;
                             VerticalLayout {
-                                Rectangle {
-                                    background: Theme.group;
-                                    border-radius: Theme.r-group;
-                                    border-width: 1px;
-                                    border-color: Theme.separator;
-                                    VerticalLayout {
+                                MaterialSurface {
+                                    height: lic.preferred-height;                                    lic := VerticalLayout {
+                                        height: self.preferred-height;
                                         padding: Theme.sp-6;
                                         Text {
                                             text: root.license-text;
-                                            color: Theme.label2;
+                                            color: Material.ink2;
                                             font-size: Theme.fs-sub;
                                             wrap: word-wrap;
                                         }
@@ -1205,7 +1010,7 @@ export component MainWindow inherits Window {
                                         title: Lang.t("Kết nối đã ổn định", "Connections stabilised");
                                         Text {
                                             text: root.grouped(root.stats-stabilized);
-                                            color: Theme.label2;
+                                            color: Material.ink2;
                                             font-size: Theme.fs-body;
                                             font-weight: 500;
                                             vertical-alignment: center;
@@ -1216,7 +1021,7 @@ export component MainWindow inherits Window {
                                         title: Lang.t("Lần ngắt bất thường đã chặn", "Abnormal resets blocked");
                                         Text {
                                             text: root.grouped(root.stats-rst-silenced);
-                                            color: Theme.label2;
+                                            color: Material.ink2;
                                             font-size: Theme.fs-body;
                                             font-weight: 500;
                                             vertical-alignment: center;
@@ -1228,7 +1033,7 @@ export component MainWindow inherits Window {
                                         subtitle: Lang.t("Theo chế độ tương thích, tên miền bỏ qua và DNS mã hóa", "By compatibility mode, skipped domains and encrypted DNS");
                                         Text {
                                             text: root.grouped(root.stats-untouched);
-                                            color: Theme.label2;
+                                            color: Material.ink2;
                                             font-size: Theme.fs-body;
                                             font-weight: 500;
                                             vertical-alignment: center;
@@ -1384,7 +1189,7 @@ export component MainWindow inherits Window {
                                         subtitle: root.diag-grade-text;
                                         // A or B: calls and games stay smooth while uploading;
                                         // C and worse: the router needs SQM or QoS.
-                                        Badge {
+                                        Tag {
                                             text: Lang.t("Hạng ", "Grade ") + root.diag-grade;
                                             tone: root.diag-grade == "A" || root.diag-grade == "B" ? BadgeTone.success
                                                 : root.diag-grade == "C" ? BadgeTone.warning
@@ -1583,7 +1388,7 @@ export component MainWindow inherits Window {
                                     spacing: Theme.sp-2;
                                     HorizontalLayout {
                                         spacing: Theme.sp-2;
-                                        TextField {
+                                        Field {
                                             label: Lang.t("Địa chỉ DoH", "DoH address");
                                             placeholder: "https://dns.nextdns.io/abc123";
                                             enabled: !root.custom-dns-busy;
@@ -1605,7 +1410,7 @@ export component MainWindow inherits Window {
                                     Text {
                                         text: root.custom-dns-error != "" ? root.custom-dns-error : Lang.t("Yeager thử máy chủ trước khi dùng.", "Yeager tests the server before using it.");
                                         font-size: Theme.fs-caption;
-                                        color: root.custom-dns-error != "" ? Theme.label : Theme.label2;
+                                        color: root.custom-dns-error != "" ? Material.ink : Material.ink2;
                                         wrap: word-wrap;
                                         accessible-role: text;
                                         accessible-label: self.text;
@@ -1641,13 +1446,13 @@ export component MainWindow inherits Window {
                                 if root.split-deferral-banner: Row {
                                     title: Lang.t("Đang nhường cho DNS của VPN", "Deferring to the VPN's DNS");
                                     subtitle: Lang.t("VPN đang giữ toàn bộ DNS. Yeager chờ đến khi nó nhả ra", "A VPN holds all DNS. Yeager waits until it lets go");
-                                    Badge { text: Lang.t("Tạm nhường", "Deferred"); tone: BadgeTone.warning; }
+                                    Tag { text: Lang.t("Tạm nhường", "Deferred"); tone: BadgeTone.warning; }
                                 }
                                 if root.split-deferral-banner: RowSeparator { }
                                 if root.split-stub-less && root.dns-split-enabled: Row {
                                     title: Lang.t("Bộ nhớ đệm chưa chạy (cổng 53 bận)", "Cache not running (port 53 busy)");
                                     subtitle: Lang.t("Đang dùng DoH của Windows, tạm chưa tách DNS. VPN vẫn giữ nguyên", "Using Windows' DoH, splitting is paused. VPNs stay as they are");
-                                    Badge { text: Lang.t("Tạm ngưng", "Paused"); tone: BadgeTone.warning; }
+                                    Tag { text: Lang.t("Tạm ngưng", "Paused"); tone: BadgeTone.warning; }
                                 }
                                 if root.split-stub-less && root.dns-split-enabled: RowSeparator { }
                                 ToggleRow {
@@ -1660,12 +1465,12 @@ export component MainWindow inherits Window {
                                 Row {
                                     title: Lang.t("DNS mạng nhà (LAN)", "Home network (LAN)");
                                     subtitle: Lang.t("Tên miền nội bộ hỏi DNS của router", "Local names ask your router's DNS");
-                                    if root.split-lan-badge != "": Badge {
+                                    if root.split-lan-badge != "": Tag {
                                         text: root.split-lan-badge;
                                         tone: root.split-lan-tone == 1 ? BadgeTone.success : (root.split-lan-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
                                     }
                                     Switch {
-                                        accessible-label: Lang.t("DNS mạng nhà (LAN)", "Home network (LAN)");
+                                        label: Lang.t("DNS mạng nhà (LAN)", "Home network (LAN)");
                                         enabled: root.dns-split-enabled;
                                         checked <=> root.dns-split-lan-enabled;
                                         toggled(v) => { root.set-dns-split-lan(v); }
@@ -1676,7 +1481,7 @@ export component MainWindow inherits Window {
                                     subtitle: root.dns-lan-custom-error != ""
                                         ? root.dns-lan-custom-error
                                         : Lang.t("Để trống để tự tìm", "Leave blank to find it automatically");
-                                    TextField {
+                                    Field {
                                         label: Lang.t("Máy chủ DNS nội bộ", "LAN DNS server");
                                         width: 170px * (Theme.fs-body / 14px);
                                         enabled: root.dns-split-enabled && root.dns-split-lan-enabled;
@@ -1694,12 +1499,12 @@ export component MainWindow inherits Window {
                                 Row {
                                     title: "NetBird DNS";
                                     subtitle: Lang.t("Tên miền NetBird hỏi DNS của NetBird", "NetBird names ask NetBird's DNS");
-                                    if root.split-netbird-badge != "": Badge {
+                                    if root.split-netbird-badge != "": Tag {
                                         text: root.split-netbird-badge;
                                         tone: root.split-netbird-tone == 1 ? BadgeTone.success : (root.split-netbird-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
                                     }
                                     Switch {
-                                        accessible-label: "NetBird DNS";
+                                        label: "NetBird DNS";
                                         enabled: root.dns-split-enabled;
                                         checked <=> root.dns-split-netbird-enabled;
                                         toggled(v) => { root.set-dns-split-netbird(v); }
@@ -1709,12 +1514,12 @@ export component MainWindow inherits Window {
                                 Row {
                                     title: "Tailscale DNS";
                                     subtitle: Lang.t("Tên miền Tailscale hỏi MagicDNS", "Tailscale names ask MagicDNS");
-                                    if root.split-tailscale-badge != "": Badge {
+                                    if root.split-tailscale-badge != "": Tag {
                                         text: root.split-tailscale-badge;
                                         tone: root.split-tailscale-tone == 1 ? BadgeTone.success : (root.split-tailscale-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
                                     }
                                     Switch {
-                                        accessible-label: "Tailscale DNS";
+                                        label: "Tailscale DNS";
                                         enabled: root.dns-split-enabled;
                                         checked <=> root.dns-split-tailscale-enabled;
                                         toggled(v) => { root.set-dns-split-tailscale(v); }
@@ -1737,14 +1542,66 @@ export component MainWindow inherits Window {
                         if root.page == 5: Page {
                             width: parent.width;
                             height: parent.height;
-                            top-inset: Theme.sp-1;
-                            description: Lang.t("Chủ đề, sáng hay tối, ngôn ngữ và màu nhấn", "Theme, light or dark, language and accent color");
+                            top-inset: Theme.sp-3;
                             VerticalLayout {
                                 spacing: Theme.sp-6;
-                                AppearanceGroup {
-                                    show-frosted: true;
-                                    show-density: true;
-                                    mica-available: root.frame.native && root.frame.smooth;
+                                GroupBox {
+                                    title: Lang.t("Chất liệu", "Material");
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        padding: Theme.sp-2;
+                                        MaterialPicker {
+                                            choices: root.season
+                                                ? [{ name: Material.names[0], art: Art.wings[0] }, { name: Material.names[1], art: Art.wings[1] }, { name: Material.names[2], art: Art.wings[2] }, { name: Material.names[3], art: Art.wings[3] }, { name: Material.season-name, art: Art.wings[4] }]
+                                                : [{ name: Material.names[0], art: Art.wings[0] }, { name: Material.names[1], art: Art.wings[1] }, { name: Material.names[2], art: Art.wings[2] }, { name: Material.names[3], art: Art.wings[3] }];
+                                            current: Material.kind;
+                                            art-size: 60px;
+                                            cell: root.season ? 84px : 100px;
+                                            selected(i) => { root.pick-material(i); }
+                                        }
+                                    }
+                                }
+                                GroupBox {
+                                    title: Lang.t("Hiển thị", "Display");
+                                    Row {
+                                        title: Lang.t("Sáng hay tối", "Light or dark");
+                                        Segmented {
+                                            accessible-label: Lang.t("Sáng hay tối", "Light or dark");
+                                            options: [Lang.t("Tự động", "Auto"), Lang.t("Sáng", "Light"), Lang.t("Tối", "Dark")];
+                                            current: AppearanceEvents.auto-dark ? 0 : Theme.dark ? 2 : 1;
+                                            selected(i) => {
+                                                AppearanceEvents.auto-dark = i == 0;
+                                                if (i != 0) { Theme.dark = i == 2; }
+                                                AppearanceEvents.apply-auto();
+                                                AppearanceEvents.changed();
+                                                self.current = i;
+                                            }
+                                        }
+                                    }
+                                    RowSeparator { }
+                                    Row {
+                                        title: Lang.t("Ngôn ngữ", "Language");
+                                        Segmented {
+                                            accessible-label: Lang.t("Ngôn ngữ", "Language");
+                                            options: [Lang.t("Tự động", "Auto"), "Tiếng Việt", "English"];
+                                            min-width: 258px * (Theme.fs-body / 14px);
+                                            current: AppearanceEvents.auto-language ? 0 : Lang.english ? 2 : 1;
+                                            selected(i) => {
+                                                AppearanceEvents.auto-language = i == 0;
+                                                if (i != 0) { Lang.english = i == 2; }
+                                                AppearanceEvents.apply-auto();
+                                                AppearanceEvents.changed();
+                                                self.current = i;
+                                            }
+                                        }
+                                    }
+                                    RowSeparator { }
+                                    ToggleRow {
+                                        title: Lang.t("Mật độ gọn", "Compact density");
+                                        subtitle: Lang.t("Nút và hàng thấp hơn, màn hình chứa được nhiều hơn", "Lower buttons and rows, more fits on screen");
+                                        checked <=> Theme.compact;
+                                        toggled(v) => { AppearanceEvents.changed(); }
+                                    }
                                 }
                             }
                         }
@@ -1757,19 +1614,13 @@ export component MainWindow inherits Window {
                             description: Lang.t("Chặn quảng cáo, theo dõi và trang độc hại ngay khi tra tên miền", "Blocks ads, trackers and harmful sites at the name lookup");
                             VerticalLayout {
                                 spacing: Theme.sp-6;
-                                Rectangle {
+                                MaterialSurface {
                                     height: ab-hero.preferred-height;
-                                    border-radius: Theme.r-hero;
-                                    background: Theme.group;
-                                    border-width: 1px;
-                                    border-color: root.blocking ? Theme.accent-fill.with-alpha(0.55) : Theme.separator;
+                                    seed: 3;
                                     ab-hero := HorizontalLayout {
+                                        height: self.preferred-height;
                                         padding: Theme.sp-4;
                                         spacing: Theme.sp-4;
-                                        VerticalLayout {
-                                            alignment: center;
-                                            BlockMark { width: 56px; height: 56px; }
-                                        }
                                         VerticalLayout {
                                             alignment: center;
                                             spacing: 2px;
@@ -1781,8 +1632,8 @@ export component MainWindow inherits Window {
                                                     : root.blocklist-enabled ? Lang.t("Chưa chặn được quảng cáo", "Not blocking ads yet")
                                                     : Lang.t("Chặn quảng cáo đang tắt", "Ad blocking is off");
                                                 font-size: Theme.fs-title;
-                                                font-weight: 700;
-                                                color: Theme.label;
+                                                font-weight: 600;
+                                                color: Material.ink;
                                             }
                                             Text {
                                                 text: !root.doh-enabled ? Lang.t("Bật DNS mã hóa ở trang DNS rồi bật mục này", "Turn on encrypted DNS on the DNS page first")
@@ -1794,7 +1645,7 @@ export component MainWindow inherits Window {
                                                     : Lang.t("Dùng danh sách HaGeZi, tự cập nhật mỗi ngày", "Uses the HaGeZi lists, updated daily");
                                                 font-size: Theme.fs-sub;
                                                 line-height-factor: Theme.lh-sub;
-                                                color: Theme.label2;
+                                                color: Material.ink2;
                                                 wrap: word-wrap;
                                             }
                                         }
@@ -1808,7 +1659,7 @@ export component MainWindow inherits Window {
                                         if root.doh-enabled: VerticalLayout {
                                             alignment: center;
                                             Switch {
-                                                accessible-label: Lang.t("Chặn quảng cáo", "Ad blocking");
+                                                label: Lang.t("Chặn quảng cáo", "Ad blocking");
                                                 checked: root.blocklist-enabled;
                                                 toggled(v) => {
                                                     root.blocklist-enabled = v;
@@ -1913,17 +1764,18 @@ export component MainWindow inherits Window {
                                     text: Lang.t("Trình duyệt bật “DNS bảo mật” riêng sẽ đi vòng qua Yeager. Danh sách chặn do HaGeZi duy trì, giấy phép GPL-3.0.", "A browser with its own “secure DNS” on goes around Yeager. Blocklists maintained by HaGeZi, GPL-3.0.");
                                     font-size: Theme.fs-caption;
                                     line-height-factor: Theme.lh-sub;
-                                    color: Theme.label2;
+                                    color: Material.ink2;
                                     wrap: word-wrap;
                                 }
                             }
                         }
-                    }
+                        }
+            }
 
 
             // Status messages from Rust: a toast over the content column.
             toast := Toast {
-                x: root.side-w + (parent.width - root.side-w - self.width) / 2;
+                x: (parent.width - self.width) / 2;
                 y: parent.height - self.height - Theme.sp-6;
                 text: root.log;
                 kind: NoticeKind.info;
@@ -1935,18 +1787,23 @@ export component MainWindow inherits Window {
                 width: parent.width;
                 frame: root.frame;
                 maximized: root.maximized;
-                show-maximize: true;
-                title: root.page-titles[root.page];
-                // The license is a sub-page of General: "Chung › Giấy phép".
-                title-parent: root.page == 6 ? root.page-titles[1] : root.page == 8 ? root.page-titles[0] : "";
-                title-alignment: TextHorizontalAlignment.left;
-                title-inset: root.side-w + max(Theme.sp-6, (parent.width - root.side-w - (root.page == 0 ? root.home-column : Theme.content-max)) / 2);
-                title-size: Theme.fs-title;
-                title-weight: 700;
+                show-maximize: false;
+                title: "";
                 maximize => { root.maximize-window(); }
                 close => { root.close-window(); }
                 minimize => { root.minimize-window(); }
                 drag => { root.drag-window(); }
+            }
+            Wing { small: true; x: Theme.sp-6; y: (root.frame.caption-height - self.height) / 2; width: 20px; height: 20px; }
+            Text {
+                x: Theme.sp-6 + 28px;
+                y: 0px;
+                height: root.frame.caption-height;
+                text: "Yeager";
+                font-size: Theme.fs-body;
+                font-weight: 600;
+                color: root.frame.active ? Material.ink : Material.ink2;
+                vertical-alignment: center;
             }
         }
 
@@ -1986,7 +1843,7 @@ export component MainWindow inherits Window {
                 Text {
                     text: Lang.t("Nhập danh sách gợi ý", "Import suggestions");
                     font-size: Theme.fs-body;
-                    color: Theme.label;
+                    color: Material.ink;
                     wrap: word-wrap;
                 }
                 HorizontalLayout {
