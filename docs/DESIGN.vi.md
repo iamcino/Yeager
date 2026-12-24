@@ -99,13 +99,16 @@ yeager/
   được giữ mở chỉ đọc khi engine chạy, nên không thể bị tráo; file sai được
   thay mới, và nếu thư mục cũ không đáng tin thì dùng thư mục mới `Yeager_bin-*`.
 - Hỗ trợ 4 Cấu hình Truyền tải (`ResilienceProfile`):
-  - `Auto` (Tự động, mặc định của `start`): ClientHello có padding (trình duyệt)
-    dùng cách tách của `Fast`, phần còn lại (như Steam, ứng dụng dùng OpenSSL)
-    dùng cách tách của `Hardened`.
+  - `Auto` (Tự động, mặc định của `start`): ClientHello có extension
+    padding dùng cách tách của `Fast`, phần còn lại dùng cách tách của
+    `Hardened`. Trình duyệt có khóa hậu lượng tử không còn padding nên dùng
+    `Hardened`.
   - `Fast` (Nhanh): Phân mảnh 3 đoạn In-Order, 0ms trễ thêm, tối ưu cho Gaming và WireGuard VPN.
   - `Hardened` (Tăng cường): Phân mảnh chống can thiệp luồng (Disorder + Jitter 3.3ms..3.5ms).
   - `Observe` (Chỉ quan sát): thụ động; đếm handshake, không bỏ gói reset nào và
     gửi mọi gói tin nguyên vẹn.
+- `set_site_profiles` cho từng trang một cấu hình riêng, đứng trên cấu hình của
+  engine và Chế độ tương thích; `Observe` ở đây nghĩa là đi thẳng.
 - Levi chỉ đổi chỗ bắt đầu và kết thúc của các đoạn TCP, không bao giờ sửa nội
   dung ClientHello, vì máy chủ băm các byte đó vào bản ghi bắt tay. Mỗi đoạn tự
   tạo mang tối đa 1200 byte dữ liệu.
@@ -115,7 +118,11 @@ yeager/
   `sync_channel(256)`, loại bỏ hoàn toàn chi phí cấp phát luồng của Windows.
 - Chiều đi, bộ lọc trong kernel chỉ cho qua gói mở đầu một TLS ClientHello
   (`tcp.Payload[0] == 0x16`, `[5] == 0x01`), nên dữ liệu HTTPS thường, ACK và
-  keepalive không lên tới user space. Đường xử lý trực tiếp không cấp phát bộ
+  keepalive không lên tới user space. Bộ lọc cũng cho qua gói kết thúc giống
+  ClientHello của trình duyệt (extension GREASE rỗng hoặc PSK binder của TLS
+  1.3), vì ClientHello hậu lượng tử dài hai gói. Nếu gói đầu chưa có tên trang,
+  Levi giữ nó tối đa 5 ms (`hold.rs`), ghép hai gói rồi tách như một; không có
+  gói nào theo sau thì gói đầu được gửi nguyên vẹn. Đường xử lý trực tiếp không cấp phát bộ
   nhớ; chỉ việc giao cho worker mới sao chép gói tin.
 - Chống can thiệp: cơ chế Inbound RST Silencer bỏ các gói reset giả mạo trên
   cổng 443 trước khi tới socket ứng dụng. Chỉ xét reset của kết nối mà Levi vừa
@@ -125,7 +132,9 @@ yeager/
   chung 100.64.0.0/10, loopback, link-local, ULA) và đích IPv6 cùng /64 với
   nguồn đi thẳng.
 - Giám sát thời gian thực: công khai các atomic counters (`STATS_HANDSHAKES`,
-  `STATS_STABILIZED`, `STATS_DROPPED_RSTS`, `STATS_SERVER_RSTS_PASSED`,
+  `STATS_STABILIZED`, `STATS_DROPPED_RSTS`, `STATS_ABNORMAL_RSTS` (bị bỏ trước
+  khi máy chủ trả lời; số mà ứng dụng hiển thị), `STATS_SERVER_RSTS_PASSED`,
+  `STATS_JOINED_HELLOS`,
   `STATS_MULTI_SEGMENT_HELLOS`, `STATS_SNI_BEYOND_FIRST_SEGMENT`,
   `STATS_QUEUE_FULL`, `STATS_SEND_ERRORS`, `STATS_FAULTS`) cho giao diện người dùng.
 - Máy chủ DNS mã hóa (DoH) và danh sách dịch vụ nhạy cảm dựng sẵn luôn đi

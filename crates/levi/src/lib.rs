@@ -5,18 +5,20 @@ pub mod adaptive;
 pub mod adaptive_emit;
 mod driver;
 pub mod engine;
+pub mod hold;
 pub mod packet;
 pub mod raw;
 pub mod tls;
 
 use common::{Config, Scope};
 use engine::ResilienceEngine;
+use hold::{Holding, Ticket};
 use packet::{PacketMetadata, ParsedPacket};
 use raw::{SafeHandle, WinDivertAddress, WinDivertApi, WINDIVERT_LAYER_NETWORK};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
-use std::sync::mpsc::{sync_channel, SyncSender};
+use std::sync::mpsc::{sync_channel, Sender, SyncSender};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -34,6 +36,7 @@ struct RuntimePolicy {
     compat_mode: bool,
     target_hosts: HashSet<String>,
     custom_excluded: Vec<String>,
+    site_profiles: Vec<(String, ResilienceProfile)>,
 }
 
 static POLICY_GENERATION: AtomicUsize = AtomicUsize::new(0);
@@ -44,8 +47,9 @@ static RUNTIME_POLICY: RwLock<Option<Arc<RuntimePolicy>>> = RwLock::new(None);
 /// Uses an atomic generation counter + `RwLock<Option<Arc<RuntimePolicy>>>` so the capture thread
 /// only takes a brief read lock and performs an O(1) `Arc::clone` when the generation changes.
 pub fn update_lists(selected_hosts: &[String], custom_excluded: &[String], compat_mode: bool) {
-    let mut guard = RUNTIME_POLICY.write().unwrap();
+    let mut guard = RUNTIME_POLICY.write().unwrap_or_else(|p| p.into_inner());
     let is_hostlist = guard.as_ref().map(|p| p.is_hostlist).unwrap_or(false);
+    let site_profiles = guard.as_ref().map(|p| p.site_profiles.clone()).unwrap_or_default();
     *guard = Some(Arc::new(RuntimePolicy {
         is_hostlist,
         compat_mode,
@@ -55,20 +59,50 @@ pub fn update_lists(selected_hosts: &[String], custom_excluded: &[String], compa
             .map(|h| h.trim().to_lowercase())
             .filter(|h| !h.is_empty())
             .collect(),
+        site_profiles,
     }));
     POLICY_GENERATION.fetch_add(1, Ordering::Release);
+}
+
+/// Sites that get a profile of their own, whatever the engine's profile is.
+/// Takes effect at once and lasts until the next call, across restarts of the
+/// engine. A site listed here is always handled, also with picked domains only
+/// or when Compatibility Mode covers it.
+pub fn set_site_profiles(sites: Vec<(String, ResilienceProfile)>) {
+    let mut guard = RUNTIME_POLICY.write().unwrap_or_else(|p| p.into_inner());
+    let mut policy = guard.as_deref().cloned().unwrap_or_default();
+    policy.site_profiles = sites.into_iter().map(|(h, p)| (h.trim().to_lowercase(), p)).collect();
+    *guard = Some(Arc::new(policy));
+    POLICY_GENERATION.fetch_add(1, Ordering::Release);
+}
+
+impl RuntimePolicy {
+    /// The profile set for `sni`, the closest listed domain first.
+    fn site_profile(&self, sni: &str) -> Option<ResilienceProfile> {
+        self.site_profiles
+            .iter()
+            .filter(|(host, _)| matches_host(sni, host))
+            .max_by_key(|(host, _)| host.len())
+            .map(|(_, profile)| *profile)
+    }
 }
 
 pub static STATS_HANDSHAKES: AtomicUsize = AtomicUsize::new(0);
 pub static STATS_STABILIZED: AtomicUsize = AtomicUsize::new(0);
 pub static STATS_DROPPED_RSTS: AtomicUsize = AtomicUsize::new(0);
+/// Of the dropped RSTs, those that came before the server had answered: the
+/// sign of something between this PC and the server. The rest arrive as
+/// connections close and mean nothing.
+pub static STATS_ABNORMAL_RSTS: AtomicUsize = AtomicUsize::new(0);
 /// RSTs inside a handshake window that were let through because their
 /// TTL / Hop Limit matched the server's SYN-ACK (real server resets).
 pub static STATS_SERVER_RSTS_PASSED: AtomicUsize = AtomicUsize::new(0);
 /// ClientHellos that did not fit in one TCP segment.
 pub static STATS_MULTI_SEGMENT_HELLOS: AtomicUsize = AtomicUsize::new(0);
-/// Of those, how many had no SNI in the first segment (left untouched today).
+/// Of those, how many had no SNI in the first segment.
 pub static STATS_SNI_BEYOND_FIRST_SEGMENT: AtomicUsize = AtomicUsize::new(0);
+/// Of those, how many were joined with the rest of the ClientHello.
+pub static STATS_JOINED_HELLOS: AtomicUsize = AtomicUsize::new(0);
 /// Split jobs sent unchanged because the worker queue was full.
 pub static STATS_QUEUE_FULL: AtomicUsize = AtomicUsize::new(0);
 /// WinDivertSend failures while sending crafted segments.
@@ -665,6 +699,15 @@ impl std::str::FromStr for ResilienceProfile {
     }
 }
 
+fn profile_code(profile: ResilienceProfile) -> u8 {
+    match profile {
+        ResilienceProfile::Auto => 0,
+        ResilienceProfile::Fast => 1,
+        ResilienceProfile::Hardened => 2,
+        ResilienceProfile::Observe => 3,
+    }
+}
+
 /// Outcome of checking an inbound RST against the handshake tracker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RstVerdict {
@@ -680,8 +723,17 @@ pub enum RstVerdict {
 #[derive(Debug, Clone, Copy)]
 struct HandshakeEntry {
     at: Instant,
-    /// TTL / Hop Limit of the server's SYN-ACK for this flow, when seen.
-    server_ttl: Option<u8>,
+    /// The server's SYN-ACK for this flow, when seen.
+    syn_ack: Option<SynAck>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SynAck {
+    /// TTL / Hop Limit.
+    ttl: u8,
+    /// Sequence number of the first byte the server will send.
+    first_seq: u32,
+    at: Instant,
 }
 
 /// Tracks active outbound TLS handshakes to distinguish between:
@@ -692,8 +744,8 @@ struct HandshakeEntry {
 pub struct HandshakeTracker {
     // Key: (remote_server_ip_16, client_port)
     active: HashMap<([u8; 16], u16), HandshakeEntry>,
-    // SYN-ACK TTL seen per flow, waiting for that flow's ClientHello.
-    syn_acks: HashMap<([u8; 16], u16), (u8, Instant)>,
+    // SYN-ACK seen per flow, waiting for that flow's ClientHello.
+    syn_acks: HashMap<([u8; 16], u16), SynAck>,
     last_prune: Instant,
 }
 
@@ -706,7 +758,7 @@ impl Default for HandshakeTracker {
 impl HandshakeTracker {
     pub const HANDSHAKE_WINDOW: Duration = Duration::from_millis(3500); // 3.5 seconds
     pub const MAX_ENTRIES: usize = 512;
-    /// How long a SYN-ACK TTL is kept while waiting for the ClientHello.
+    /// How long a SYN-ACK is kept while waiting for the ClientHello.
     pub const SYN_ACK_WINDOW: Duration = Duration::from_secs(10);
     pub const MAX_SYN_ACKS: usize = 4096;
     /// Largest TTL difference still treated as "same sender" (paths may
@@ -740,15 +792,16 @@ impl HandshakeTracker {
         self.active
             .retain(|_, e| now.duration_since(e.at) < Self::HANDSHAKE_WINDOW);
         self.syn_acks
-            .retain(|_, (_, t)| now.duration_since(*t) < Self::SYN_ACK_WINDOW);
+            .retain(|_, s| now.duration_since(s.at) < Self::SYN_ACK_WINDOW);
         self.last_prune = now;
     }
 
-    /// Records the TTL / Hop Limit of an inbound SYN-ACK from `server_ip` to `client_port`.
-    pub fn record_syn_ack(&mut self, server_ip: [u8; 16], client_port: u16, ttl: u8) {
+    /// Records the TTL / Hop Limit and sequence number of an inbound SYN-ACK
+    /// from `server_ip` to `client_port`.
+    pub fn record_syn_ack(&mut self, server_ip: [u8; 16], client_port: u16, ttl: u8, seq: u32) {
         let now = Instant::now();
         self.prune(now);
-        self.syn_acks.insert((server_ip, client_port), (ttl, now));
+        self.syn_acks.insert((server_ip, client_port), SynAck { ttl, first_seq: seq.wrapping_add(1), at: now });
     }
 
     /// Records an outbound ClientHello sent to `remote_server_ip` from `client_port`.
@@ -756,12 +809,8 @@ impl HandshakeTracker {
         let now = Instant::now();
         self.prune(now);
         let key = (server_ip, client_port);
-        let server_ttl = self
-            .syn_acks
-            .remove(&key)
-            .filter(|(_, t)| now.duration_since(*t) < Self::SYN_ACK_WINDOW)
-            .map(|(ttl, _)| ttl);
-        self.active.insert(key, HandshakeEntry { at: now, server_ttl });
+        let syn_ack = self.syn_acks.remove(&key).filter(|s| now.duration_since(s.at) < Self::SYN_ACK_WINDOW);
+        self.active.insert(key, HandshakeEntry { at: now, syn_ack });
     }
 
     /// Checks whether an inbound RST from `server_ip` addressed to `client_port` arrived
@@ -783,12 +832,22 @@ impl HandshakeTracker {
         if !self.is_in_handshake_window(server_ip, client_port) {
             return RstVerdict::Pass;
         }
-        match self.active.get(&(server_ip, client_port)).and_then(|e| e.server_ttl) {
-            Some(server_ttl) if server_ttl.abs_diff(rst_ttl) <= Self::TTL_TOLERANCE => {
+        match self.active.get(&(server_ip, client_port)).and_then(|e| e.syn_ack) {
+            Some(syn_ack) if syn_ack.ttl.abs_diff(rst_ttl) <= Self::TTL_TOLERANCE => {
                 RstVerdict::PassServerTtl
             }
             _ => RstVerdict::Drop,
         }
+    }
+
+    /// Whether an RST numbered `rst_seq` came before the server sent any data.
+    /// Once it has, the numbers have moved on, so this is how a reset thrown
+    /// into the handshake differs from one that follows a closed connection.
+    pub fn is_before_answer(&self, server_ip: [u8; 16], client_port: u16, rst_seq: u32) -> bool {
+        self.active
+            .get(&(server_ip, client_port))
+            .and_then(|e| e.syn_ack)
+            .is_some_and(|s| s.first_seq == rst_seq)
     }
 }
 
@@ -810,6 +869,8 @@ struct ResilienceTask {
     meta: PacketMetadata,
     sni_split: Option<usize>,
     addr: WinDivertAddress,
+    /// The packets as captured, sent instead if splitting fails.
+    originals: Vec<(Vec<u8>, WinDivertAddress)>,
 }
 
 /// Default extraction directory (`%TEMP%\Yeager_bin`). The engine may use a
@@ -825,19 +886,32 @@ pub fn ensure_driver_extracted() -> Result<PathBuf, String> {
     driver::prepare().map(|locked| locked.dll_path)
 }
 
-/// Capture filter. Outbound: only packets that start a TLS ClientHello
-/// (record type 0x16, version 0x03xx, handshake type 0x01) so ordinary HTTPS
-/// data never leaves the kernel. Inbound: RSTs (for the silencer) and SYN-ACKs
-/// (to learn each server's TTL / Hop Limit) from port 443.
-/// `!impostor` keeps Levi's own crafted segments from being captured again.
-const CAPTURE_FILTER: &str = "(!impostor and outbound and tcp.DstPort == 443 and tcp.PayloadLength >= 40 \
+/// Capture filters, the most selective first; WinDivert gets the first one it
+/// accepts. `!impostor` keeps Levi's own crafted segments from being captured
+/// again.
+///
+/// Outbound: packets that start a TLS ClientHello (record type 0x16, version
+/// 0x03xx, handshake type 0x01), and those that end one. The end is known by
+/// its last bytes: Chromium closes the extensions with an empty GREASE one
+/// (`00 01 00`), and a resumed session with a binder of 32 or 48 bytes behind
+/// its two lengths (`00 21 20`, `00 31 30`). Ordinary HTTPS data therefore
+/// never leaves the kernel. Inbound: RSTs (for the silencer) and SYN-ACKs (to
+/// learn each server's TTL / Hop Limit) from port 443.
+const CAPTURE_FILTERS: [&str; 3] = [
+    "(!impostor and outbound and tcp.DstPort == 443 and tcp.PayloadLength > 0 and (\
+         (tcp.PayloadLength >= 40 and tcp.Payload[0] == 0x16 and tcp.Payload[1] == 0x03 and tcp.Payload[5] == 0x01) \
+         or (tcp.Payload[-1] == 0x00 and tcp.Payload[-2] == 0x01 and tcp.Payload[-3] == 0x00) \
+         or (tcp.Payload[-33] == 0x20 and tcp.Payload[-34] == 0x21 and tcp.Payload[-35] == 0x00) \
+         or (tcp.Payload[-49] == 0x30 and tcp.Payload[-50] == 0x31 and tcp.Payload[-51] == 0x00))) \
+     or (inbound and tcp.SrcPort == 443 and (tcp.Rst or (tcp.Syn and tcp.Ack)))",
+    // Without the ends: a name in the second packet goes through untouched.
+    "(!impostor and outbound and tcp.DstPort == 443 and tcp.PayloadLength >= 40 \
      and tcp.Payload[0] == 0x16 and tcp.Payload[1] == 0x03 and tcp.Payload[5] == 0x01) \
-     or (inbound and tcp.SrcPort == 443 and (tcp.Rst or (tcp.Syn and tcp.Ack)))";
-
-/// Previous, broader filter; used only if the installed WinDivert rejects
-/// payload-byte tests.
-const LEGACY_CAPTURE_FILTER: &str = "(!impostor and outbound and tcp.DstPort == 443 and tcp.PayloadLength >= 40) \
-     or (inbound and tcp.SrcPort == 443 and (tcp.Rst or (tcp.Syn and tcp.Ack)))";
+     or (inbound and tcp.SrcPort == 443 and (tcp.Rst or (tcp.Syn and tcp.Ack)))",
+    // For a WinDivert that cannot test payload bytes.
+    "(!impostor and outbound and tcp.DstPort == 443 and tcp.PayloadLength >= 40) \
+     or (inbound and tcp.SrcPort == 443 and (tcp.Rst or (tcp.Syn and tcp.Ack)))",
+];
 
 /// Serialises `start*` and `stop` so two callers can never interleave
 /// teardown and setup of the shared engine state.
@@ -881,15 +955,19 @@ pub fn start(cfg: &Config) -> Result<(), String> {
 }
 
 fn open_handle(api: &WinDivertApi) -> Result<SafeHandle, String> {
-    let mut filter = CAPTURE_FILTER;
-    let mut filter_cstr = std::ffi::CString::new(filter).map_err(|e| e.to_string())?;
-    if let Err(e) = api.check_filter(&filter_cstr, WINDIVERT_LAYER_NETWORK) {
-        // Older WinDivert without payload-byte tests: keep working with the broad filter.
-        filter = LEGACY_CAPTURE_FILTER;
-        filter_cstr = std::ffi::CString::new(filter).map_err(|e| e.to_string())?;
-        api.check_filter(&filter_cstr, WINDIVERT_LAYER_NETWORK)
-            .map_err(|e2| format!("{} / {}", e, e2))?;
+    let mut refused = String::new();
+    let mut accepted = None;
+    for filter in CAPTURE_FILTERS {
+        let filter = std::ffi::CString::new(filter).map_err(|e| e.to_string())?;
+        match api.check_filter(&filter, WINDIVERT_LAYER_NETWORK) {
+            Ok(_) => {
+                accepted = Some(filter);
+                break;
+            }
+            Err(e) => refused = e,
+        }
     }
+    let filter_cstr = accepted.ok_or(refused)?;
 
     let raw_handle = unsafe {
         (api.open)(
@@ -916,12 +994,7 @@ pub fn start_with_profile(cfg: &Config, profile: ResilienceProfile) -> Result<()
     stop_locked();
 
     ACTIVE_PROFILE.store(
-        match profile {
-            ResilienceProfile::Auto => 0,
-            ResilienceProfile::Fast => 1,
-            ResilienceProfile::Hardened => 2,
-            ResilienceProfile::Observe => 3,
-        },
+        profile_code(profile),
         Ordering::SeqCst,
     );
 
@@ -955,6 +1028,12 @@ pub fn start_with_profile(cfg: &Config, profile: ResilienceProfile) -> Result<()
             .map(|h| h.trim().to_lowercase())
             .filter(|h| !h.is_empty())
             .collect(),
+        site_profiles: RUNTIME_POLICY
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .map(|p| p.site_profiles.clone())
+            .unwrap_or_default(),
     });
 
     {
@@ -1002,10 +1081,33 @@ pub fn start_with_profile(cfg: &Config, profile: ResilienceProfile) -> Result<()
         *lock(&TASK_SENDER) = Some(tx.clone());
     }
 
+    // Lets a held packet go when the rest of its ClientHello does not come.
+    // It ends, with nothing held back, once the capture thread is gone.
+    let holding = Arc::new(Holding::default());
+    let (tickets, due) = std::sync::mpsc::channel::<Ticket>();
+    let releaser = {
+        let (api, holding) = (Arc::clone(&api), Arc::clone(&holding));
+        std::thread::spawn(move || {
+            for ticket in due {
+                std::thread::sleep(ticket.due.saturating_duration_since(Instant::now()));
+                if let Some(held) = holding.expire(&ticket) {
+                    if held.count_untouched {
+                        STATS_NO_SNI_UNTOUCHED.fetch_add(1, Ordering::Relaxed);
+                        STATS_BYPASSED.fetch_add(1, Ordering::Relaxed);
+                    }
+                    let _ = ResilienceEngine::send_raw(&api, handle, &held.pkt, &held.addr);
+                }
+            }
+        })
+    };
+    lock(&WORKER_POOL).push(releaser);
+
     let ctx = CaptureCtx {
         api: Arc::clone(&api),
         handle,
         tx,
+        holding,
+        tickets,
     };
     let mut state = CaptureState {
         tracker: HandshakeTracker::new(),
@@ -1038,6 +1140,8 @@ struct CaptureCtx {
     api: Arc<WinDivertApi>,
     handle: SafeHandle,
     tx: SyncSender<ResilienceTask>,
+    holding: Arc<Holding>,
+    tickets: Sender<Ticket>,
 }
 
 struct CaptureState {
@@ -1071,7 +1175,9 @@ fn run_task(api: &WinDivertApi, handle: SafeHandle, task: ResilienceTask) {
             if let Ok(mut g) = LAST_FAULT.lock() {
                 *g = Some(format!("Levi worker recovered from: {}", panic_message(&*payload)));
             }
-            let _ = ResilienceEngine::send_raw(api, handle, &task.pkt_bytes, &task.addr);
+            for (pkt, addr) in &task.originals {
+                let _ = ResilienceEngine::send_raw(api, handle, pkt, addr);
+            }
         }
     }
 }
@@ -1180,6 +1286,9 @@ fn process_packet(ctx: &CaptureCtx, st: &mut CaptureState, pkt_bytes: &[u8], add
                 match st.tracker.classify_rst(parsed.src_ip, parsed.dst_port, parsed.ttl) {
                     RstVerdict::Drop => {
                         STATS_DROPPED_RSTS.fetch_add(1, Ordering::Relaxed);
+                        if st.tracker.is_before_answer(parsed.src_ip, parsed.dst_port, parsed.tcp_seq) {
+                            STATS_ABNORMAL_RSTS.fetch_add(1, Ordering::Relaxed);
+                        }
                         return;
                     }
                     RstVerdict::PassServerTtl => {
@@ -1190,7 +1299,7 @@ fn process_packet(ctx: &CaptureCtx, st: &mut CaptureState, pkt_bytes: &[u8], add
             } else if (flags & (packet::TCP_FLAG_SYN | packet::TCP_FLAG_ACK))
                 == (packet::TCP_FLAG_SYN | packet::TCP_FLAG_ACK)
             {
-                st.tracker.record_syn_ack(parsed.src_ip, parsed.dst_port, parsed.ttl);
+                st.tracker.record_syn_ack(parsed.src_ip, parsed.dst_port, parsed.ttl, parsed.tcp_seq);
             }
         }
         let _ = ResilienceEngine::send_raw(api, handle, pkt_bytes, addr);
@@ -1202,9 +1311,27 @@ fn process_packet(ctx: &CaptureCtx, st: &mut CaptureState, pkt_bytes: &[u8], add
         return;
     };
 
+    // The rest of a held ClientHello, or data that only looks like it.
+    if !tls::is_client_hello(parsed.payload) {
+        let Some(held) = ctx.holding.take(&parsed) else {
+            let _ = ResilienceEngine::send_raw(api, handle, pkt_bytes, addr);
+            return;
+        };
+        let originals = [(held.pkt.as_slice(), held.addr), (pkt_bytes, *addr)];
+        let joined = held.join(&parsed);
+        match joined.as_deref().and_then(ParsedPacket::parse) {
+            Some(whole) => {
+                STATS_JOINED_HELLOS.fetch_add(1, Ordering::Relaxed);
+                stabilize(ctx, st, joined.as_deref().unwrap_or_default(), &whole, &originals);
+            }
+            None => send_all(ctx, &originals),
+        }
+        return;
+    }
+
     // RFC 1918 Private, CGNAT, Loopback, Link-Local & Multicast Pass-Through:
     // Keep internal network, captive portal, and router admin traffic unmodified!
-    if parsed.is_private_or_local_dst() || !tls::is_client_hello(parsed.payload) {
+    if parsed.is_private_or_local_dst() {
         let _ = ResilienceEngine::send_raw(api, handle, pkt_bytes, addr);
         return;
     }
@@ -1224,16 +1351,15 @@ fn process_packet(ctx: &CaptureCtx, st: &mut CaptureState, pkt_bytes: &[u8], add
         st.local_gen = cur_gen;
     }
 
-    let info = tls::parse_client_hello(parsed.payload);
-    let sni_opt = info.as_ref().and_then(|inf| inf.sni);
-
-    // Measurement: ClientHellos larger than one TCP segment (post-quantum
-    // key shares) and how often their SNI is not in the first segment.
-    if tls::client_hello_record_len(parsed.payload).is_some_and(|l| l > parsed.payload.len()) {
+    // ClientHellos larger than one TCP segment (post-quantum key shares), and
+    // how often their SNI is not in the first segment.
+    let unfinished = tls::client_hello_record_len(parsed.payload).is_some_and(|l| l > parsed.payload.len());
+    let nameless = unfinished && tls::parse_client_hello(parsed.payload).is_none_or(|inf| inf.sni.is_none());
+    if unfinished {
         STATS_MULTI_SEGMENT_HELLOS.fetch_add(1, Ordering::Relaxed);
-        if sni_opt.is_none() {
-            STATS_SNI_BEYOND_FIRST_SEGMENT.fetch_add(1, Ordering::Relaxed);
-        }
+    }
+    if nameless {
+        STATS_SNI_BEYOND_FIRST_SEGMENT.fetch_add(1, Ordering::Relaxed);
     }
 
     // Observe Mode: Monitor & Telemetry only, zero packet mutation
@@ -1242,28 +1368,62 @@ fn process_packet(ctx: &CaptureCtx, st: &mut CaptureState, pkt_bytes: &[u8], add
         return;
     }
 
-    let policy = &*st.policy;
+    if nameless && let Some(ticket) = ctx.holding.hold(pkt_bytes, &parsed, *addr, !st.policy.is_hostlist) {
+        let _ = ctx.tickets.send(ticket);
+        return;
+    }
+    stabilize(ctx, st, pkt_bytes, &parsed, &[(pkt_bytes, *addr)]);
+}
 
-    // Scope::HostList explicit target check: user-selected target domains
-    // take precedence over built-in compatibility pass-through (while DoH,
+fn send_all(ctx: &CaptureCtx, packets: &[(&[u8], WinDivertAddress)]) {
+    for (pkt, addr) in packets {
+        let _ = ResilienceEngine::send_raw(&ctx.api, ctx.handle, pkt, addr);
+    }
+}
+
+/// Sends a ClientHello split the way its site needs, or unchanged.
+/// `pkt_bytes` is the packet it came in, or two packets joined; `originals`
+/// are the packets as captured.
+fn stabilize(
+    ctx: &CaptureCtx,
+    st: &mut CaptureState,
+    pkt_bytes: &[u8],
+    parsed: &ParsedPacket,
+    originals: &[(&[u8], WinDivertAddress)],
+) {
+    let info = tls::parse_client_hello(parsed.payload);
+    let sni_opt = info.as_ref().and_then(|inf| inf.sni);
+    let policy = &*st.policy;
+    let site_profile = sni_opt.and_then(|s| policy.site_profile(s));
+
+    // Observe changes nothing, and for a single site that means straight through.
+    if site_profile == Some(ResilienceProfile::Observe) {
+        STATS_CUSTOM_UNTOUCHED.fetch_add(1, Ordering::Relaxed);
+        STATS_BYPASSED.fetch_add(1, Ordering::Relaxed);
+        send_all(ctx, originals);
+        return;
+    }
+
+    // Picked domains and sites with a profile of their own were named by the
+    // user, so they take precedence over built-in compatibility pass-through (while DoH,
     // custom exclusions, and invalid/missing SNI still pass through).
-    let hostlist_target = policy.is_hostlist
-        && sni_opt.is_some_and(|s| {
+    let wanted = site_profile.is_some()
+        || policy.is_hostlist && sni_opt.is_some_and(|s| {
             policy
                 .target_hosts
                 .iter()
                 .any(|target| matches_target_or_ecosystem(s, target))
         });
 
-    if policy.is_hostlist && !hostlist_target {
-        let _ = ResilienceEngine::send_raw(api, handle, pkt_bytes, addr);
+    if policy.is_hostlist && !wanted {
+        send_all(ctx, originals);
         return;
     }
 
     // Centralized Pass-Through Evaluation (DoH, Compatibility Mode, Custom, No-SNI Fallback):
     if let Some(reason) = evaluate_pass_through(
         sni_opt,
-        policy.compat_mode && !hostlist_target,
+        policy.compat_mode && !wanted,
         &policy.custom_excluded,
     ) {
         match reason {
@@ -1285,7 +1445,7 @@ fn process_packet(ctx: &CaptureCtx, st: &mut CaptureState, pkt_bytes: &[u8], add
             }
         }
         STATS_BYPASSED.fetch_add(1, Ordering::Relaxed);
-        let _ = ResilienceEngine::send_raw(api, handle, pkt_bytes, addr);
+        send_all(ctx, originals);
         return;
     }
 
@@ -1295,13 +1455,14 @@ fn process_packet(ctx: &CaptureCtx, st: &mut CaptureState, pkt_bytes: &[u8], add
 
     let sni_split = sni_cut_point(info.as_ref());
 
-    // Fast, and Auto for padded ClientHellos (browsers): in-order 3-way split
+    // Fast, and Auto for padded ClientHellos: in-order 3-way split
     // sent inline with no added delay. Levi never rewrites the ClientHello
     // bytes themselves, only where the TCP segments begin and end.
-    let prof = ACTIVE_PROFILE.load(Ordering::Relaxed);
+    let mut addr = originals[0].1;
+    let prof = site_profile.map_or_else(|| ACTIVE_PROFILE.load(Ordering::Relaxed), profile_code);
     if prof == 1 || (prof == 0 && tls::has_padding_extension(parsed.payload)) {
         if ResilienceEngine::fragment_and_send_multisplit_inorder(
-            api, handle, pkt_bytes, &parsed, sni_split, addr,
+            &ctx.api, ctx.handle, pkt_bytes, parsed, sni_split, &mut addr,
         )
         .is_err()
         {
@@ -1310,20 +1471,21 @@ fn process_packet(ctx: &CaptureCtx, st: &mut CaptureState, pkt_bytes: &[u8], add
         return;
     }
 
-    // Hardened, and Auto for unpadded ClientHellos (e.g. Steam / OpenSSL):
+    // Hardened, and Auto for unpadded ClientHellos (today's browsers, Steam, OpenSSL):
     // out-of-order split with 3.3-3.5 ms jitter on the worker pool, so the
     // capture thread never sleeps.
     let task = ResilienceTask {
         pkt_bytes: pkt_bytes.to_vec(),
         meta: parsed.metadata(),
         sni_split,
-        addr: *addr,
+        addr,
+        originals: originals.iter().map(|(pkt, addr)| (pkt.to_vec(), *addr)).collect(),
     };
 
     // Non-blocking dispatch to worker pool; fallback to raw send if queue is saturated
     if ctx.tx.try_send(task).is_err() {
         STATS_QUEUE_FULL.fetch_add(1, Ordering::Relaxed);
-        let _ = ResilienceEngine::send_raw(api, handle, pkt_bytes, addr);
+        send_all(ctx, originals);
     }
 }
 
@@ -1714,6 +1876,20 @@ mod tests {
         assert!(!is_cloud_storage_endpoint("steamcommunity.com"));
         assert!(!is_cloud_storage_endpoint("discord.com"));
         assert!(!is_cloud_storage_endpoint("youtube.com"));
+    }
+
+    #[test]
+    fn a_site_keeps_its_own_profile() {
+        let policy = RuntimePolicy {
+            site_profiles: vec![
+                ("example.com".into(), ResilienceProfile::Fast),
+                ("video.example.com".into(), ResilienceProfile::Hardened),
+            ],
+            ..RuntimePolicy::default()
+        };
+        assert_eq!(policy.site_profile("www.example.com"), Some(ResilienceProfile::Fast));
+        assert_eq!(policy.site_profile("a.video.example.com"), Some(ResilienceProfile::Hardened));
+        assert_eq!(policy.site_profile("badexample.com"), None);
     }
 
     #[test]
@@ -2141,7 +2317,7 @@ mod tests {
     fn rst_with_server_ttl_passes_and_injected_rst_drops() {
         let mut tracker = HandshakeTracker::new();
         let server = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 104, 16, 1, 1];
-        tracker.record_syn_ack(server, 50000, 52);
+        tracker.record_syn_ack(server, 50000, 52, 1000);
         tracker.record_client_hello(server, 50000);
 
         // Same TTL (or within tolerance) as the SYN-ACK: the server itself reset.
@@ -2150,6 +2326,10 @@ mod tests {
         // Very different TTL inside the window: injected by a middlebox.
         assert_eq!(tracker.classify_rst(server, 50000, 250), RstVerdict::Drop);
         assert_eq!(tracker.classify_rst(server, 50000, 60), RstVerdict::Drop);
+        // Before the server's first byte, the number is the one after its SYN-ACK.
+        assert!(tracker.is_before_answer(server, 50000, 1001));
+        assert!(!tracker.is_before_answer(server, 50000, 5200));
+        assert!(!tracker.is_before_answer(server, 50009, 1001));
 
         // No SYN-ACK seen: keep the old behaviour (drop inside the window).
         tracker.record_client_hello(server, 50001);
@@ -2165,7 +2345,7 @@ mod tests {
         for i in 0..(HandshakeTracker::MAX_SYN_ACKS * 3) {
             let mut ip = [0u8; 16];
             ip[12..16].copy_from_slice(&(i as u32).to_be_bytes());
-            tracker.record_syn_ack(ip, (i % 60000) as u16, 64);
+            tracker.record_syn_ack(ip, (i % 60000) as u16, 64, 0);
         }
         assert!(tracker.syn_acks.len() <= HandshakeTracker::MAX_SYN_ACKS * 2);
     }
@@ -2182,11 +2362,11 @@ mod tests {
 
     #[test]
     fn capture_filter_only_takes_client_hellos_and_handshake_control() {
-        assert!(CAPTURE_FILTER.contains("tcp.Payload[0] == 0x16"));
-        assert!(CAPTURE_FILTER.contains("tcp.Payload[5] == 0x01"));
-        assert!(CAPTURE_FILTER.contains("!impostor"));
-        assert!(CAPTURE_FILTER.contains("tcp.Syn and tcp.Ack"));
-        assert!(LEGACY_CAPTURE_FILTER.contains("tcp.Syn and tcp.Ack"));
+        assert!(CAPTURE_FILTERS[0].contains("tcp.Payload[0] == 0x16"));
+        assert!(CAPTURE_FILTERS[0].contains("tcp.Payload[5] == 0x01"));
+        assert!(CAPTURE_FILTERS[0].contains("!impostor"));
+        assert!(CAPTURE_FILTERS[0].contains("tcp.Syn and tcp.Ack"));
+        assert!(CAPTURE_FILTERS[2].contains("tcp.Syn and tcp.Ack"));
     }
 
     #[test]

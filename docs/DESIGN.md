@@ -100,12 +100,15 @@ yeager/
   cannot be swapped; a mismatch is replaced, and a fresh `Yeager_bin-*` folder
   is used if the old one cannot be trusted.
 - Supports 4 Transport Profiles (`ResilienceProfile`):
-  - `Auto` (default, used by `start`): padded ClientHellos (browsers) get the
-    `Fast` split, the rest (e.g. Steam, OpenSSL clients) get the `Hardened` split.
+  - `Auto` (default, used by `start`): ClientHellos with the padding extension
+    get the `Fast` split, the rest get the `Hardened` split. Browsers with
+    post-quantum key shares no longer pad, so they get `Hardened`.
   - `Fast`: 3-way In-Order Multi-Split (0ms added delay, optimal for gaming & WireGuard VPN tunnels).
   - `Hardened`: Stream Anti-Tampering Multi-Split (Disorder + Calibrated Jitter 3.3ms..3.5ms).
   - `Observe`: passive; counts handshakes, drops no reset and sends every
     packet unchanged.
+- `set_site_profiles` gives single sites a profile of their own, over the
+  engine's and over Compatibility Mode; `Observe` there means straight through.
 - Levi only changes where TCP segments begin and end. It never rewrites the
   ClientHello bytes, because the server hashes them into the handshake
   transcript. Crafted segments carry at most 1200 bytes of payload.
@@ -115,7 +118,11 @@ yeager/
   completely eliminating Windows thread allocation churn.
 - Outbound, the kernel filter only passes packets that start a TLS
   ClientHello (`tcp.Payload[0] == 0x16`, `[5] == 0x01`), so ordinary HTTPS data,
-  ACKs and keepalives never reach user space. Inline paths do not allocate;
+  ACKs and keepalives never reach user space. It also passes packets that end
+  the way a browser's ClientHello ends (an empty GREASE extension or a TLS 1.3
+  PSK binder), because a post-quantum ClientHello spans two packets. If the
+  first has no site name, Levi holds it for at most 5 ms (`hold.rs`), joins the
+  two and splits them as one; if nothing follows, it goes out unchanged. Inline paths do not allocate;
   only a job for the worker pool copies its packet.
 - Anti-tampering: Inbound Middlebox RST Silencer drops spoofed reset packets
   on port 443 before they reach application sockets. Only resets on a
@@ -126,7 +133,9 @@ yeager/
   100.64.0.0/10 shared address space, loopback, link-local, ULA) and IPv6
   destinations on the same /64 as the source pass straight through.
 - Real-time telemetry: exposes atomic counters (`STATS_HANDSHAKES`,
-  `STATS_STABILIZED`, `STATS_DROPPED_RSTS`, `STATS_SERVER_RSTS_PASSED`,
+  `STATS_STABILIZED`, `STATS_DROPPED_RSTS`, `STATS_ABNORMAL_RSTS` (dropped
+  before the server had answered; the one the app shows),
+  `STATS_SERVER_RSTS_PASSED`, `STATS_JOINED_HELLOS`,
   `STATS_MULTI_SEGMENT_HELLOS`, `STATS_SNI_BEYOND_FIRST_SEGMENT`,
   `STATS_QUEUE_FULL`, `STATS_SEND_ERRORS`, `STATS_FAULTS`) for UI and telemetry dashboards.
 - Encrypted DNS resolvers (DoH) and a built-in list of sensitive services

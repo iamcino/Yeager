@@ -184,6 +184,12 @@ export struct TcpHealthItem {
     problem: string,    // what is wrong with it, "" when it is fine
 }
 
+// A site the engine handles in its own way.
+export struct SiteWay {
+    site: string,
+    profile: int,       // as in transport-profile
+}
+
 // A name ad blocking stopped lately.
 export struct BlockedItem {
     name: string,
@@ -370,6 +376,9 @@ export component MainWindow inherits Window {
     in-out property <string> site-name;
     callback check-site(string);
     callback fix-site();
+    // Sites the check found a way for; `profile` as in transport-profile.
+    in property <[SiteWay]> site-ways;
+    callback forget-site-way(string);
     // One line per level, same order as blocklist-options (sizes as of
     // 2026-12-15, from the HaGeZi repo).
     property <[string]> blocklist-notes: [
@@ -871,7 +880,7 @@ export component MainWindow inherits Window {
                                     }
                                 }
                                 Text {
-                                    text: Lang.t("Yeager mở trang này đúng một lần như trình duyệt, không gửi tên trang đi đâu khác.", "Yeager opens the site once, as a browser would, and sends its name nowhere else.");
+                                    text: Lang.t("Yeager mở trang như trình duyệt, thử lại vài cách nếu kết nối bị cắt, và không gửi tên trang đi đâu khác.", "Yeager opens the site as a browser would, tries a few ways if the connection is cut, and sends its name nowhere else.");
                                     font-size: Theme.fs-caption;
                                     line-height-factor: Theme.lh-sub;
                                     color: Theme.label2;
@@ -1137,7 +1146,7 @@ export component MainWindow inherits Window {
                                     title: Lang.t("Chế độ xử lý", "Mode");
                                     RadioRow {
                                         title: Lang.t("Tự động", "Auto");
-                                        subtitle: Lang.t("Không thêm độ trễ, chạy cả trong VPN. Nên dùng", "No added delay, works inside VPNs too. Recommended");
+                                        subtitle: Lang.t("Hợp với hầu hết mạng, chạy cả trong VPN. Nên dùng", "Suits most networks, works inside VPNs too. Recommended");
                                         selected: root.transport-profile == 0;
                                         clicked => {
                                             root.transport-profile = 0;
@@ -1157,7 +1166,7 @@ export component MainWindow inherits Window {
                                     RowSeparator { }
                                     RadioRow {
                                         title: Lang.t("Tăng cường", "Hardened");
-                                        subtitle: Lang.t("Chống mạng hay ngắt kết nối, thêm khoảng 3 ms", "For networks that keep cutting connections, adds about 3 ms");
+                                        subtitle: Lang.t("Chống mạng hay ngắt kết nối, thêm khoảng 7 ms", "For networks that keep cutting connections, adds about 7 ms");
                                         selected: root.transport-profile == 2;
                                         clicked => {
                                             root.transport-profile = 2;
@@ -1172,6 +1181,21 @@ export component MainWindow inherits Window {
                                         clicked => {
                                             root.transport-profile = 3;
                                             root.set-transport-profile(3);
+                                        }
+                                    }
+                                }
+                                if root.site-ways.length > 0: GroupBox {
+                                    title: Lang.t("Cách riêng cho từng trang", "Sites with their own mode");
+                                    for way[i] in root.site-ways: VerticalLayout {
+                                        if i > 0: RowSeparator { }
+                                        Row {
+                                            title: way.site;
+                                            subtitle: way.profile == 1 ? Lang.t("Nhanh", "Fast") : way.profile == 2 ? Lang.t("Tăng cường", "Hardened") : way.profile == 3 ? Lang.t("Đi thẳng", "Straight through") : Lang.t("Tự động", "Auto");
+                                            PillButton {
+                                                text: Lang.t("Quên", "Forget");
+                                                accessible-label: Lang.t("Quên cách riêng của ", "Forget the mode of ") + way.site;
+                                                clicked => { root.forget-site-way(way.site); }
+                                            }
                                         }
                                     }
                                 }

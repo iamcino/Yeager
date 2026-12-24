@@ -10,7 +10,7 @@ Nút nguồn bật DNS mã hóa và engine. Bấm lần nữa chỉ dừng engin
 
 - **Bộ đếm**: số kết nối engine đã giữ ổn định, số lần mạng chen vào ngắt mà nó chặn được, và số kết nối đi thẳng.
 - **Tổng quan**: trạng thái từng phần. Bấm vào thẻ để mở trang đó.
-- **Trang không vào được?** Nhập tên trang, Yeager mở trang đó một lần như trình duyệt. Nó cho biết trang dừng ở đâu (chặn quảng cáo, DNS, nhà mạng hay chính trang đó) và đưa sẵn nút để sửa.
+- **Trang không vào được?** Nhập tên trang, Yeager mở trang đó như trình duyệt. Nó cho biết trang dừng ở đâu (chặn quảng cáo, DNS, nhà mạng hay chính trang đó) và đưa sẵn nút để sửa. Nếu kết nối bị cắt khi engine đang bật, Yeager thử các chế độ khác và giữ lại cách chạy được, chỉ cho trang đó. Các trang này hiện ở trang Engine, bấm **Quên** để bỏ. Trang chỉ vào được khi không qua engine sẽ vào **Tên miền bỏ qua**.
 
 Đóng cửa sổ thì Yeager vẫn nằm ở khay hệ thống. Menu ở đó dùng để bật tắt, tạm dừng engine và chặn quảng cáo trong 5 phút hoặc 1 giờ, và thoát hẳn.
 
@@ -27,9 +27,9 @@ Một số mạng ngắt hoặc làm treo kết nối HTTPS ngay lúc mở. Engi
 
 | Chế độ | Khi nào dùng |
 |---|---|
-| **Tự động** | Nên bắt đầu ở đây. Không thêm độ trễ, chạy cả trong VPN |
+| **Tự động** | Nên bắt đầu ở đây. Hợp với hầu hết mạng, chạy cả trong VPN. Thường thêm khoảng 7 ms lúc mở kết nối, sau đó không thêm gì |
 | **Nhanh** | Chơi game, đường hầm WireGuard hoặc NetBird |
-| **Tăng cường** | Mạng hay ngắt kết nối. Thêm khoảng 3 ms lúc mở kết nối |
+| **Tăng cường** | Mạng hay ngắt kết nối. Lúc nào cũng thêm khoảng 7 ms lúc mở kết nối |
 | **Chỉ quan sát** | Không thay đổi gì, chỉ đếm xem mạng làm gì |
 
 Mạng trong nhà, các thiết bị trong đó và DNS không bao giờ bị đụng tới.

@@ -8,6 +8,16 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- "Site won't open?" now tries the other modes by itself when a connection is cut, and keeps the one that works for that site only. Those sites are listed on the Engine page, where you can forget them.
+
+### Changed
+- The text of Auto and Hardened mode now states the delay they really add when a connection opens.
+
+### Fixed
+- The engine missed up to about half of the connections of new Chrome and Edge versions, because their opening no longer fits in one packet. It now handles them.
+- "Abnormal resets blocked" no longer counts ordinary closing connections.
+
 ## [1.8.0] - 2026-12-23
 
 ### Added

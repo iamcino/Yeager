@@ -5,6 +5,7 @@
 //! each crate.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fmt;
 
 pub mod doh;
@@ -38,7 +39,7 @@ impl Scope {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TransportProfile {
-    /// Auto-detects network environment, defaulting to In-Order 0ms split.
+    /// Hardened, or Fast for a ClientHello padded to a fixed size.
     #[default]
     Auto,
     /// Fast: 3-way In-Order Multi-Split (0ms added delay, optimal for gaming & VPN tunnels).
@@ -335,6 +336,8 @@ pub struct Config {
     pub blocklist_list: String,
     /// Also block malicious domains (HaGeZi TIF mini).
     pub blocklist_tif: bool,
+    /// Sites the engine handles in their own way, found by "Site won't open?".
+    pub site_profiles: BTreeMap<String, TransportProfile>,
 }
 
 /// Default for boolean fields that should be on when the key is absent.
@@ -381,6 +384,7 @@ impl Default for Config {
             blocklist_enabled: false,
             blocklist_list: "pro".to_string(),
             blocklist_tif: false,
+            site_profiles: BTreeMap::new(),
         }
     }
 }

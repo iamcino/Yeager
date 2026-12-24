@@ -8,6 +8,16 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thêm mới
+- "Trang không vào được?" tự thử các chế độ khác khi kết nối bị cắt, và giữ lại cách chạy được cho riêng trang đó. Các trang này hiện ở trang Engine, bạn có thể bấm Quên.
+
+### Thay đổi
+- Mô tả của chế độ Tự động và Tăng cường ghi đúng độ trễ thêm vào lúc mở kết nối.
+
+### Sửa lỗi
+- Engine bỏ sót đến khoảng một nửa số kết nối của Chrome và Edge bản mới, vì phần mở đầu của chúng không còn vừa một gói. Giờ engine xử lý được.
+- "Lần ngắt bất thường đã chặn" không còn đếm cả những kết nối đóng bình thường.
+
 ## [1.8.0] - 2026-12-23
 
 ### Thêm mới
