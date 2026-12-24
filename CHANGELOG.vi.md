@@ -12,6 +12,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ### Sửa lỗi
 - Trang chính: các căn nhà đứng trước bức tường, không còn bị tường cắt mất, và đầu tường bên trái có đủ bề dày.
+- Trang chính: nền tròn nằm đúng tâm với bức tường.
+- Trang chính: TCP dễ bấm hơn, bấm vào đường dẫn cũng được. Trước đây vùng bấm của chặn quảng cáo lấn sang đó.
 - Trang chính: dòng DNS cho biết máy chủ nào đang trả lời và nhanh cỡ nào ("Google · 48 ms"), không còn đè lên mép thị trấn.
 
 ## [1.9.0] - 2026-12-24

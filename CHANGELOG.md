@@ -12,6 +12,8 @@ All notable changes to Yeager are documented here. The format follows
 
 ### Fixed
 - Home: the houses stand in front of the wall instead of being cut off by it, and the wall's left end has its full thickness.
+- Home: the round ground lies centred under the wall.
+- Home: TCP is easy to click, also on its line. The area of ad blocking used to reach into it.
 - Home: the DNS line shows who answers and how fast ("Google · 48 ms") and no longer runs over the edge of the town.
 
 ## [1.9.0] - 2026-12-24
