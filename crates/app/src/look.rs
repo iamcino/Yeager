@@ -25,9 +25,12 @@ fn kind(cfg: &Config, season: bool) -> i32 {
     if cfg.festive && season { FESTIVE } else { cfg.material.map_or(0, |m| i32::from(m.min(3))) }
 }
 
-/// Records a pick from the Appearance page.
-fn pick(cfg: &mut Config, picked: i32) {
-    cfg.festive = picked == FESTIVE;
+/// Records a pick from the Appearance page. One made out of season says
+/// nothing about the next Christmas.
+fn pick(cfg: &mut Config, picked: i32, season: bool) {
+    if season {
+        cfg.festive = picked == FESTIVE;
+    }
     if (0..FESTIVE).contains(&picked) {
         cfg.material = Some(picked as u8);
     }
@@ -85,7 +88,7 @@ pub fn bind(ui: &MainWindow, cfg: &Rc<RefCell<Config>>) {
         let (w, cfg) = (ui.as_weak(), cfg.clone());
         ui.on_pick_material(move |picked| {
             let Some(ui) = w.upgrade() else { return };
-            pick(&mut cfg.borrow_mut(), picked);
+            pick(&mut cfg.borrow_mut(), picked, ui.get_season());
             config::save(&cfg.borrow());
             apply(&ui, &cfg.borrow());
         });
@@ -202,15 +205,23 @@ mod tests {
     }
 
     #[test]
+    fn christmas_is_the_default_in_its_season_and_porcelain_after_it() {
+        let cfg = Config::default();
+        assert_eq!(kind(&cfg, true), FESTIVE);
+        assert_eq!(kind(&cfg, false), 0);
+    }
+
+    #[test]
     fn the_former_material_comes_back_after_christmas() {
         let mut cfg = Config::default();
-        assert_eq!(kind(&cfg, true), 0);
-        pick(&mut cfg, 2);
-        pick(&mut cfg, FESTIVE);
-        assert_eq!(kind(&cfg, true), FESTIVE);
+        pick(&mut cfg, 2, false);
+        assert_eq!(kind(&cfg, true), FESTIVE, "picked in summer, so Christmas still comes");
         assert_eq!(kind(&cfg, false), 2);
-        pick(&mut cfg, 3);
+        pick(&mut cfg, 3, true);
         assert_eq!(kind(&cfg, true), 3);
+        pick(&mut cfg, FESTIVE, true);
+        assert_eq!(kind(&cfg, true), FESTIVE);
+        assert_eq!(kind(&cfg, false), 3);
     }
 
     #[test]

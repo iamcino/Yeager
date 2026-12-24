@@ -11,7 +11,7 @@ fn main() {
 
     let out_dir = std::env::var("OUT_DIR").unwrap();
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    let icon = format!("{manifest_dir}/../../assets/icons/yeager.ico").replace('\\', "/");
+    let icon = format!("{manifest_dir}/../../assets/icons/yeager-wool.ico").replace('\\', "/");
     let rc_path = format!("{out_dir}/levi.rc");
     // Version info follows the workspace version in Cargo.toml.
     let version = std::env::var("CARGO_PKG_VERSION").unwrap();

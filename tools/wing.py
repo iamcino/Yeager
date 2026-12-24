@@ -1,20 +1,32 @@
 #!/usr/bin/env python3
-"""Paints Yeager's wing in each of Cino UI's materials, for the app's window,
-taskbar button and tray.
+"""Paints Yeager's wing in each of Cino UI's materials: for the app's window,
+taskbar button and tray, and as the icon of the exe and its shortcuts.
 
-    python3 tools/wing.py    # writes crates/app/ui/wing/*.png
+    python3 tools/wing.py
 
-Per material and light or dark: the wing (192px), the grey one that waits
-while Yeager is off (`-off`), and a flat one for sizes under 32px (`-24`,
-drawn at 48px). Needs numpy, scipy and Pillow. The wing's outline is that of
-`assets/logo/yeager.svg`; the exe, the installer and the shortcuts keep that
-logo, made by make_icons.py.
+Writes, per material:
+  crates/app/ui/wing/     light and dark: the wing (192px), the grey one that
+                          waits while Yeager is off (`-off`), and a flat one
+                          for sizes under 32px (`-24`, drawn at 48px)
+  assets/icons/yeager-*.ico   the icon, drawn anew for every size
+  assets/icons/yeager.png     the icon of this release (`RELEASE`), for the README
+
+The release's icon is also what the exe and the installer carry: change
+`RELEASE` here, in crates/app/build.rs, crates/levi/build.rs and
+installer/setup.iss together. The wing's outline is that of
+`assets/logo/yeager.svg`. Needs numpy, scipy and Pillow.
 """
+from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage as nd
+from scipy.cluster.vq import kmeans2
+from scipy.spatial import cKDTree
+
+ROOT = Path(__file__).resolve().parent.parent
+RELEASE = "wool"
 
 N = 1024  # working size for the 512 unit logo space
 K = N / 512
@@ -96,81 +108,102 @@ def shade_drop(cv, m, col, dy, blur, al):
     s = nd.gaussian_filter(nd.shift(m, (dy * K, dy * .35 * K), order=1), blur * K)
     cv.over(col, s * al)
 
+def along(i):
+    """Position along a feather (0 root, 1 tip) and across it (0 upper edge, 1 lower)."""
+    tip = F[i][0]; root = np.array([70., 440.]); lead = LEAD if i == 0 else UP[i]
+    a = nd.distance_transform_edt(1 - fill_line(lead)) / K
+    b = nd.distance_transform_edt(1 - fill_line(F[i])) / K
+    u = np.hypot(X - root[0], Y - root[1]) / np.hypot(*(tip - root))
+    return u, a / np.maximum(a + b, 1e-3), a, b
+
 def porcelain(dark):
-    cv = Canvas(); ms = feathers(9)
+    """White body, cobalt painted under the glaze."""
+    cv = Canvas(); ms = feathers(7); rng = np.random.default_rng(3)
     L = np.array([-.5, -.68, .54]); L /= np.linalg.norm(L)
-    tones = [("#2f6fe0", "#123f9e"), ("#2560cf", "#0f3687"), ("#1b50b6", "#0c2d72"), ("#143f96", "#0a2560")] if not dark else \
-            [("#5c93f5", "#2457c4"), ("#4a82e8", "#1f4cad"), ("#3a6fd4", "#1a4197"), ("#2f5fbd", "#163781")]
+    H = L + np.array([0, 0, 1]); H /= np.linalg.norm(H)
+    cob, deep = hexc("#1d4fc0"), hexc("#0c2a80")
     allm = np.clip(sum(ms), 0, 1)
-    shade_drop(cv, allm, hexc("#0a2358"), 9, 9, .34 if not dark else .6)
-    for m, (hi, lo) in zip(ms, tones):
-        n, d = pillow(m, 20)
+    shade_drop(cv, allm, hexc("#0a2358"), 9, 9, .36 if not dark else .7)
+    mottle = nd.zoom(rng.random((14, 14)), N / 14, order=3)[:N, :N]
+    for i, m in enumerate(ms):
+        n, d = pillow(m, 24); u, v, _, _ = along(i)
         dif = np.clip((n * L).sum(2), 0, 1)
-        col = mix(hexc(lo), hexc(hi), np.clip(dif * 1.35 - .12, 0, 1))
-        col = mix(col, hexc(lo) * .62, np.clip(1 - d / 7, 0, 1) * .55)      # glaze pools at the edge
-        spec = np.clip((n * (lambda h: h / np.linalg.norm(h))(L + np.array([0, 0, 1]))).sum(2), 0, 1)
-        col = mix(col, np.ones(3), np.clip((spec - .972) / .02, 0, 1) * .55)
+        col = mix(hexc("#b9cbea"), hexc("#ffffff"), np.clip(dif * 1.7 - .25, 0, 1))
+        # A wash that starts strong at the root and thins out to the tip.
+        w = np.clip(1.02 - u * 1.12 + (mottle - .5) * .22 + (v - .5) * .30, 0, 1) ** 1.25
+        col = mix(col, mix(hexc("#5f8bea"), deep, np.clip(w * 1.15 - .1, 0, 1)), np.clip(w * 1.25, 0, .96))
+        # The quill and the outline, one brush each: pressed at the root, light at the tip.
+        q = np.exp(-(((v - .50) * np.clip((1.02 - u), .05, 1) * 62) / 1.05) ** 2) * np.clip((.93 - u) / .12, 0, 1)
+        col = mix(col, deep, q * .9 * np.clip((u - .22) / .2, 0, 1))
+        line = np.clip(1 - np.abs(d - 4.4) / 3.6, 0, 1) ** .55 * (m > .5)
+        col = mix(col, mix(cob, deep, mottle), np.clip(line * 1.2, 0, 1) * .95)
+        spec = np.clip((n * H).sum(2), 0, 1)
+        col = mix(col, np.ones(3), np.clip((spec - .975) / .018, 0, 1) * .62)
         cv.over(col, nd.gaussian_filter(m, .5 * K))
-    # One small window of light on the leading feather, drawn along its edge.
     c, s = np.cos(-.62), np.sin(-.62)
-    u = (X - 300) * c + (Y - 184) * s; v = -(X - 300) * s + (Y - 184) * c
-    win = ((np.abs(u) < 26) & (np.abs(v + .0008 * u * u) < 5) & (np.abs(u) > 1.6)).astype(float)
-    cv.over(np.ones(3), nd.gaussian_filter(win, .9 * K) * .9 * ms[0])
+    uu = (X - 268) * c + (Y - 206) * s; vv = -(X - 268) * s + (Y - 206) * c
+    win = ((np.abs(uu) < 30) & (np.abs(vv + .0008 * uu * uu) < 7) & (np.abs(uu) > 1.8)).astype(float)
+    cv.over(np.ones(3), nd.gaussian_filter(win, .9 * K) * .95 * ms[0])
     return cv
 
 def glass(dark):
-    cv = Canvas()
-    cols = ["#22d3ff", "#1fa2ff", "#2b74ff", "#3a4dff"]
-    allm = np.clip(sum(feathers()), 0, 1)
-    shade_drop(cv, allm, hexc("#2a63ff"), 14, 14, .30 if not dark else .45)
-    # Each feather reaches under the one above it; where two overlap the
-    # colours add up.
-    base = feathers()
+    """Four panes of cut crystal; where they overlap, the colours add up."""
+    cv = Canvas(); base = feathers(); allm = np.clip(sum(base), 0, 1)
+    cols = [("#7df0ff", "#17b4ff"), ("#4cc8ff", "#1c84ff"), ("#5a9bff", "#3557ff"), ("#8a7dff", "#5a35f0")]
+    shade_drop(cv, allm, hexc("#2a63ff"), 14, 13, .34 if not dark else .5)
     for i in (3, 2, 1, 0):
         m = base[i]
         if i:
-            grown = nd.shift(m, (-22 * K, -10 * K), order=1)
-            m = np.clip(np.maximum(m, grown) * (allm > .5), 0, 1)
-        m = nd.gaussian_filter(m, .5 * K)
-        n, d = pillow(m, 11)
-        t = np.clip((X + (512 - Y) - 150) / 700, 0, 1)
-        col = mix(hexc(cols[i]) * .82, np.minimum(hexc(cols[i]) * 1.12 + .06, 1), t)
-        cv.over(col, m * .80)
-        edge = np.clip(1 - np.abs(d - 2.0) / 2.0, 0, 1) * (m > .5)
-        lit = np.clip(-(n[..., 0] * -.5 + n[..., 1] * -.7) * -1.6, 0, 1)
-        cv.over(np.ones(3), edge * (.30 + .65 * lit) * .85)
-        cv.over(hexc("#dff6ff"), np.clip(1 - d / 26, 0, 1) * (m > .5) * lit * .28)
+            m = np.clip(np.maximum(m, nd.shift(m, (-24 * K, -10 * K), order=1)) * (allm > .5), 0, 1)
+        m = nd.gaussian_filter(m, .5 * K); n, d = pillow(m, 14); u, v, _, _ = along(i)
+        hi, lo = (hexc(c) for c in cols[i])
+        cv.over(mix(lo, hi, np.clip(u * .85 + (0.5 - v) * .5 + .05, 0, 1)), m * .74)
+        tl = np.clip(-(n[..., 0] * .5 + n[..., 1] * .75) * 1.7, 0, 1); br = np.clip((n[..., 0] * .5 + n[..., 1] * .75) * 1.7, 0, 1)
+        inside = m > .5
+        # A cut facet: a bright bevel to the light, light leaving at the far edge.
+        cv.over(np.ones(3), np.clip(1 - d / 15, 0, 1) * inside * tl * .42)
+        cv.over(np.ones(3), np.clip(1 - np.abs(d - 1.8) / 1.8, 0, 1) * inside * (.32 + .68 * tl) * .95)
+        cv.over(hexc("#c9f6ff"), np.clip(1 - np.abs(d - 7) / 5, 0, 1) * inside * br * .55)
+        cv.over(np.ones(3), np.exp(-((v - .52) / .035) ** 2) * inside * np.clip((u - .15) * 2, 0, 1) * np.clip((.95 - u) * 6, 0, 1) * .30)
     return cv
 
 def paper(dark):
-    cv = Canvas()
-    rng = np.random.default_rng(4)
-    tones = [("#f0602f", "#dc4a20"), ("#cf3f1c", "#ba3416"), ("#ab2d14", "#962510"), ("#8a210e", "#771b0b")] if not dark else \
-            [("#ffc27d", "#f7ab5e"), ("#f09a55", "#e28643"), ("#d67a3b", "#c46a2f"), ("#b75f29", "#a45222")]
-    base = feathers()
-    allm = np.clip(sum(base), 0, 1)
-    shade_drop(cv, allm, hexc("#3a1408"), 8, 7, .40 if not dark else .6)
-    grain = nd.gaussian_filter(rng.normal(size=(N, N)), 1.2) * 1.0
-    grain /= np.abs(grain).max()
+    """Origami: every feather is folded out of flat faces with straight edges."""
+    cv = Canvas(); rng = np.random.default_rng(4)
+    base = [("#f47a45", "#c9401b"), ("#e2592a", "#ab3013"), ("#c8421c", "#8d240d"), ("#a93313", "#701a08")] if not dark else \
+           [("#ffd595", "#ec9a4c"), ("#f8b468", "#cf7831"), ("#e6954a", "#ad5e22"), ("#c97735", "#8a4617")]
+    grain = nd.gaussian_filter(rng.normal(size=(N, N)), 1.2); grain /= np.abs(grain).max()
+    cuts = [(0, .30, .56, .80, 1), (0, .40, .72, 1), (0, .45, .75, 1), (0, .55, 1)]
+    sheets = []
+    for i in range(4):
+        up = LEAD if i == 0 else UP[i][::-1]; lo = F[i][::-1]
+        def at(line, t):
+            s = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]; s /= s[-1]
+            return np.array([np.interp(t, s, line[:, 0]), np.interp(t, s, line[:, 1])])
+        A = [at(up, t) for t in cuts[i]]
+        B = [at(lo, t) for t in cuts[i]]
+        C = [a * .46 + b * .54 for a, b in zip(A, B)]
+        sheets.append((A, B, C))
+    full = [fill(np.array(A + B[::-1])) for A, B, _ in sheets]
+    allm = np.clip(sum(full), 0, 1)
+    shade_drop(cv, allm, hexc("#3a1408"), 9, 7, .40 if not dark else .65)
     for i in (3, 2, 1, 0):
-        m = base[i]
-        if i < 3:  # the sheet above throws a soft shadow on the one below
-            s = nd.gaussian_filter(nd.shift(m, (9 * K, 3 * K), order=1), 5 * K) * allm
-            cv.over(hexc("#3a1005"), s * .42)
-        # A straight crease from the root to the tip parts two flat faces.
-        tip = F[i][0]; root = np.array([70., 440.])
-        bow = {0: .11, 1: .12, 2: .10, 3: .05}[i]
-        dx, dy = tip - root; ln = np.hypot(dx, dy)
-        u = ((X - root[0]) * dx + (Y - root[1]) * dy) / ln / ln
-        v = (-(X - root[0]) * dy + (Y - root[1]) * dx) / ln
-        side = v + bow * ln * 4 * u * (1 - u)
-        up = 1 / (1 + np.exp(side * 1.4))
-        col = mix(hexc(tones[i][1]), hexc(tones[i][0]), up)
-        col = col * (1 + grain[..., None] * .10)
-        cv.over(col, nd.gaussian_filter(m, .4 * K))
-        cv.over(np.ones(3), np.exp(-(side / 1.3) ** 2) * m * .30)
-        n, d = pillow(m, 6)
-        cv.over(np.ones(3), np.clip(1 - np.abs(d - .9) / 1.1, 0, 1) * (m > .5) * np.clip(-n[..., 1] + .2, 0, 1) * .55)
+        A, B, C = sheets[i]; hi, lo = (hexc(c) for c in base[i])
+        if i < 3:
+            s = nd.gaussian_filter(nd.shift(full[i], (10 * K, 4 * K), order=1), 6 * K) * (cv.a > .6)
+            cv.over(hexc("#3a1005"), s * .50)
+        cv.over((hi + lo) / 2, full[i])
+        for j in range(len(A) - 1):
+            # Upper faces look at the light, lower ones away; each a little turned.
+            for P, t in (((A[j], A[j+1], C[j]), 1.12 - .22 * (j % 2)), ((A[j+1], C[j+1], C[j]), .66 + .20 * (j % 2)),
+                         ((C[j], C[j+1], B[j]), .30 - .20 * (j % 2)), ((C[j+1], B[j+1], B[j]), -.12 + .22 * (j % 2))):
+                f = fill(np.array(P))
+                if f.max() == 0: continue
+                cv.over(np.clip((lo + (hi - lo) * t) * (1 + grain[..., None] * .09), 0, 1), f)
+        im = Image.new("L", (N, N)); dr = ImageDraw.Draw(im)
+        dr.line([tuple(p * K) for p in C], fill=255, width=int(1.6 * K))
+        dr.line([tuple(p * K) for p in A], fill=150, width=int(2.4 * K))
+        cv.over(np.ones(3), nd.gaussian_filter(np.asarray(im, float) / 255, .5 * K) * full[i] * .42)
     return cv
 
 def ink(dark):
@@ -198,6 +231,10 @@ def ink(dark):
         wash = nd.gaussian_filter(edge, 7 * K)
         cv.over(col, wash * .13)
         cv.over(col, edge * keep * (.97 - .10 * patch))
+    # The last feather is cinnabar, as a seal is.
+    ms = feathers(7)
+    low = nd.binary_dilation(ms[3] > .5, iterations=int(6 * K)) & ~(ms[2] > .5)
+    cv.c = mix(cv.c, hexc("#ff5a45") if dark else hexc("#cf2a1a"), nd.gaussian_filter(low.astype(float), .6 * K))
     return cv
 
 def fill_line(p):
@@ -205,52 +242,63 @@ def fill_line(p):
     return (np.asarray(im) > 0).astype(float)
 
 def wool(dark):
+    """Knitted feather by feather: red, with a Nordic row and cream tips."""
     cv = Canvas()
-    base = feathers(0)
-    lab = np.zeros((N, N), int)
-    for i, m in enumerate(base): lab[(m > .5)] = i + 1
-    allm = np.clip(sum(base), 0, 1)
-    shade_drop(cv, allm, hexc("#3a0d08"), 8, 8, .36 if not dark else .6)
-    sw, sh = 19.0, 14.0   # one stitch
-    cols = [hexc(c) for c in ("#d23a2e", "#f7f1e6", "#b3221a", "#2f7a55")]
-    out = Image.new("RGBA", (N, N)); dr = ImageDraw.Draw(out)
-    for r in range(int(512 / sh) + 2):
-        for c in range(int(512 / sw) + 2):
-            cx, cy = c * sw + sw / 2, r * sh + sh / 2
-            ix, iy = min(int(cx * K), N - 1), min(int((cy + 2) * K), N - 1)
-            l = lab[iy, ix]
-            if not l: continue
-            b = cols[l - 1]
-            for s in (-1, 1):
-                t = b * (1.0 if s < 0 else .84)
-                # One leg of the V: a plump loop that leans in to the column.
-                x0, y0, x1, y1 = cx + s * sw * .10, cy + sh * .62, cx + s * sw * .33, cy - sh * .42
-                for q in range(9):
-                    f = q / 8; r0 = (2.7 + 1.5 * np.sin(np.pi * (f * .8 + .15)))
-                    px, py = x0 + (x1 - x0) * f, y0 + (y1 - y0) * f
-                    dr.ellipse([(px - r0) * K, (py - r0) * K, (px + r0) * K, (py + r0) * K], fill=tuple(int(v * 255) for v in t) + (255,))
-                dr.line([((x0 - 1) * K, (y0 - 3) * K), ((x1 - 1) * K, (y1 - 1) * K)], fill=tuple(int(v * 255) for v in np.minimum(t * 1.12 + .05, 1)) + (255,), width=int(1.8 * K))
-    a = np.asarray(out, float) / 255
-    al = a[..., 3]
-    back = nd.gaussian_filter((nd.binary_closing(al > .5, iterations=int(5 * K))).astype(float), .8 * K)
-    bc = np.zeros((N, N, 3))
-    idx = nd.distance_transform_edt(lab == 0, return_distances=False, return_indices=True)
-    near = lab[idx[0], idx[1]]
-    for i in range(4): bc[near == i + 1] = cols[i] * .50
-    cv.over(bc, back)
-    cv.over(nd.gaussian_filter(a[..., :3], (.6 * K, .6 * K, 0)), nd.gaussian_filter(al, .6 * K))
+    red, wine = (hexc(c) for c in (("#d5352b", "#b4231b") if not dark else ("#e2493e", "#c4322a")))
+    cream, green = hexc("#fbf5ea"), hexc("#2c7d57" if not dark else "#3c9a6e")
+    rgb = lambda t: tuple(int(v * 255) for v in np.clip(t, 0, 1)) + (255,)
+    shade_drop(cv, np.clip(sum(feathers(0)), 0, 1), hexc("#3a0d08"), 8, 8, .36 if not dark else .65)
+    def even(line, k):
+        s = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]; t = np.linspace(0, s[-1], k)
+        return np.c_[np.interp(t, s, line[:, 0]), np.interp(t, s, line[:, 1])]
+    for i in (3, 2, 1, 0):
+        up = even(LEAD if i == 0 else UP[i][::-1], 400); lo = even(F[i][::-1], 400)
+        mid = (up + lo) / 2; length = np.hypot(*np.diff(mid, axis=0).T).sum()
+        rows = int(length / 17); tip = (4, 3, 3, 2)[i]; most = np.hypot(*(lo - up).T).max(); cols = max(2, round(most / 21))
+        out = Image.new("RGBA", (N, N)); dr = ImageDraw.Draw(out)
+        for r in range(rows):
+            f0, f1 = r / rows, min((r + 1.32) / rows, 1)
+            j0, j1 = int(f0 * 399), int(f1 * 399); left = rows - 1 - r
+            wide = np.hypot(*(lo[j0] - up[j0]))
+            for c in range(cols):
+                b = cream if left < tip else green if left == tip + 1 else cream if left == tip + 3 and c % 2 else (red if i % 2 == 0 else wine)
+                w0, w1 = 1 / cols, 1 / cols
+                sc = max(wide / cols, 8.0) / 21
+                for s in (-1, 1):
+                    t = b * (1.0 if s < 0 else .87)
+                    p0 = up[j0] + (lo[j0] - up[j0]) * ((c + .5 + s * .07) * w0)
+                    p1 = up[j1] + (lo[j1] - up[j1]) * ((c + .5 + s * .33) * w1)
+                    for q in range(9):
+                        f = q / 8; r0 = sc * (2.7 + 1.9 * np.sin(np.pi * (f * .8 + .15))); p = p0 + (p1 - p0) * f
+                        dr.ellipse([(p[0] - r0) * K, (p[1] - r0) * K, (p[0] + r0) * K, (p[1] + r0) * K], fill=rgb(t))
+                    d = np.array([-1.2, -1.3]) * sc * 1.2
+                    dr.line([tuple((p0 + (p1 - p0) * .2 + d) * K), tuple((p0 + (p1 - p0) * .95 + d) * K)], fill=rgb(t * 1.10 + .06), width=max(1, int(1.9 * sc * K)))
+        a = np.asarray(out, float) / 255; al = a[..., 3]
+        back = nd.binary_closing(al > .5, iterations=int(4 * K)).astype(float)
+        if i < 3:  # each feather lies on the one below
+            s = nd.gaussian_filter(nd.shift(back, (8 * K, 3 * K), order=1), 4.5 * K) * (cv.a > .7)
+            cv.over(hexc("#2a0603"), s * .55)
+        idx = nd.distance_transform_edt(al < .5, return_distances=False, return_indices=True)
+        cv.over(a[..., :3][idx[0], idx[1]] * .46, nd.gaussian_filter(back, .7 * K))
+        cv.over(a[..., :3], nd.gaussian_filter(al, .5 * K))
     return cv
 
 FLAT = {  # up to 24px: three feathers, flat, from light to dark
     "porcelain": ("#2f6fe0", "#1f55c0", "#143f96"), "glass": ("#16bfee", "#1f8dff", "#3a55ff"),
-    "paper": ("#e4542a", "#c23a1a", "#93260f"), "ink": ("#101114",) * 3, "wool": ("#d23a2e", "#2f7a55", "#b3221a"),
+    "paper": ("#e4542a", "#c23a1a", "#93260f"), "ink": ("#101114", "#101114", "#cf2a1a"), "wool": ("#d5352b", "#2c7d57", "#b4231b"),
 }
 FLAT_DARK = {
     "porcelain": ("#7fadff", "#5c93f5", "#3f77dd"), "glass": ("#5fe2ff", "#4bb2ff", "#6d86ff"),
-    "paper": ("#ffc27d", "#f09a55", "#d67a3b"), "ink": ("#f2f2f4",) * 3, "wool": ("#ff7468", "#6fcf9f", "#e0574b"),
+    "paper": ("#ffc27d", "#f09a55", "#d67a3b"), "ink": ("#f2f2f4", "#f2f2f4", "#ff5a45"), "wool": ("#ff7468", "#6fcf9f", "#e0574b"),
 }
 
-def small(kind, dark, px):
+# The icons of the exe and the shortcuts lie on any wallpaper or taskbar.
+FLAT_ICON = {
+    "porcelain": ("#4a82e8", "#3f77dd", "#2f66d0"), "glass": ("#16a5dc", "#1f8dff", "#5a6cff"),
+    "paper": ("#e4542a", "#d1461f", "#bd3c1a"), "ink": FLAT["ink"], "wool": ("#dd4238", "#2f8a60", "#cf3a30"),
+}
+
+def small(kind, colours, px):
     cv = Canvas(); ms = feathers(0)
     ms = [ms[0], ms[1], np.maximum(ms[2], ms[3])]
     gap = 424 / px * (1.0 if px <= 20 else .9)
@@ -261,9 +309,10 @@ def small(kind, dark, px):
             ImageDraw.Draw(im).ellipse([p[0]*K - w, p[1]*K - w, p[0]*K + w, p[1]*K + w], fill=255)
         cut = np.asarray(im, float) / 255
         ms = [np.clip(m - cut, 0, 1) for m in ms]
-    for m, c in zip(ms, (FLAT_DARK if dark else FLAT)[kind]):
+    for m, c in zip(ms, colours[kind]):
         cv.over(hexc(c), m)
-    return cv.out(px)
+    return cv
+
 
 MAKE = dict(porcelain=porcelain, glass=glass, paper=paper, ink=ink, wool=wool)
 
@@ -287,16 +336,72 @@ def resting(im, kind, dark):
     return Image.fromarray(a.astype("uint8"), "RGBA")
 
 
+def faded(cv, crop=(48, 44, 424)):
+    """The shadow runs out before the edge of the picture."""
+    x, y, side = crop
+    edge = np.minimum(np.minimum(X - x, x + side - X), np.minimum(Y - y, y + side - Y))
+    cv.a = cv.a * np.maximum(np.clip(edge / 14, 0, 1), np.clip(cv.a * 2 - 1, 0, 1))
+    return cv
+
+
+def edged(cv, wide):
+    """A rim of paper, so that black ink shows on a dark taskbar as well."""
+    body = nd.distance_transform_edt(cv.a < .5) / K
+    out = Canvas()
+    out.over(hexc("#fbfaf6"), np.clip(wide - body + .5, 0, 1))
+    out.over(cv.c, cv.a)
+    return out
+
+
+def palette(im, colours):
+    """The picture in a few well chosen colours, a third of the size."""
+    a = np.asarray(im.convert("RGBA")).astype(float)
+    flat = a.reshape(-1, 4).copy(); flat[:, :3] *= flat[:, 3:] / 255
+    seen = np.unique(flat, axis=0)
+    centres, _ = kmeans2(seen, seen[np.linspace(0, len(seen) - 1, colours - 1).astype(int)], iter=12, minit="matrix")
+    centres = np.vstack([np.zeros(4), centres])
+    at = cKDTree(centres).query(flat)[1].astype("uint8").reshape(a.shape[:2])
+    rgba = centres.copy(); rgba[:, :3] /= np.maximum(rgba[:, 3:], 1) / 255
+    rgba = np.clip(rgba + .5, 0, 255).astype("uint8")
+    out = Image.fromarray(at, "P")
+    out.putpalette(rgba[:, :3].tobytes())
+    out.info["transparency"] = rgba[:, 3].tobytes()
+    return out
+
+
+def icon(kind):
+    """Every size Windows asks for, as (size, picture)."""
+    cv = faded(MAKE[kind](False)) if kind != "ink" else edged(ink(False), 9)
+    sizes = [(px, cv.out(px)) for px in (32, 40, 48, 64)]
+    sizes.append((256, palette(cv.out(256), 256).convert("RGBA")))
+    for px in (24, 20, 16):
+        flat = small(kind, FLAT_ICON, px)
+        sizes.insert(0, (px, (edged(flat, 424 / px) if kind == "ink" else flat).out(px)))
+    return sizes
+
+
+def paint(job):
+    kind, dark = job
+    out = ROOT / "crates/app/ui/wing"
+    if dark is None:
+        sizes = icon(kind)
+        big = sizes[-1][1]
+        big.save(ROOT / f"assets/icons/yeager-{kind}.ico", format="ICO", sizes=[(px, px) for px, _ in sizes],
+                 append_images=[im for _, im in sizes[:-1]])
+        if kind == RELEASE:
+            palette(big, 256).save(ROOT / "assets/icons/yeager.png", optimize=True)
+        return
+    name = "dark" if dark else "light"
+    wing = faded(MAKE[kind](dark)).out(192)
+    palette(wing, 256).save(out / f"{kind}-{name}.png", optimize=True)
+    palette(resting(wing, kind, dark), 64).save(out / f"{kind}-{name}-off.png", optimize=True)
+    small(kind, FLAT_DARK if dark else FLAT, 48).out(48).save(out / f"{kind}-{name}-24.png", optimize=True)
+
+
 def main():
-    out = Path(__file__).resolve().parent.parent / "crates/app/ui/wing"
-    out.mkdir(exist_ok=True)
-    fast = Image.Quantize.FASTOCTREE
-    for kind, make in MAKE.items():
-        for dark, name in ((False, "light"), (True, "dark")):
-            wing = make(dark).out(192).quantize(200, method=fast, dither=Image.Dither.NONE)
-            wing.save(out / f"{kind}-{name}.png", optimize=True)
-            resting(wing, kind, dark).quantize(48, method=fast).save(out / f"{kind}-{name}-off.png", optimize=True)
-            small(kind, dark, 48).save(out / f"{kind}-{name}-24.png", optimize=True)
+    (ROOT / "crates/app/ui/wing").mkdir(exist_ok=True)
+    with Pool() as pool:
+        pool.map(paint, [(kind, dark) for kind in MAKE for dark in (False, True, None)])
 
 
 if __name__ == "__main__":

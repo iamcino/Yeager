@@ -23,19 +23,20 @@ build (needs `mingw-w64`).
 ## Pictures and icons
 
 ```bash
-cargo run --release -p yeager-shots -- assets/screenshots --screens home,engine,tcp,dns,adblock,general --scale 2
+cargo run --release -p yeager-shots -- assets/screenshots --screens home,engine,tcp,dns,adblock,general --scale 2 --material wool
 ```
 
 This draws the README pictures from the app's own interface with sample data, in
 light and dark, Vietnamese and English. It needs no window and runs on Linux. The
 website reads the same files from `master`, so keep their names.
 
-`--material glass` (or `paper`, `ink`, `wool`) draws another material than
-porcelain, and `--film X,Y` presses there and saves the frames of what follows.
+`--material` is the look a new install starts with: `wool` in the Christmas
+season, porcelain (leave it out) the rest of the year. `glass`, `paper` and `ink`
+work too, and `--film X,Y` presses there and saves the frames of what follows.
 
-`tools/make_icons.py` draws every size of the app icon from
-`assets/logo/yeager.svg` (needs Pillow and `rsvg-convert`). `tools/wing.py` paints
-the wing in each material and `tools/route_map.py` draws the town on Home.
+`tools/wing.py` paints the wing in each material, for the app and as the icon of
+the exe and its shortcuts (needs numpy, scipy and Pillow). `RELEASE` in it is the
+icon the next release carries. `tools/route_map.py` draws the town on Home.
 
 ## Dependencies
 

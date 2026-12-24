@@ -5,6 +5,11 @@
 
 use std::path::Path;
 
+/// The wings by material number, as `tools/wing.py` names them.
+const WINGS: [&str; 5] = ["porcelain", "glass", "paper", "ink", "wool"];
+/// The one this release carries as the icon of the exe, as `RELEASE` in wing.py.
+const RELEASE: usize = 4;
+
 fn main() {
     slint_build::compile_with_config(
         "ui/app.slint",
@@ -30,22 +35,29 @@ fn main() {
 
     let out_dir = std::env::var("OUT_DIR").unwrap();
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    let icon = format!("{manifest_dir}/../../assets/icons/yeager.ico").replace('\\', "/");
+    // Explorer shows the icon with the lowest number. The others are there for
+    // the shortcuts, which follow the look (`shortcuts.rs`).
+    let mut icons = String::new();
+    for (kind, name) in WINGS.iter().enumerate() {
+        let icon = format!("{manifest_dir}/../../assets/icons/yeager-{name}.ico").replace('\\', "/");
+        // The icons live outside this crate, so Cargo would not rebuild the exe
+        // when only an .ico changes (leaving the old icon embedded).
+        println!("cargo:rerun-if-changed={icon}");
+        let id = if kind == RELEASE { 1 } else { 10 + kind };
+        icons += &format!("{id} ICON \"{icon}\"\n");
+    }
+    println!("cargo:rustc-env=YEAGER_RELEASE_WING={RELEASE}");
     let rc_path = format!("{out_dir}/yeager.rc");
     // Version info follows the workspace version in Cargo.toml.
     let version = std::env::var("CARGO_PKG_VERSION").unwrap();
     let version_commas = format!("{},0", version.replace('.', ","));
 
-    // The icon lives outside this crate, so Cargo would not rebuild the exe
-    // when only the .ico changes (leaving the old icon embedded).
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=ui");
-    println!("cargo:rerun-if-changed={icon}");
 
     let rc = format!(
         r#"#pragma code_page(65001)
-1 ICON "{icon}"
-1 24
+{icons}1 24
 {{
 "<assembly xmlns=""urn:schemas-microsoft-com:asm.v1"" manifestVersion=""1.0"">"
 "<trustInfo xmlns=""urn:schemas-microsoft-com:asm.v3"">"
