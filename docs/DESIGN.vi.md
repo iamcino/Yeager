@@ -78,10 +78,12 @@ yeager/
 - **Cỡ chữ.** Các chiều cao cố định cộng thêm `Theme.line-grow`, bề ngang
   nhỏ nhất của cửa sổ tăng theo cỡ chữ.
 - **Giao diện** (`look.rs`, `ui/surfaces.slint`, `ui/home.slint`): sứ, kính, giấy
-  và mực của Cino-UI, thêm len trong mùa Noel. `Config` giữ lựa chọn.
+  và mực của Cino-UI, thêm len trong mùa Noel, khi đó là mặc định. `Config` giữ lựa chọn.
   Chiếc cánh (`tools/wing.py`) và thị trấn ở Trang chính (`tools/route_map.py`) được
   vẽ riêng cho từng chất liệu, sáng và tối; icon ở khay và thanh tác vụ thu nhỏ từ
-  chính cánh đó. Icon của file exe không đổi.
+  chính cánh đó. File exe chứa một icon cho mỗi chất liệu: icon
+  của chính nó là icon của bản phát hành, còn `shortcuts.rs` cho shortcut ở
+  Desktop, Start menu và thanh tác vụ dùng icon của chất liệu đang chọn.
 - **Bố cục**: cửa sổ là con đường kết nối đi qua (`RouteMap`), mỗi vật trên đường
   là lối vào cài đặt của nó. Bản đồ trượt để vật đang mở đứng cạnh tờ cài đặt.
   `road.rs` vẽ các file SVG một lần cho mỗi chất liệu và tỉ lệ màn hình, vì Slint

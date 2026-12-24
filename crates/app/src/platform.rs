@@ -42,6 +42,8 @@ pub struct TrayState {
     taskbar_read: Cell<Instant>,
     /// The material and taskbar the window's own icon was last drawn for.
     window_icon: Cell<Option<(i32, bool)>>,
+    /// The material the shortcuts were last given.
+    shortcuts: Cell<Option<i32>>,
 }
 
 /// What the tray icon shows: the material of its wing, whether Yeager is on,
@@ -126,6 +128,7 @@ pub fn setup(ui: &MainWindow) -> Option<Rc<TrayState>> {
         taskbar_light: Cell::new(cino_ui::windows::taskbar_prefers_light()),
         taskbar_read: Cell::new(Instant::now()),
         window_icon: Cell::new(None),
+        shortcuts: Cell::new(None),
     });
 
     // Poll the tray/menu channels on the UI thread.
@@ -214,6 +217,9 @@ fn pump(w: &Weak<MainWindow>, st: &TrayState) {
 
     if st.window_icon.get() != Some((kind, light)) && set_window_icon(&ui, light) {
         st.window_icon.set(Some((kind, light)));
+    }
+    if st.shortcuts.replace(Some(kind)) != Some(kind) {
+        crate::shortcuts::follow(kind);
     }
 
     let last = st.shown.borrow_mut().take();
@@ -489,7 +495,8 @@ fn tray_icon(ui: &MainWindow, on: bool, update: bool, light_taskbar: bool) -> Op
 }
 
 /// Gives the title bar, the taskbar button and Alt+Tab the wing in the current
-/// material. The exe, the installer and the shortcuts keep Yeager's own icon.
+/// material. The shortcuts follow in `shortcuts.rs`; the exe and the installer
+/// keep the icon of their release.
 /// False while there is no window to set it on.
 fn set_window_icon(ui: &MainWindow, light_taskbar: bool) -> bool {
     use slint::winit_030::winit::{platform::windows::WindowExtWindows, window::Icon};

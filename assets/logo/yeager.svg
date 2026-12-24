@@ -3,7 +3,8 @@
        dark graphite squircle tile, in the style of current macOS icons. The
        app paints the same outline in its materials with tools/wing.py; keep
        them in step. The wing gradient runs from (100,440) to (450,90):
-       #2f7bff at the root, #f3f1ea at the tip. Regenerate the icons with tools/make_icons.py. -->
+       #2f7bff at the root, #f3f1ea at the tip. The icons come from
+       tools/wing.py as well. -->
   <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#2b2f38"/>

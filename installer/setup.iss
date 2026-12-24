@@ -31,7 +31,8 @@ DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
 OutputDir=..\dist
 OutputBaseFilename=Yeager-Setup-{#AppVersion}
-SetupIconFile=..\assets\icons\yeager.ico
+; The icon of this release, as RELEASE in tools\wing.py.
+SetupIconFile=..\assets\icons\yeager-wool.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 Compression=lzma2/ultra64
 SolidCompression=yes

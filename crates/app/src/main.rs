@@ -16,6 +16,8 @@ mod look;
 mod road;
 #[cfg(windows)]
 mod platform;
+#[cfg(windows)]
+mod shortcuts;
 mod split_dns;
 mod updater;
 use common::lang::{self, tr};

@@ -302,8 +302,8 @@ pub struct Config {
     /// The material of the window: 0 porcelain, 1 glass, 2 paper, 3 ink. `None`
     /// until the first start with these looks.
     pub material: Option<u8>,
-    /// The Christmas look was picked. It shows only in its season; `material`
-    /// keeps the one to go back to.
+    /// Whether to dress up for Christmas. On until another look is picked in
+    /// its season; outside it `material` shows.
     pub festive: bool,
     /// Window size in logical pixels, as the user last left it.
     pub window_size: Option<[u32; 2]>,
@@ -376,7 +376,7 @@ impl Default for Config {
             check_updates: true,
             transport_profile: TransportProfile::default(),
             material: None,
-            festive: false,
+            festive: true,
             window_size: None,
             compatibility_mode_enabled: true,
             custom_excluded_domains: Vec::new(),
