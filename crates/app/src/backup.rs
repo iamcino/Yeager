@@ -79,6 +79,10 @@ fn parse(text: &str, current: &Config) -> Result<Imported> {
     // The file may have been edited: keep only what Yeager would accept.
     config.selected_hosts = domains(&config.selected_hosts);
     config.custom_excluded_domains = domains(&config.custom_excluded_domains);
+    config.site_profiles = std::mem::take(&mut config.site_profiles)
+        .into_iter()
+        .filter_map(|(site, p)| Some((common::domain::normalize_domain(&site)?, p)))
+        .collect();
     config.doh_custom = config.doh_custom.as_ref().and_then(CustomDoh::checked);
     if config.doh_provider == DohProvider::Custom && config.doh_custom.is_none() {
         config.doh_provider = DohProvider::default();

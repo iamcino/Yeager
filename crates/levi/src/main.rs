@@ -153,9 +153,11 @@ fn main() {
             println!("  Total TLS Handshakes Intercepted : {}", hs);
             println!("  Sessions Stabilized (Multi-Split): {}", bp);
             println!("  Inbound Middlebox RSTs Silenced  : {}", rst);
+            println!("    of which before any answer     : {}", levi::STATS_ABNORMAL_RSTS.load(std::sync::atomic::Ordering::Relaxed));
             println!("  Server RSTs Let Through (TTL)    : {}", server_rst);
             println!("  Multi-Segment ClientHellos       : {}", multi);
             println!("    of which SNI not in 1st segment: {}", sni_late);
+            println!("    of which joined and handled    : {}", levi::STATS_JOINED_HELLOS.load(std::sync::atomic::Ordering::Relaxed));
             if hs > 0 {
                 let ratio = (bp as f64 / hs as f64) * 100.0;
                 println!("  Stabilization Coverage Rate      : {:.1}%", ratio);

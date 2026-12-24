@@ -163,6 +163,7 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     set_hosts(ui, cfg);
     ui.set_game_protection(cfg.compatibility_mode_enabled);
     set_excluded_domains(ui, cfg);
+    set_site_ways(ui, cfg);
     ui.set_transport_profile(transport_profile_index(cfg.transport_profile));
     ui.set_connect_on_launch(cfg.connect_on_launch);
     ui.set_launch_login(cfg.launch_at_login);
@@ -403,6 +404,17 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_transport_profile(transport_profile_index(profile));
                 restart_engine_if_active(&ui, &cfg.borrow());
             }
+        });
+    }
+    {
+        let cfg = cfg.clone();
+        let w = ui.as_weak();
+        ui.on_forget_site_way(move |site| {
+            let Some(ui) = w.upgrade() else { return };
+            cfg.borrow_mut().site_profiles.remove(site.as_str());
+            config::save(&cfg.borrow());
+            engine::set_site_profiles(&cfg.borrow().site_profiles);
+            set_site_ways(&ui, &cfg.borrow());
         });
     }
     // --- Compatibility Mode ---
@@ -2267,15 +2279,42 @@ fn site_check_callbacks(ui: &MainWindow, cfg: &Rc<RefCell<Config>>) {
             let state = site_check::State::of(&cfg.borrow(), ui.get_engine_active(), &domain);
             let pending = pending.clone();
             let name = domain.clone();
+            let sites = cfg.borrow().site_profiles.clone();
+            let progress = w.clone();
             spawn(
                 w.clone(),
                 move || {
                     let outcome = erwin::site::check(&name);
                     // Asked after the lookup: a cloaked host is only known then.
-                    (outcome, outcome == erwin::site::Outcome::Nulled && hange::blocklist::is_blocking(&name))
+                    let blocked = outcome == erwin::site::Outcome::Nulled && hange::blocklist::is_blocking(&name);
+                    let way = (outcome == erwin::site::Outcome::Cut && state.can_try_ways())
+                        .then(|| {
+                            let _ = progress.upgrade_in_event_loop(|ui| {
+                                ui.set_site_title(tr("Kết nối bị cắt, đang thử cách khác", "The connection is cut, trying other ways").into());
+                                ui.set_site_text(tr("Có thể mất đến nửa phút.", "This can take half a minute.").into());
+                            });
+                            site_check::find_way(|profile| {
+                                let mut trial = sites.clone();
+                                trial.extend(profile.map(|p| (name.clone(), p)));
+                                engine::set_site_profiles(&trial);
+                                erwin::site::check(&name)
+                            })
+                        })
+                        .flatten();
+                    (outcome, blocked, way)
                 },
-                move |ui, (outcome, blocked)| {
-                    let r = site_check::report(&domain, blocked, outcome, state);
+                move |ui, (outcome, blocked, way)| {
+                    let r = match way {
+                        Some((way, erwin::site::Outcome::Answered(..500))) => {
+                            with_config(|cfg| remember_way(&ui, cfg, &domain, way));
+                            site_check::found(&domain, way)
+                        }
+                        // It was reached, and has a problem of its own.
+                        Some((_, answered)) => site_check::report(&domain, blocked, answered, state),
+                        None => site_check::report(&domain, blocked, outcome, state),
+                    };
+                    // Ends the trials.
+                    with_config(|cfg| engine::set_site_profiles(&cfg.site_profiles));
                     ui.set_site_busy(false);
                     ui.set_site_ok(r.ok);
                     ui.set_site_title(r.title.into());
@@ -2303,13 +2342,12 @@ fn site_check_callbacks(ui: &MainWindow, cfg: &Rc<RefCell<Config>>) {
                 }
             }
             site_check::Fix::TurnOn => ui.invoke_toggle_engine(true),
-            site_check::Fix::Harden => ui.invoke_set_transport_profile(transport_profile_index(TransportProfile::Hardened)),
-            site_check::Fix::PickSite | site_check::Fix::SkipSite => {
+            site_check::Fix::UseAuto => ui.invoke_set_transport_profile(transport_profile_index(TransportProfile::Auto)),
+            site_check::Fix::PickSite => {
                 {
                     let mut cfg = cfg.borrow_mut();
-                    let list = domain_list(&mut cfg, if fix == site_check::Fix::SkipSite { 1 } else { 2 });
-                    if !list.contains(&domain) {
-                        list.push(domain);
+                    if !cfg.selected_hosts.contains(&domain) {
+                        cfg.selected_hosts.push(domain);
                     }
                     config::save(&cfg);
                 }
@@ -2320,6 +2358,38 @@ fn site_check_callbacks(ui: &MainWindow, cfg: &Rc<RefCell<Config>>) {
         ui.set_site_title(tr("Đã đổi", "Done").into());
         ui.set_site_text(tr("Chờ ít giây rồi bấm Kiểm tra để thử lại.", "Wait a few seconds, then press Check to try again.").into());
     });
+}
+
+/// Keeps the way that opened `domain`, for that site only.
+fn remember_way(ui: &MainWindow, cfg: &mut Config, domain: &str, way: site_check::Way) {
+    match way {
+        site_check::Way::Now => return,
+        site_check::Way::Straight => {
+            cfg.site_profiles.remove(domain);
+            if !cfg.custom_excluded_domains.iter().any(|d| d == domain) {
+                cfg.custom_excluded_domains.push(domain.to_string());
+            }
+        }
+        _ => {
+            if let Some(profile) = way.profile() {
+                cfg.site_profiles.insert(domain.to_string(), profile);
+            }
+        }
+    }
+    config::save(cfg);
+    set_domain_lists(ui, cfg);
+    set_site_ways(ui, cfg);
+    apply_lists(cfg);
+}
+
+/// The sites with a way of their own, on the Engine page.
+fn set_site_ways(ui: &MainWindow, cfg: &Config) {
+    let rows: Vec<SiteWay> = cfg
+        .site_profiles
+        .iter()
+        .map(|(site, &profile)| SiteWay { site: site.into(), profile: transport_profile_index(profile) })
+        .collect();
+    ui.set_site_ways(ModelRc::new(VecModel::from(rows)));
 }
 
 /// The domain sheet of ad blocking's allow list, kept in `allow.txt`.

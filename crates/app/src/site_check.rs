@@ -15,10 +15,8 @@ pub enum Fix {
     TurnOn,
     /// Add the site to the picked domains.
     PickSite,
-    /// Switch the engine to Hardened.
-    Harden,
-    /// Let the site go around the engine.
-    SkipSite,
+    /// Leave Observe, where the engine changes nothing.
+    UseAuto,
 }
 
 impl Fix {
@@ -28,8 +26,7 @@ impl Fix {
             Fix::OpenDns => tr("Mở trang DNS", "Open DNS"),
             Fix::TurnOn => tr("Bật Yeager", "Turn Yeager on"),
             Fix::PickSite => tr("Thêm vào tên miền đã chọn", "Add to picked domains"),
-            Fix::Harden => tr("Dùng chế độ Tăng cường", "Use Hardened mode"),
-            Fix::SkipSite => tr("Cho trang này đi thẳng", "Let this site go straight through"),
+            Fix::UseAuto => tr("Dùng chế độ Tự động", "Use Auto mode"),
         }
     }
 }
@@ -51,7 +48,8 @@ pub struct State {
     pub skipped: bool,
     /// The engine only handles picked domains and this is not one.
     pub unpicked: bool,
-    pub hardened: bool,
+    /// The engine only watches.
+    pub observing: bool,
     /// What the DNS provider filters by itself, if anything.
     pub provider_filters: bool,
 }
@@ -62,18 +60,72 @@ fn listed(list: &[String], domain: &str) -> bool {
 }
 
 impl State {
+    /// The engine handles this site, so another way may help after a cut.
+    pub fn can_try_ways(self) -> bool {
+        self.engine_on && !self.skipped && !self.unpicked && !self.observing
+    }
+
     pub fn of(cfg: &Config, engine_on: bool, domain: &str) -> Self {
         Self {
             engine_on,
             skipped: listed(&cfg.custom_excluded_domains, domain),
             unpicked: cfg.scope == Scope::HostList && !listed(&cfg.selected_hosts, domain),
-            hardened: cfg.transport_profile == TransportProfile::Hardened,
+            observing: cfg.transport_profile == TransportProfile::Observe,
             provider_filters: cfg.doh_enabled
                 && !cfg.doh_auto
                 // The user's own server usually filters: that is why one picks it.
                 && (cfg.doh_provider == DohProvider::Custom || cfg.doh_provider.filters().is_some()),
         }
     }
+}
+
+/// A way for the engine to handle one site.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    /// As it is set now: the first cut may have been chance.
+    Now,
+    Fast,
+    Hardened,
+    /// Around the engine.
+    Straight,
+}
+
+impl Way {
+    /// The profile that gives a site this way. For one site, Observe means
+    /// straight through.
+    pub fn profile(self) -> Option<TransportProfile> {
+        match self {
+            Way::Now => None,
+            Way::Fast => Some(TransportProfile::Fast),
+            Way::Hardened => Some(TransportProfile::Hardened),
+            Way::Straight => Some(TransportProfile::Observe),
+        }
+    }
+}
+
+/// After a cut: tries each way until the site answers. `check` opens the site
+/// with the profile it is given.
+pub fn find_way(mut check: impl FnMut(Option<TransportProfile>) -> Outcome) -> Option<(Way, Outcome)> {
+    [Way::Now, Way::Fast, Way::Hardened, Way::Straight].into_iter().find_map(|way| {
+        let outcome = check(way.profile());
+        matches!(outcome, Outcome::Answered(_)).then_some((way, outcome))
+    })
+}
+
+/// The site answered once it was handled `way`.
+pub fn found(domain: &str, way: Way) -> Report {
+    let text = match way {
+        Way::Now => tr("Lần đầu kết nối bị cắt, lần sau thì được. Nếu trang hay bị như vậy, bấm Kiểm tra lại khi nó đang lỗi.", "The first try was cut, the next one worked. If this happens often, press Check again while the site is failing.").into(),
+        Way::Fast => t!("{domain} chạy được với chế độ Nhanh. Yeager đã nhớ, chỉ cho trang này. Tải lại trang để vào.", "{domain} works in Fast mode. Yeager remembers this for this site only. Reload the page."),
+        Way::Hardened => t!("{domain} chạy được với chế độ Tăng cường. Yeager đã nhớ, chỉ cho trang này. Tải lại trang để vào.", "{domain} works in Hardened mode. Yeager remembers this for this site only. Reload the page."),
+        Way::Straight => t!("{domain} chỉ vào được khi không qua engine. Yeager đã thêm vào Tên miền bỏ qua. Tải lại trang để vào.", "{domain} only opens without the engine. Yeager added it to Skipped domains. Reload the page."),
+    };
+    let title = if way == Way::Now {
+        tr("Máy này kết nối được tới trang", "This PC can reach the site")
+    } else {
+        tr("Đã tìm được cách vào trang", "Found a way to open the site")
+    };
+    Report { ok: true, title: title.into(), text, fix: None }
 }
 
 /// `blocked`: Yeager's own ad blocking stops the site.
@@ -114,15 +166,17 @@ pub fn report(domain: &str, blocked: bool, outcome: Outcome, s: State) -> Report
                 None
             } else if s.unpicked {
                 Some(Fix::PickSite)
-            } else if !s.hardened {
-                Some(Fix::Harden)
+            } else if s.observing {
+                Some(Fix::UseAuto)
             } else {
-                Some(Fix::SkipSite)
+                None
             };
             bad(
                 tr("Kết nối bị cắt giữa chừng", "The connection is cut halfway"),
                 if s.engine_on && s.skipped {
                     tr("Trang này đang nằm trong Tên miền bỏ qua. Bỏ nó khỏi danh sách ở trang Engine rồi thử lại.", "This site is in Skipped domains. Take it off the list on the Engine page and try again.")
+                } else if s.can_try_ways() {
+                    tr("Yeager đã thử mọi cách xử lý mà kết nối vẫn bị cắt. Trang có thể đang hỏng, hoặc nhà mạng chặn theo cách Yeager không sửa được.", "Yeager tried every way it has and the connection is still cut. The site may be down, or your ISP blocks it in a way Yeager cannot fix.")
                 } else {
                     tr("Đây thường là dấu hiệu nhà mạng can thiệp vào trang này.", "This is usually a sign that the network interferes with this site.")
                 }
@@ -148,16 +202,30 @@ pub fn report(domain: &str, blocked: bool, outcome: Outcome, s: State) -> Report
 mod tests {
     use super::*;
 
-    const ON: State = State { engine_on: true, skipped: false, unpicked: false, hardened: false, provider_filters: false };
+    const ON: State = State { engine_on: true, skipped: false, unpicked: false, observing: false, provider_filters: false };
 
     #[test]
     fn a_cut_suggests_the_next_step_not_yet_taken() {
         let fix = |s| report("a.example", false, Outcome::Cut, s).fix;
         assert_eq!(fix(State { engine_on: false, ..ON }), Some(Fix::TurnOn));
         assert_eq!(fix(State { unpicked: true, ..ON }), Some(Fix::PickSite));
-        assert_eq!(fix(ON), Some(Fix::Harden));
-        assert_eq!(fix(State { hardened: true, ..ON }), Some(Fix::SkipSite));
+        assert_eq!(fix(State { observing: true, ..ON }), Some(Fix::UseAuto));
+        // Every way has been tried by then.
+        assert_eq!(fix(ON), None);
         assert_eq!(fix(State { skipped: true, ..ON }), None);
+    }
+
+    #[test]
+    fn the_first_way_that_answers_is_kept() {
+        let works_with = |good: Option<TransportProfile>| {
+            find_way(|p| if p == good { Outcome::Answered(200) } else { Outcome::Cut }).map(|(way, _)| way)
+        };
+        assert_eq!(works_with(None), Some(Way::Now));
+        assert_eq!(works_with(Some(TransportProfile::Fast)), Some(Way::Fast));
+        assert_eq!(works_with(Some(TransportProfile::Hardened)), Some(Way::Hardened));
+        assert_eq!(works_with(Some(TransportProfile::Observe)), Some(Way::Straight));
+        assert_eq!(find_way(|_| Outcome::Cut), None);
+        assert_eq!(find_way(|p| if p.is_none() { Outcome::NoConnection } else { Outcome::Answered(403) }).map(|w| w.0), Some(Way::Fast));
     }
 
     #[test]

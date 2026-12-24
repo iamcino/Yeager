@@ -1,8 +1,8 @@
 //! Integration point for the connection resilience engine core (`levi`).
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use common::{Config, Error, Result, TransportProfile};
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// True from a successful start until the app stops the engine. If Levi stops
 /// while this is set, it stopped on its own after an internal fault.
@@ -10,15 +10,25 @@ static EXPECTED: AtomicBool = AtomicBool::new(false);
 
 /// Starts the native Levi engine for the given configuration.
 pub fn start(cfg: &Config) -> Result<()> {
-    let profile = match cfg.transport_profile {
+    set_site_profiles(&cfg.site_profiles);
+    levi::start_with_profile(cfg, levi_profile(cfg.transport_profile)).map_err(Error::new)?;
+    EXPECTED.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+fn levi_profile(profile: TransportProfile) -> levi::ResilienceProfile {
+    match profile {
         TransportProfile::Auto => levi::ResilienceProfile::Auto,
         TransportProfile::Fast => levi::ResilienceProfile::Fast,
         TransportProfile::Hardened => levi::ResilienceProfile::Hardened,
         TransportProfile::Observe => levi::ResilienceProfile::Observe,
-    };
-    levi::start_with_profile(cfg, profile).map_err(Error::new)?;
-    EXPECTED.store(true, Ordering::SeqCst);
-    Ok(())
+    }
+}
+
+/// Gives sites a profile of their own, at once if the engine is running.
+/// `Observe` lets a site go straight through.
+pub fn set_site_profiles(sites: &BTreeMap<String, TransportProfile>) {
+    levi::set_site_profiles(sites.iter().map(|(site, &p)| (site.clone(), levi_profile(p))).collect());
 }
 
 /// Stops the native Levi engine.
@@ -51,7 +61,7 @@ pub fn get_telemetry() -> (usize, usize, usize) {
     (
         levi::STATS_HANDSHAKES.load(std::sync::atomic::Ordering::Relaxed),
         levi::STATS_STABILIZED.load(std::sync::atomic::Ordering::Relaxed),
-        levi::STATS_DROPPED_RSTS.load(std::sync::atomic::Ordering::Relaxed),
+        levi::STATS_ABNORMAL_RSTS.load(std::sync::atomic::Ordering::Relaxed),
     )
 }
 

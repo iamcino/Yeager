@@ -10,7 +10,7 @@ The power button turns on encrypted DNS and the engine. Pressing it again stops 
 
 - **Counters**: connections the engine steadied, resets from the network it stopped, and connections it let straight through.
 - **Overview**: the state of each part. Click a card to open its page.
-- **Site won't open?** Type a site and Yeager opens it once, as a browser would. It tells you where it stops (ad blocking, the DNS, the network or the site itself) and offers the fix as a button.
+- **Site won't open?** Type a site and Yeager opens it as a browser would. It tells you where it stops (ad blocking, the DNS, the network or the site itself) and offers the fix as a button. If the connection is cut while the engine is on, Yeager tries the other modes and keeps the one that works, for that site only. Such sites are listed on the Engine page, where **Forget** undoes it. A site that only opens without the engine goes to **Skipped domains**.
 
 Closing the window keeps Yeager in the notification area. Its menu there turns Yeager on or off, pauses the engine and ad blocking for 5 minutes or 1 hour, and quits it.
 
@@ -27,9 +27,9 @@ Some networks cut or stall HTTPS connections as they open. The engine sends the 
 
 | Mode | When to use it |
 |---|---|
-| **Auto** | Start here. No added delay, works inside VPNs |
+| **Auto** | Start here. Suits most networks and works inside VPNs. Usually adds about 7 ms when a connection opens, nothing after that |
 | **Fast** | Games, and WireGuard or NetBird tunnels |
-| **Hardened** | Networks that keep cutting connections. Adds about 3 ms when one opens |
+| **Hardened** | Networks that keep cutting connections. Adds about 7 ms every time one opens |
 | **Observe only** | Changes nothing and counts what the network does |
 
 Your home network, other devices on it and DNS are never touched.
