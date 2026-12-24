@@ -20,7 +20,7 @@ Encrypted DNS, ad blocking, a connection engine and TCP tuning in one small app.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/home-dark-en.png">
-  <img src="assets/screenshots/home-light-en.png" width="480" alt="Yeager's home page: on, the wing carries the connection over the wall, with the engine, DNS and TCP below">
+  <img src="assets/screenshots/home-light-en.png" width="760" alt="Yeager's home page: a small town behind a huge wall. The road runs from this PC past DNS, ad blocking and TCP, and the wing carries the connection over the wall to the web page">
 </picture>
 
 </div>

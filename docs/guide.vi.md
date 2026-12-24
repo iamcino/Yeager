@@ -9,8 +9,8 @@ Từng trang của Yeager làm gì. Khi gặp lỗi, xem [Xử lý sự cố](tr
 **Bật Yeager** (hoặc bấm vào chiếc cánh trong hình) bật DNS mã hóa và engine. Bấm lần nữa chỉ dừng engine: DNS mã hóa, chặn quảng cáo và tối ưu TCP có công tắc riêng và giữ nguyên như bạn đặt. Thoát Yeager thì thiết lập DNS và TCP của Windows trở về như cũ.
 
 - **Bộ đếm**: số kết nối engine đã giữ ổn định, số lần mạng chen vào ngắt mà nó chặn được, và số kết nối đi thẳng.
-- **Các hàng bên dưới hình**: trạng thái từng phần. Bấm vào hàng để mở trang đó, bấm mũi tên hoặc phím Esc để quay lại.
-- **Trang không vào được?** Nhập tên trang, Yeager mở trang đó như trình duyệt. Nó cho biết trang dừng ở đâu (chặn quảng cáo, DNS, nhà mạng hay chính trang đó) và đưa sẵn nút để sửa. Nếu kết nối bị cắt khi engine đang bật, Yeager thử các chế độ khác và giữ lại cách chạy được, chỉ cho trang đó. Các trang này hiện ở trang Engine, bấm **Quên** để bỏ. Trang chỉ vào được khi không qua engine sẽ vào **Tên miền bỏ qua**.
+- **Con đường**: kết nối đi từ máy bạn, qua DNS, chặn quảng cáo và TCP, vượt tường tới trang web. Mỗi vật ghi sẵn thiết lập đang dùng. Bấm vào để mở trang của nó ở bên cạnh, bấm vật khác để đi tiếp tới đó. Mũi tên hoặc phím Esc để quay lại.
+- **Trang web: không vào được?** Nhập tên trang, Yeager mở trang đó như trình duyệt. Nó cho biết trang dừng ở đâu (chặn quảng cáo, DNS, nhà mạng hay chính trang đó) và đưa sẵn nút để sửa. Nếu kết nối bị cắt khi engine đang bật, Yeager thử các chế độ khác và giữ lại cách chạy được, chỉ cho trang đó. Các trang này hiện ở trang Engine, bấm **Quên** để bỏ. Trang chỉ vào được khi không qua engine sẽ vào **Tên miền bỏ qua**.
 
 Đóng cửa sổ thì Yeager vẫn nằm ở khay hệ thống. Menu ở đó dùng để bật tắt, tạm dừng engine và chặn quảng cáo trong 5 phút hoặc 1 giờ, và thoát hẳn.
 

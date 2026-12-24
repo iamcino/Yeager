@@ -3,7 +3,7 @@
 //! renderer through `cino_ui::render` (no window, no display, runs on Linux).
 //!
 //! `yeager-shots <dir> [--screens dns,home] [--material porcelain|glass|paper|ink|wool]
-//!  [--size 560x660] [--scale 1.5]` writes
+//!  [--size 920x640] [--scale 1.5]` writes
 //! `<screen>-<light|dark>-<vi|en>.png` plus a `<png>.json` sidecar each.
 //! Cinder by default: with no wallpaper behind it, Liquid Glass renders on
 //! flat grey.
@@ -12,6 +12,9 @@
 //! domain list ever lands in a picture.
 
 slint::include_modules!();
+
+#[path = "../../app/src/road.rs"]
+mod road;
 
 use std::path::{Path, PathBuf};
 
@@ -52,7 +55,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             s.split_once('x')
                 .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
         })
-        .unwrap_or((560, 660));
+        .unwrap_or((920, 640));
     let scale: f32 = arg(&args, "--scale")
         .and_then(|s| s.parse().ok())
         .unwrap_or(1.5);
@@ -79,6 +82,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let ui = MainWindow::new()?;
             let theme = ui.global::<Theme>();
             cino_ui::bind_materials!(ui.global::<Material>());
+            road::bind(&ui);
             ui.global::<Material>().set_kind(material);
             theme.set_dark(v.dark);
             ui.global::<Lang>().set_english(v.english);

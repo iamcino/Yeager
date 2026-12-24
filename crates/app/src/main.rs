@@ -13,6 +13,7 @@ mod site_check;
 mod engine;
 mod license;
 mod look;
+mod road;
 #[cfg(windows)]
 mod platform;
 mod split_dns;
@@ -248,6 +249,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let cfg = Rc::new(RefCell::new(load_config()));
     UI_CFG.with(|c| *c.borrow_mut() = Some(cfg.clone()));
     look::bind(&ui, &cfg);
+    road::bind(&ui);
     let size = cfg.borrow().window_size;
     if let Some([width, height]) = size {
         let (min_w, min_h) = (ui.get_min_width_px(), ui.get_min_height_px());
@@ -1529,7 +1531,7 @@ pub(crate) fn ensure_valid_window_size(ui: &MainWindow) {
     if !ui.window().is_minimized() {
         let size = ui.window().size().to_logical(ui.window().scale_factor());
         if size.width < min_w || size.height < min_h {
-            ui.window().set_size(slint::LogicalSize::new(560.0_f32.max(min_w), 660.0_f32.max(min_h)));
+            ui.window().set_size(slint::LogicalSize::new(920.0_f32.max(min_w), 640.0_f32.max(min_h)));
         }
     }
 }

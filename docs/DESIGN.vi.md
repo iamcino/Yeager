@@ -79,9 +79,13 @@ yeager/
   nhỏ nhất của cửa sổ tăng theo cỡ chữ.
 - **Giao diện** (`look.rs`, `ui/surfaces.slint`, `ui/home.slint`): sứ, kính, giấy
   và mực của Cino-UI, thêm len trong mùa Giáng sinh. `Config` giữ lựa chọn.
-  Chiếc cánh (`tools/wing.py`) và cảnh ở Trang chính (`tools/home_scene.py`) được
+  Chiếc cánh (`tools/wing.py`) và thị trấn ở Trang chính (`tools/route_map.py`) được
   vẽ riêng cho từng chất liệu, sáng và tối; icon ở khay và thanh tác vụ thu nhỏ từ
   chính cánh đó. Icon của file exe không đổi.
+- **Bố cục**: cửa sổ là con đường kết nối đi qua (`RouteMap`), mỗi vật trên đường
+  là lối vào cài đặt của nó. Bản đồ trượt để vật đang mở đứng cạnh tờ cài đặt.
+  `road.rs` vẽ các file SVG một lần cho mỗi chất liệu và tỉ lệ màn hình, vì Slint
+  sẽ vẽ lại chúng ở mọi khung hình.
 - **Hàng tiêu đề**: Windows dùng cả hàng này để kéo cửa sổ, nên nút quay lại nằm
   bên dưới.
 - **Khay hệ thống** (`tray-icon` và `muda`): đóng cửa sổ thì ẩn xuống khay,

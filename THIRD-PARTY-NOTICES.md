@@ -72,6 +72,7 @@ Yeager links a number of open-source Rust crates from
 | Zlib | `foldhash`, `slotmap`, `zlib-rs` |
 | BSL-1.0 | `clipboard-win`, `error-code` |
 | Unicode-3.0 | `icu_*`, `zerovec`, `tinystr` and related Unicode data crates |
+| CDLA-Permissive-2.0 | `webpki-roots` (Mozilla's list of certificate authorities) |
 | Unlicense OR MIT | `memchr`, `aho-corasick` |
 
 The license of every crate is recorded in its own package metadata. To produce

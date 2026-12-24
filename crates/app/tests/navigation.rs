@@ -1,5 +1,5 @@
-//! Exercise the production Slint tree: the rows of Home, Back, the wing that
-//! switches Yeager, the title row, and the contrast of every material.
+//! Exercise the production Slint tree: the objects of Home's road, Back, the wing
+//! that switches Yeager, the title row, and the contrast of every material.
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, LogicalSize};
@@ -13,6 +13,9 @@ mod license;
 #[path = "../src/look.rs"]
 #[allow(dead_code)]
 mod look;
+
+#[path = "../src/road.rs"]
+mod road;
 
 #[test]
 fn license_preserves_original_word_sequence() {
@@ -31,17 +34,18 @@ fn license_preserves_original_word_sequence() {
     );
 }
 
-const WIDTH: usize = 560;
-const HEIGHT: usize = 660;
+const WIDTH: usize = 920;
+const HEIGHT: usize = 640;
 
-/// The rows of Home from the top: (page it opens, middle of the row).
-const ROWS: [(i32, f32); 6] = [
-    (2, 312.), // Engine
-    (4, 356.), // DNS
-    (7, 400.), // Ad blocking
-    (3, 444.), // TCP
-    (8, 488.), // Site won't open
-    (1, 532.), // Settings
+/// The objects of the road: (page it opens, the object, its label).
+type Spot = (f32, f32);
+const STATIONS: [(i32, Spot, Spot); 6] = [
+    (2, (440., 210.), (800., 400.)), // the wall: Engine
+    (4, (330., 370.), (220., 395.)), // the signpost: DNS
+    (7, (530., 455.), (390., 535.)), // the gate: ad blocking
+    (3, (580., 368.), (530., 510.)), // the lanes: TCP
+    (8, (805., 210.), (810., 315.)), // the web page: site won't open
+    (1, (305., 470.), (210., 485.)), // this PC: Settings
 ];
 
 struct Backend(Rc<MinimalSoftwareWindow>, Rc<Cell<u64>>);
@@ -80,6 +84,7 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
     assert_eq!(ui.get_license_label(), "PolyForm Noncommercial 1.0.0");
     assert_eq!(ui.get_license_text(), include_str!("../../../LICENSE"));
     cino_ui::bind_materials!(ui.global::<Material>());
+    road::bind(&ui);
 
     let switched = Rc::new(RefCell::new(Vec::new()));
     let (heard, weak) = (switched.clone(), ui.as_weak());
@@ -127,21 +132,25 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
             ui.set_page(0);
             render();
 
-            // Every pixel of the empty right half of the Engine row's text
-            // band and of the ground: text must be readable on all of them.
+            // Every pixel around the texts: they must be readable on all of
+            // them, on the ground, the town's floor and the sheet.
             let rgb = |c: slint::Color| (c.red(), c.green(), c.blue());
-            for (place, ys) in [("card", 300..324), ("ground", 645..656)] {
-                for y in ys {
-                    for x in 150..400 {
-                        let p = pixels.borrow()[y * WIDTH + x];
-                        let under = (p.r, p.g, p.b);
-                        for (name, text) in [("ink", material.get_ink()), ("ink2", material.get_ink2())] {
-                            let r = ratio(rgb(text), under);
-                            assert!(r >= 4.5, "{name} on the {place} at {x},{y}: {r:.2}, {case}");
-                        }
+            let readable = |place: &str, xs: std::ops::Range<usize>, ys: std::ops::Range<usize>| {
+                for (x, y) in ys.flat_map(|y| xs.clone().map(move |x| (x, y))) {
+                    let p = pixels.borrow()[y * WIDTH + x];
+                    for (name, text) in [("ink", material.get_ink()), ("ink2", material.get_ink2())] {
+                        let r = ratio(rgb(text), (p.r, p.g, p.b));
+                        assert!(r >= 4.5, "{name} on the {place} at {x},{y}: {r:.2}, {case}");
                     }
                 }
-            }
+            };
+            readable("ground", 30..200, 215..260);
+            readable("floor", 150..220, 422..462);
+            ui.set_page(2);
+            render();
+            readable("sheet", 446..452, 100..600);
+            ui.set_page(0);
+            render();
 
             // The tray's wing stands out from the taskbar and is not blank.
             for on in [false, true] {
@@ -155,22 +164,22 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
             }
             assert_eq!(look::window_wing(&ui, 32, !dark).expect("a wing").rgba.len(), 32 * 32 * 4);
 
-            // Both ends of each row open its page; Back and Esc return.
-            // The rows are the same parts in all of them, so once in light
+            // An object and its label both open its page; Back and Esc return.
+            // They are the same parts in every material, so once in light
             // and once in dark is enough.
-            for (page, y) in ROWS.into_iter().filter(|_| kind == 0) {
-                for x in [34., 526.] {
+            for (page, object, label) in STATIONS.into_iter().filter(|_| kind == 0) {
+                for (x, y) in [object, label] {
                     ui.set_page(0);
                     render();
                     click(x, y);
-                    assert_eq!(ui.get_page(), page, "row at {x},{y}, {case}");
+                    assert_eq!(ui.get_page(), page, "station at {x},{y}, {case}");
                     render();
-                    if x < 100. {
-                        click(34., 60.);
+                    if (x, y) == object {
+                        click(470., 68.);
                     } else {
                         key(slint::platform::Key::Escape.into());
                     }
-                    assert_eq!(ui.get_page(), 0, "back from page {page}, x {x}, {case}");
+                    assert_eq!(ui.get_page(), 0, "back from page {page}, {case}");
                 }
             }
 
@@ -178,14 +187,14 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
             ui.set_engine_active(false);
             render();
             switched.borrow_mut().clear();
-            click(322., 140.);
+            click(574., 310.);
             render();
-            click(368., 92.);
+            click(647., 132.);
             render();
             assert_eq!(*switched.borrow(), [true, false], "the wing, {case}");
             // The rest of the picture is not: nobody turns Yeager off by
-            // touching the wall.
-            click(470., 248.);
+            // touching the ground.
+            click(200., 560.);
             assert_eq!(switched.borrow().len(), 2, "{case}");
         }
     }
@@ -207,9 +216,9 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
         assert_eq!(ui.get_page(), 1);
     }
 
-    // By keyboard alone: Tab reaches every row of Home, Enter opens it.
+    // By keyboard alone: Tab reaches every object of the road, Enter opens it.
     let mut opened = std::collections::BTreeSet::new();
-    for steps in 1..14 {
+    for steps in 1..12 {
         ui.set_page(1);
         render();
         ui.set_page(0);
@@ -220,7 +229,7 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
         key(slint::platform::Key::Return.into());
         opened.insert(ui.get_page());
     }
-    for (page, _) in ROWS {
+    for (page, ..) in STATIONS {
         assert!(opened.contains(&page), "page {page} cannot be opened by keyboard: {opened:?}");
     }
 }

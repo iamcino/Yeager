@@ -2,40 +2,31 @@
 // porcelain, glass, paper, ink, and wool at Christmas). They keep the names
 // and the properties of the kit's own parts, so a page reads the same.
 
-import { Theme, Material, MaterialSurface, MaterialRule, MaterialSwitch, MaterialPart, KeyFace, SmoothRect, FocusRing, InputModality, Motion, Curves, BadgeTone } from "@cino-ui";
+import { Theme, Fluent, Icon, Material, MaterialSurface, MaterialRule, MaterialSwitch, MaterialPart, KeyFace, SmoothRect, FocusRing, InputModality, Motion, Curves, BadgeTone } from "@cino-ui";
 
-// A titled card of rows.
+// A titled group of rows, straight on the sheet.
 export component GroupBox {
     in property <string> title;
-    in property <int> seed: 1;
     accessible-role: groupbox;
     accessible-label: root.title;
     VerticalLayout {
-        spacing: Theme.sp-2;
+        spacing: 2px;
         if root.title != "": HorizontalLayout {
-            padding-left: Theme.sp-1;
+            padding-left: 2px;
             Text {
                 text: root.title;
-                font-size: Theme.fs-heading;
+                font-size: Theme.fs-sub;
                 font-weight: 600;
-                color: Material.ink;
+                color: Material.words;
             }
         }
-        card := MaterialSurface {
-            seed: root.seed;
-            height: rows.preferred-height;
-            rows := VerticalLayout {
-                height: self.preferred-height;
-                padding: 4px;
-                @children
-            }
-        }
+        @children
     }
 }
 
 export component RowSeparator {
     height: 4px;
-    MaterialRule { x: 14px; width: parent.width - 28px; }
+    MaterialRule { x: 2px; width: parent.width - 4px; }
 }
 
 export component Row {
@@ -43,8 +34,8 @@ export component Row {
     in property <string> subtitle;
     in property <length> indent: 0px;
     HorizontalLayout {
-        padding-left: 14px + root.indent;
-        padding-right: 14px;
+        padding-left: 2px + root.indent;
+        padding-right: 2px;
         padding-top: Theme.sp-2;
         padding-bottom: Theme.sp-2;
         spacing: Theme.sp-4;
@@ -301,11 +292,11 @@ export component RadioRow {
     accessible-label: root.title;
     accessible-description: root.subtitle;
     accessible-action-default => { root.clicked(); }
-    if root.selected && !Material.ink-kind: MaterialSurface { x: 2px; y: 1px; width: parent.width - 4px; height: parent.height - 2px; part: MaterialPart.well; radius: Material.r-small; seed: 8; }
-    if !root.selected && ta.has-hover: SmoothRect { x: 2px; y: 1px; width: parent.width - 4px; height: parent.height - 2px; radius: Material.r-small; fill: Material.ink.with-alpha(0.05); stroke: Theme.sel-outline; stroke-width: Theme.high-contrast ? 1px : 0px; }
+    if root.selected && !Material.ink-kind: MaterialSurface { x: -10px; y: 1px; width: parent.width + 20px; height: parent.height - 2px; part: MaterialPart.well; radius: Material.r-small; seed: 8; }
+    if !root.selected && ta.has-hover: SmoothRect { x: -10px; y: 1px; width: parent.width + 20px; height: parent.height - 2px; radius: Material.r-small; fill: Material.ink.with-alpha(0.05); stroke: Theme.sel-outline; stroke-width: Theme.high-contrast ? 1px : 0px; }
     HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
+        padding-left: 2px;
+        padding-right: 2px;
         padding-top: 5px;
         padding-bottom: 5px;
         spacing: 12px;
@@ -397,7 +388,7 @@ export component RadioRow {
             if (reason == FocusReason.pointer-click) { InputModality.pointer(); }
         }
     }
-    FocusRing { focused: fs.has-focus; radius: Material.r-small + 2px; x: 0px; y: -1px; width: parent.width; height: parent.height + 2px; }
+    FocusRing { focused: fs.has-focus; radius: Material.r-small + 2px; x: -10px; y: -1px; width: parent.width + 20px; height: parent.height + 2px; }
     ta := TouchArea {
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) { InputModality.pointer(); }
@@ -490,5 +481,50 @@ export component Tag {
             font-weight: 500;
             vertical-alignment: center;
         }
+    }
+}
+
+// A row that opens a page: the whole of it is the button.
+export component ValueRow {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> value;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-value: root.value;
+    accessible-description: root.subtitle;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        x: -8px;
+        width: parent.width + 16px;
+        border-radius: Material.r-small;
+        background: ta.has-hover ? Material.ink.with-alpha(0.06) : transparent;
+        FocusRing { focused: fs.has-focus; radius: Material.r-small; width: parent.width; height: parent.height; }
+    }
+    fs := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) { root.clicked(); return accept; }
+            reject
+        }
+        focus-gained(reason) => {
+            if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+        }
+    }
+    VerticalLayout { Row {
+        title: root.title;
+        subtitle: root.subtitle;
+        Text { text: root.value; color: Material.ink2; font-size: Theme.fs-body; vertical-alignment: center; }
+        VerticalLayout {
+            alignment: center;
+            Icon { icon: Fluent.chevron-right; color: Material.ink2; }
+        }
+    } }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { InputModality.pointer(); }
+        }
+        clicked => { root.clicked(); }
     }
 }

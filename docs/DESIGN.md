@@ -80,9 +80,13 @@ yeager/
   smallest window width grows with the text.
 - **Look** (`look.rs`, `ui/surfaces.slint`, `ui/home.slint`): porcelain, glass,
   paper and ink from Cino-UI, and wool in the Christmas season. `Config` keeps
-  the choice. The wing (`tools/wing.py`) and the scene on Home
-  (`tools/home_scene.py`) are drawn once per material, light and dark; the tray
+  the choice. The wing (`tools/wing.py`) and the town on Home
+  (`tools/route_map.py`) are drawn once per material, light and dark; the tray
   and taskbar icons are scaled from the same wing. The exe icon never changes.
+- **Layout**: the window is the road a connection takes (`RouteMap`), and every
+  object on it is the way into its settings. The map slides so that the open
+  object stands beside the one sheet with its page. `road.rs` draws the SVGs
+  once per material and scale, because Slint would redraw them on every frame.
 - **Title row**: Windows drags the window by all of it, so Back sits below it.
 - **Tray** (`tray-icon` and `muda`): closing the window hides it there, *Quit*
   exits. *Pause* stops the engine and ad blocking for 5 minutes or 1 hour.

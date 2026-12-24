@@ -38,4 +38,18 @@ strip = true
 # The kit paints the materials pixel by pixel on the CPU: worth a few KB.
 [profile.release.package.cino-ui]
 opt-level = 3
+# The same for the drawing of Home, once per material.
+[profile.release.package.resvg]
+opt-level = 3
+[profile.release.package.tiny-skia]
+opt-level = 3
 
+# The tests draw the whole window in every material: minutes without this.
+[profile.dev.package.cino-ui]
+opt-level = 3
+[profile.dev.package.i-slint-renderer-software]
+opt-level = 2
+[profile.dev.package.resvg]
+opt-level = 2
+[profile.dev.package.tiny-skia]
+opt-level = 2
