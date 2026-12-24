@@ -78,7 +78,7 @@ yeager/
 - **Cỡ chữ.** Các chiều cao cố định cộng thêm `Theme.line-grow`, bề ngang
   nhỏ nhất của cửa sổ tăng theo cỡ chữ.
 - **Giao diện** (`look.rs`, `ui/surfaces.slint`, `ui/home.slint`): sứ, kính, giấy
-  và mực của Cino-UI, thêm len trong mùa Noel, khi đó là mặc định. `Config` giữ lựa chọn.
+  và mực của Cino-UI, thêm len trong mùa Noel và sơn mài dịp Tết, là mặc định khi đang mùa. `Config` giữ lựa chọn.
   Chiếc cánh (`tools/wing.py`) và thị trấn ở Trang chính (`tools/route_map.py`) được
   vẽ riêng cho từng chất liệu, sáng và tối; icon ở khay và thanh tác vụ thu nhỏ từ
   chính cánh đó. File exe chứa một icon cho mỗi chất liệu: icon

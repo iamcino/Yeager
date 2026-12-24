@@ -283,19 +283,58 @@ def wool(dark):
         cv.over(a[..., :3], nd.gaussian_filter(al, .5 * K))
     return cv
 
+def lacquer(dark):
+    """Coat upon coat, polished through: brown at the root, cinnabar, gold leaf, eggshell at the tip."""
+    cv = Canvas(); ms = feathers(7); rng = np.random.default_rng(6)
+    L = np.array([-.5, -.68, .54]); L /= np.linalg.norm(L)
+    H = L + np.array([0, 0, 1]); H /= np.linalg.norm(H)
+    brown, red, gold, egg = (hexc(c) for c in (("#3d140a", "#b5251a", "#dba23a", "#f6ecd6") if not dark else ("#4a1a0d", "#cf3322", "#efb950", "#fff3da")))
+    shade_drop(cv, np.clip(sum(ms), 0, 1), hexc("#2a0a04"), 9, 9, .38 if not dark else .7)
+    cloudy = lambda k: nd.zoom(rng.random((k, k)), N / k, order=3)[:N, :N]  # noqa: E731
+    wave, fine = cloudy(8) - .5, cloudy(26) - .5
+    # Shell: cells with cracks between them.
+    pts = rng.random((1500, 2)) * 512
+    near = cKDTree(pts).query(np.c_[X.ravel(), Y.ravel()], k=2)[0]
+    crack = np.clip(1 - (near[:, 1] - near[:, 0]).reshape(N, N) / 1.7, 0, 1)
+    leaf = rng.random((20, 20))[(Y / 27).astype(int) % 20, ((X + Y * .2) / 27).astype(int) % 20]
+    for i, m in enumerate(ms):
+        n, d = pillow(m, 13); u, v, _, _ = along(i)
+        f = u + wave * .20 + fine * .07 + (v - .5) * .16
+        step = lambda a: np.clip((f - a) / .008 + .5, 0, 1)  # noqa: E731
+        ring = lambda a, w: np.clip(1.4 - np.abs(f - a) / w, 0, 1)  # noqa: E731
+        col = mix(np.broadcast_to(brown, (N, N, 3)), red * (1 + fine[..., None] * .5), step(.34))
+        col = mix(col, gold * (.93 + .14 * leaf[..., None]), step(.66))
+        col = mix(col, mix(np.broadcast_to(egg, (N, N, 3)), hexc("#8a5a34"), crack * .75), step(.83))
+        for a, w, c in ((.34, .011, gold), (.30, .006, red), (.66, .010, brown), (.62, .006, gold), (.83, .009, red)):
+            col = mix(col, c, ring(a, w))
+        # The rim is leaf as well, laid over the cut edge.
+        col = mix(col, gold, np.clip(1.5 - np.abs(d - 2.6) / 2.2, 0, 1))
+        dif = np.clip((n * L).sum(2), 0, 1)
+        col = np.clip(col * (.66 + .62 * dif)[..., None], 0, 1)
+        spec = np.clip((n * H).sum(2), 0, 1)
+        col = mix(col, np.ones(3), np.clip((spec - .972) / .02, 0, 1) * .5)
+        cv.over(col, nd.gaussian_filter(m, .5 * K))
+    # Polished flat, it mirrors a window over all the feathers at once.
+    band = np.clip(1 - np.abs((X * .8 + Y * .6) - 398) / 15, 0, 1) + .6 * np.clip(1 - np.abs((X * .8 + Y * .6) - 432) / 6, 0, 1)
+    cv.over(np.ones(3), np.clip(band * 3, 0, 1) * .17 * np.clip(sum(ms), 0, 1))
+    return cv
+
 FLAT = {  # up to 24px: three feathers, flat, from light to dark
     "porcelain": ("#2f6fe0", "#1f55c0", "#143f96"), "glass": ("#16bfee", "#1f8dff", "#3a55ff"),
     "paper": ("#e4542a", "#c23a1a", "#93260f"), "ink": ("#101114", "#101114", "#cf2a1a"), "wool": ("#d5352b", "#2c7d57", "#b4231b"),
+    "lacquer": ("#b5251a", "#b07614", "#7c1c10"),
 }
 FLAT_DARK = {
     "porcelain": ("#7fadff", "#5c93f5", "#3f77dd"), "glass": ("#5fe2ff", "#4bb2ff", "#6d86ff"),
     "paper": ("#ffc27d", "#f09a55", "#d67a3b"), "ink": ("#f2f2f4", "#f2f2f4", "#ff5a45"), "wool": ("#ff7468", "#6fcf9f", "#e0574b"),
+    "lacquer": ("#f6c463", "#ff7a5e", "#e0a03a"),
 }
 
 # The icons of the exe and the shortcuts lie on any wallpaper or taskbar.
 FLAT_ICON = {
     "porcelain": ("#4a82e8", "#3f77dd", "#2f66d0"), "glass": ("#16a5dc", "#1f8dff", "#5a6cff"),
     "paper": ("#e4542a", "#d1461f", "#bd3c1a"), "ink": FLAT["ink"], "wool": ("#dd4238", "#2f8a60", "#cf3a30"),
+    "lacquer": ("#d23a26", "#c98d24", "#c2331f"),
 }
 
 def small(kind, colours, px):
@@ -314,13 +353,14 @@ def small(kind, colours, px):
     return cv
 
 
-MAKE = dict(porcelain=porcelain, glass=glass, paper=paper, ink=ink, wool=wool)
+MAKE = dict(porcelain=porcelain, glass=glass, paper=paper, ink=ink, wool=wool, lacquer=lacquer)
 
 
 # The greys of the resting wing: its darkest and its lightest tone.
 REST = {
     ("paper", False): ((168, 150, 128), (222, 208, 186)), ("paper", True): ((92, 72, 54), (150, 126, 100)),
     ("wool", False): ((150, 164, 158), (216, 224, 218)), ("wool", True): ((66, 92, 84), (128, 152, 143)),
+    ("lacquer", False): ((160, 142, 126), (226, 214, 194)), ("lacquer", True): ((88, 62, 48), (152, 126, 102)),
     ("ink", False): ((160, 160, 164), (212, 212, 215)), ("ink", True): ((66, 66, 72), (120, 120, 128)),
     ("", False): ((150, 158, 172), (214, 219, 228)), ("", True): ((70, 78, 94), (126, 135, 152)),
 }

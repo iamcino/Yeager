@@ -305,6 +305,8 @@ pub struct Config {
     /// Whether to dress up for Christmas. On until another look is picked in
     /// its season; outside it `material` shows.
     pub festive: bool,
+    /// The same for Tết.
+    pub tet: bool,
     /// Window size in logical pixels, as the user last left it.
     pub window_size: Option<[u32; 2]>,
     /// Whether compatibility pass-through mode for game launchers and remote tools is enabled.
@@ -377,6 +379,7 @@ impl Default for Config {
             transport_profile: TransportProfile::default(),
             material: None,
             festive: true,
+            tet: true,
             window_size: None,
             compatibility_mode_enabled: true,
             custom_excluded_domains: Vec::new(),

@@ -38,7 +38,7 @@ là sứ (bỏ tham số này). Dùng `glass`, `paper`, `ink` cũng được.
 exe cùng các shortcut (cần numpy, scipy và Pillow). `RELEASE` trong đó là icon
 của bản phát hành kế tiếp.
 `tools/route_map.py` vẽ thị trấn ở Trang chính,
-`tools/festive.py` vẽ phần thêm vào dịp Noel.
+`tools/festive.py` và `tools/tet.py` vẽ phần thêm vào dịp Noel và Tết.
 
 ## Thư viện phụ thuộc
 

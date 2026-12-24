@@ -22,7 +22,7 @@ macro_rules! drawings {
 }
 
 /// By material number, then light or dark, then layer.
-static DRAWINGS: [[[&str; 7]; 2]; 5] = drawings!("porcelain" "glass" "paper" "ink" "wool");
+static DRAWINGS: [[[&str; 7]; 2]; 6] = drawings!("porcelain" "glass" "paper" "ink" "wool" "lacquer");
 
 fn draw(svg: &str, scale: f32) -> SharedPixelBuffer<Rgba8Pixel> {
     let empty = SharedPixelBuffer::new(1, 1);
@@ -40,7 +40,7 @@ fn draw(svg: &str, scale: f32) -> SharedPixelBuffer<Rgba8Pixel> {
 pub fn bind(ui: &MainWindow) {
     let last = RefCell::new(None);
     RouteArt::get(ui).on_draw(move |kind, dark, scale| {
-        let key = (kind.clamp(0, 4) as usize, dark, scale.clamp(0.5, 4.0));
+        let key = (kind.clamp(0, 5) as usize, dark, scale.clamp(0.5, 4.0));
         let mut last = last.borrow_mut();
         if let Some((_, layers)) = last.as_ref().filter(|(k, _)| *k == key) {
             return ModelRc::clone(layers);

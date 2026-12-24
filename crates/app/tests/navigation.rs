@@ -126,7 +126,7 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
     };
 
     let material = ui.global::<Material>();
-    for kind in 0..=look::FESTIVE {
+    for kind in 0..=look::TET {
         for dark in [false, true] {
             let case = format!("material {kind}, dark {dark}");
             material.set_kind(kind);

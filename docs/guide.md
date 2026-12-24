@@ -99,6 +99,6 @@ Under **Settings > Appearance**. The window is made of one of four materials, an
 | **Paper** | Folds and opens again |
 | **Ink** | The stroke appears slowly, a drop spreads in the sheet |
 
-From 1 December to 6 January **Christmas**, in wool, is the default. You can pick another at any time. After the season the window goes back to the material you chose, or to Porcelain.
+From 1 December to 6 January **Christmas**, in wool, is the default, and from two weeks before the lunar new year to a week after it **Tết**, in lacquer. You can pick another at any time. After the season the window goes back to the material you chose, or to Porcelain.
 
 Yeager's icon in the tray, on the taskbar, on the desktop and in the Start menu follows the material. Light or dark and language can each stay on **Auto** and follow Windows. **Compact density** fits more on screen. When Windows has animations off, high contrast on or transparency off, Yeager does the same.
