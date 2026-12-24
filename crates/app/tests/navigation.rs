@@ -41,7 +41,7 @@ const HEIGHT: usize = 640;
 type Spot = (f32, f32);
 const STATIONS: [(i32, Spot, Spot); 6] = [
     (2, (440., 210.), (800., 400.)), // the wall: Engine
-    (4, (330., 370.), (220., 395.)), // the signpost: DNS
+    (4, (330., 370.), (145., 285.)), // the signpost: DNS
     (7, (530., 455.), (390., 535.)), // the gate: ad blocking
     (3, (580., 368.), (530., 510.)), // the lanes: TCP
     (8, (805., 210.), (810., 315.)), // the web page: site won't open
@@ -146,6 +146,7 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
             };
             readable("ground", 30..200, 215..260);
             readable("floor", 150..220, 422..462);
+            readable("way to the signpost", 80..150, 304..316);
             ui.set_page(2);
             render();
             readable("sheet", 446..452, 100..600);

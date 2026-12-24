@@ -1968,14 +1968,11 @@ fn show_dns_stats(ui: &MainWindow, live: Option<hange::PoolStatus>, stats: &DnsS
         Some((DNS_ROWS[i], stats.measured[i].flatten()?))
     });
     if let Some((p, stat)) = home {
-        // Home already names the chosen provider, so the measured route only
-        // adds the provider when it differs: Auto, or the backup in use.
+        // Home names the chosen provider, or the one that answers when it
+        // differs: Auto, or the backup in use.
         let chosen = usize::try_from(ui.get_doh_provider()).ok().and_then(|i| DNS_ROWS.get(i).copied());
-        let mut ping = format!("{} ms · {}", stat.rtt.as_millis(), stat.transport.label());
-        if chosen != Some(p) {
-            ping += &format!(" · {}", p.label());
-        }
-        ui.set_dns_ping(ping.into());
+        ui.set_dns_via(if chosen == Some(p) { "" } else { p.label() }.into());
+        ui.set_dns_ping(format!("{} ms", stat.rtt.as_millis()).into());
     }
 
     if let (Some(cfg), Some(live)) = (cfg, live) {
