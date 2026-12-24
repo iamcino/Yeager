@@ -84,6 +84,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             cino_ui::bind_materials!(ui.global::<Material>());
             road::bind(&ui);
             ui.global::<Material>().set_kind(material);
+            ui.set_season(material == 4);
             theme.set_dark(v.dark);
             ui.global::<Lang>().set_english(v.english);
             sample(&ui, page);

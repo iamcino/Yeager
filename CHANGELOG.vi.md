@@ -11,7 +11,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 ### Thêm mới
 - "Trang không vào được?" tự thử các chế độ khác khi kết nối bị cắt, và giữ lại cách chạy được cho riêng trang đó. Các trang này hiện ở trang Engine, bạn có thể bấm Quên.
 - Giao diện mới cho cả ứng dụng. Cửa sổ là một thị trấn nhỏ sau bức tường khổng lồ, và cho thấy con đường của kết nối: từ máy bạn, qua DNS, chặn quảng cáo và TCP, vượt tường tới trang web. Bấm vào vật nào để mở cài đặt của nó, bấm vào chiếc cánh để bật hoặc tắt Yeager.
-- Bốn chất liệu để chọn: Sứ, Kính, Giấy và Mực. Mỗi chất liệu phản ứng theo cách riêng khi bạn chạm vào, và có chiếc cánh riêng trong cửa sổ, ở khay và trên thanh tác vụ. Giáng sinh, bằng len, có đến ngày 6 tháng 1.
+- Bốn chất liệu để chọn: Sứ, Kính, Giấy và Mực. Mỗi chất liệu phản ứng theo cách riêng khi bạn chạm vào, và có chiếc cánh riêng trong cửa sổ, ở khay và trên thanh tác vụ. Noel, bằng len, có đến ngày 6 tháng 1.
 
 ### Thay đổi
 - Các chất liệu thay cho chủ đề Cinder, Liquid Glass và màu nhấn. Nếu đang dùng Liquid Glass, bạn bắt đầu với Kính, còn lại bắt đầu với Sứ.
