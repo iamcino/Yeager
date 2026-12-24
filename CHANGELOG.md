@@ -10,8 +10,11 @@ All notable changes to Yeager are documented here. The format follows
 
 ### Added
 - "Site won't open?" now tries the other modes by itself when a connection is cut, and keeps the one that works for that site only. Those sites are listed on the Engine page, where you can forget them.
+- A new look for the whole app: a smaller window without a sidebar, and a picture on Home that shows what Yeager does. Click the wing to turn Yeager on or off.
+- Four materials to choose from: Porcelain, Glass, Paper and Ink. Each answers your touch in its own way, and has its own wing in the window, the tray and the taskbar. Christmas, in wool, is on offer until 6 January.
 
 ### Changed
+- The materials replace the Cinder and Liquid Glass themes and the accent color. If you used Liquid Glass, you start with Glass; otherwise with Porcelain.
 - The text of Auto and Hardened mode now states the delay they really add when a connection opens.
 
 ### Fixed

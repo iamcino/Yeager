@@ -10,8 +10,11 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ### Thêm mới
 - "Trang không vào được?" tự thử các chế độ khác khi kết nối bị cắt, và giữ lại cách chạy được cho riêng trang đó. Các trang này hiện ở trang Engine, bạn có thể bấm Quên.
+- Giao diện mới cho cả ứng dụng: cửa sổ nhỏ hơn, không còn thanh bên, và hình ở Trang chính cho thấy Yeager đang làm gì. Bấm vào chiếc cánh để bật hoặc tắt.
+- Bốn chất liệu để chọn: Sứ, Kính, Giấy và Mực. Mỗi chất liệu phản ứng theo cách riêng khi bạn chạm vào, và có chiếc cánh riêng trong cửa sổ, ở khay và trên thanh tác vụ. Giáng sinh, bằng len, có đến ngày 6 tháng 1.
 
 ### Thay đổi
+- Các chất liệu thay cho chủ đề Cinder, Liquid Glass và màu nhấn. Nếu đang dùng Liquid Glass, bạn bắt đầu với Kính, còn lại bắt đầu với Sứ.
 - Mô tả của chế độ Tự động và Tăng cường ghi đúng độ trễ thêm vào lúc mở kết nối.
 
 ### Sửa lỗi

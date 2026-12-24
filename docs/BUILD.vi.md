@@ -30,8 +30,12 @@ Lệnh này vẽ ảnh README từ chính giao diện của ứng dụng với d
 và tối, tiếng Việt và tiếng Anh. Không cần cửa sổ và chạy được trên Linux. Trang
 web lấy chính các file này từ `master`, nên hãy giữ nguyên tên.
 
-`tools/make_icons.py` vẽ mọi cỡ icon từ `assets/logo/yeager.svg` (cần Pillow,
-numpy và `rsvg-convert`).
+`--material glass` (hoặc `paper`, `ink`, `wool`) vẽ chất liệu khác thay cho sứ,
+`--film X,Y` bấm vào điểm đó và lưu các khung hình tiếp theo.
+
+`tools/make_icons.py` vẽ mọi cỡ icon của app từ `assets/logo/yeager.svg` (cần
+Pillow và `rsvg-convert`). `tools/wing.py` vẽ chiếc cánh theo từng chất liệu,
+`tools/home_scene.py` vẽ cảnh ở Trang chính.
 
 ## Thư viện phụ thuộc
 

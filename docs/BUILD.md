@@ -30,8 +30,12 @@ This draws the README pictures from the app's own interface with sample data, in
 light and dark, Vietnamese and English. It needs no window and runs on Linux. The
 website reads the same files from `master`, so keep their names.
 
-`tools/make_icons.py` draws every icon size from `assets/logo/yeager.svg` (needs
-Pillow, numpy and `rsvg-convert`).
+`--material glass` (or `paper`, `ink`, `wool`) draws another material than
+porcelain, and `--film X,Y` presses there and saves the frames of what follows.
+
+`tools/make_icons.py` draws every size of the app icon from
+`assets/logo/yeager.svg` (needs Pillow and `rsvg-convert`). `tools/wing.py` paints
+the wing in each material and `tools/home_scene.py` draws the scene on Home.
 
 ## Dependencies
 

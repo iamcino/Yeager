@@ -66,17 +66,24 @@ yeager/
 
 ### app — Yeager
 
-- Các trang Slint: Trang chính, Engine, TCP, DNS, Chặn quảng cáo, Chung và Giao
+- Các trang Slint: Trang chính, Engine, TCP, DNS, Chặn quảng cáo, Cài đặt và Giao
   diện, cùng các trang sửa tên miền, kiểm tra trang web và giấy phép. Mọi chữ
   đều có bản tiếng Việt và tiếng Anh.
 - **Cino-UI** vẽ khung cửa sổ (thu nhỏ, phóng to, đóng, Snap Layouts), các điều
-  khiển và cả hai chủ đề. `cino_ui::bootstrap!` nạp và lưu lựa chọn giao diện
-  trong `%APPDATA%\Yeager\appearance.ini`, và theo chế độ màu, màu nhấn, ngôn
+  khiển và các chất liệu. `cino_ui::bootstrap!` nạp và lưu lựa chọn giao diện
+  trong `%APPDATA%\Yeager\appearance.ini`, và theo chế độ sáng tối, ngôn
   ngữ, độ trong suốt, tương phản và cỡ chữ của Windows khi Windows báo có thay
   đổi. Rust chỉ lo phần ngoài cửa sổ: `backdrop-changed` đặt nền DWM,
   `min-size-changed` đặt kích thước tối thiểu.
-- **Cỡ chữ.** Các chiều cao cố định cộng thêm `Theme.line-grow`, thanh bên rộng
-  theo nhãn dài nhất, các thẻ ở Trang chính xếp một cột khi hai cột không vừa.
+- **Cỡ chữ.** Các chiều cao cố định cộng thêm `Theme.line-grow`, bề ngang
+  nhỏ nhất của cửa sổ tăng theo cỡ chữ.
+- **Giao diện** (`look.rs`, `ui/surfaces.slint`, `ui/home.slint`): sứ, kính, giấy
+  và mực của Cino-UI, thêm len trong mùa Giáng sinh. `Config` giữ lựa chọn.
+  Chiếc cánh (`tools/wing.py`) và cảnh ở Trang chính (`tools/home_scene.py`) được
+  vẽ riêng cho từng chất liệu, sáng và tối; icon ở khay và thanh tác vụ thu nhỏ từ
+  chính cánh đó. Icon của file exe không đổi.
+- **Hàng tiêu đề**: Windows dùng cả hàng này để kéo cửa sổ, nên nút quay lại nằm
+  bên dưới.
 - **Khay hệ thống** (`tray-icon` và `muda`): đóng cửa sổ thì ẩn xuống khay,
   *Thoát* mới tắt hẳn. *Tạm dừng* ngừng engine và chặn quảng cáo trong 5 phút
   hoặc 1 giờ.

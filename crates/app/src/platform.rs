@@ -1,10 +1,10 @@
 //! Windows-only platform glue: the system tray (icon + context menu), the
 //! window/taskbar icon, and rounded window corners (a round-rect window
 //! region, plus the DWM round preference). The system backdrop stays off
-//! (`DWMSBT_NONE`) under Cinder; Liquid Glass gets the kit's `ClearGlass`
-//! backdrop and Cinder's frosted background gets Mica ([`apply_backdrop`]).
+//! (`DWMSBT_NONE`) except for glass, which gets the kit's `ClearGlass`
+//! ([`apply_backdrop`]).
 
-use crate::{MainWindow, Theme, WindowFrame};
+use crate::{MainWindow, Material, Theme, WindowFrame};
 use common::lang::tr;
 use common::t;
 use muda::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
@@ -29,9 +29,7 @@ pub struct TrayState {
     quit: MenuItem,
     /// What the menu and tooltip last showed, to update them on change.
     shown: RefCell<Option<Shown>>,
-    /// What the icon last showed: lit in this accent while on, whether it
-    /// carries the update badge, and whether it was drawn for a light
-    /// taskbar. Kept apart from `shown` because setting the icon fails while
+    /// What the icon last showed. Kept apart from `shown` because setting the icon fails while
     /// the taskbar is not up yet (start with Windows), and must then be
     /// retried until it sticks.
     icon: RefCell<Option<TrayLook>>,
@@ -42,11 +40,13 @@ pub struct TrayState {
     /// not every 30 ms tick.
     taskbar_light: Cell<bool>,
     taskbar_read: Cell<Instant>,
+    /// The material and taskbar the window's own icon was last drawn for.
+    window_icon: Cell<Option<(i32, bool)>>,
 }
 
-/// What the tray icon shows: the accent its rim and wing light up in while
-/// Yeager is on, the update badge, and the taskbar it sits on.
-type TrayLook = (Option<slint::Color>, bool, bool);
+/// What the tray icon shows: the material of its wing, whether Yeager is on,
+/// the update badge, and whether the taskbar it sits on is light.
+type TrayLook = (i32, bool, bool, bool);
 
 /// How often the taskbar colour is read again, so the icon follows a switch
 /// between light and dark Windows mode within a couple of seconds.
@@ -57,8 +57,6 @@ const TASKBAR_POLL: Duration = Duration::from_secs(2);
 #[derive(PartialEq)]
 struct Shown {
     active: bool,
-    /// The UI accent, which the tray icon's rim lights up in while on.
-    accent: slint::Color,
     /// A newer version is out.
     update: bool,
     dark: bool,
@@ -106,7 +104,7 @@ pub fn setup(ui: &MainWindow) -> Option<Rc<TrayState>> {
         // Left click opens the window; the menu belongs to the right click.
         .with_menu_on_left_click(false)
         .with_tooltip("Yeager")
-        .with_icon(tray_icon(None, false, cino_ui::windows::taskbar_prefers_light()))
+        .with_icon(tray_icon(ui, false, false, cino_ui::windows::taskbar_prefers_light())?)
         .build()
         .ok()?;
 
@@ -127,6 +125,7 @@ pub fn setup(ui: &MainWindow) -> Option<Rc<TrayState>> {
         icon_failed: Cell::new(None),
         taskbar_light: Cell::new(cino_ui::windows::taskbar_prefers_light()),
         taskbar_read: Cell::new(Instant::now()),
+        window_icon: Cell::new(None),
     });
 
     // Poll the tray/menu channels on the UI thread.
@@ -191,23 +190,30 @@ fn pump(w: &Weak<MainWindow>, st: &TrayState) {
     // Keep the menu, tooltip and icon in step with the app.
     let now = shown(&ui);
 
-    // The rim lights up in the accent while Yeager is on, so it is noticed in
-    // the tray, and a green arrow shows when an update is out. Only recorded
+    // The wing has the colours of its material while Yeager is on and is grey
+    // while it is off; a dot with an arrow shows when an update is out. Only recorded
     // once Windows took it: at logon the taskbar may not exist yet, and the
     // tray re-adds whatever icon it last accepted when the taskbar appears.
     if st.taskbar_read.get().elapsed() >= TASKBAR_POLL {
         st.taskbar_light.set(cino_ui::windows::taskbar_prefers_light());
         st.taskbar_read.set(Instant::now());
     }
-    let icon = (now.active.then_some(now.accent), now.update, st.taskbar_light.get());
+    let light = st.taskbar_light.get();
+    let kind = ui.global::<Material>().get_kind();
+    let icon = (kind, now.active, now.update, light);
     let retry = st.icon_failed.get().is_none_or(|at| at.elapsed() >= Duration::from_secs(1));
     if *st.icon.borrow() != Some(icon) && retry {
-        if st.tray.set_icon(Some(tray_icon(icon.0, icon.1, icon.2))).is_ok() {
+        let drawn = tray_icon(&ui, now.active, now.update, light);
+        if drawn.is_some_and(|i| st.tray.set_icon(Some(i)).is_ok()) {
             *st.icon.borrow_mut() = Some(icon);
             st.icon_failed.set(None);
         } else {
             st.icon_failed.set(Some(Instant::now()));
         }
+    }
+
+    if st.window_icon.get() != Some((kind, light)) && set_window_icon(&ui, light) {
+        st.window_icon.set(Some((kind, light)));
     }
 
     let last = st.shown.borrow_mut().take();
@@ -255,7 +261,6 @@ fn shown(ui: &MainWindow) -> Shown {
     let paused = ui.get_paused_left();
     Shown {
         active,
-        accent: ui.global::<Theme>().get_accent(),
         update: !update.is_empty(),
         dark: ui.get_dark(),
         can_pause: paused.is_empty() && (active || (ui.get_blocklist_enabled() && ui.get_dns_local())),
@@ -283,52 +288,40 @@ fn shown(ui: &MainWindow) -> Shown {
 }
 
 
-/// The DWM backdrop for the saved theme: `ClearGlass` under Liquid Glass,
-/// Mica under Cinder with the frosted background on a DWM-rounded frame, none
-/// otherwise (and whenever Windows asks for less transparency). Sets
-/// `Theme.mica-active` only once Mica is really behind the window, so Cinder
-/// never turns see-through on a frame without it.
-fn backdrop_for(ui: &MainWindow) -> (cino_ui::windows::BackdropMode, bool) {
+/// The DWM backdrop for the material: what is behind the window, blurred,
+/// through glass, and none otherwise or when Windows asks for less
+/// transparency or more contrast.
+fn backdrop_for(ui: &MainWindow) -> cino_ui::windows::BackdropMode {
     use cino_ui::windows::BackdropMode;
     let theme = ui.global::<Theme>();
-    let reduce = theme.get_reduced_transparency();
     let frame = ui.get_frame();
-    let want_mica = theme.get_family() == 0 && theme.get_frosted() && !reduce && frame.native && frame.smooth;
-    let want_glass = theme.get_family() == 1 && !reduce && (!frame.native || frame.smooth);
-    let mode = if want_glass {
-        BackdropMode::ClearGlass
-    } else if want_mica {
-        BackdropMode::Mica
-    } else {
-        BackdropMode::None
-    };
-    (mode, want_mica)
+    let glass = ui.global::<Material>().get_kind() == crate::look::GLASS
+        && !theme.get_reduced_transparency()
+        && !theme.get_high_contrast();
+    if glass && (!frame.native || frame.smooth) { BackdropMode::ClearGlass } else { BackdropMode::None }
 }
 
-/// Applies [`backdrop_for`] to the window. Call after a theme, frosted or
-/// (while Mica is on, since Mica takes its tint when applied) light/dark change.
+/// Applies [`backdrop_for`] to the window. Call after a change of material,
+/// transparency or light/dark. The ground turns see-through only once the
+/// blur is really there, so text never lies on a bare desktop.
 pub fn apply_backdrop(ui: &MainWindow) {
-    let (mode, want_mica) = backdrop_for(ui);
-    let theme = ui.global::<Theme>();
-    let applied = cino_ui::windows::set_window_backdrop(ui.window(), mode, theme.get_dark()).is_ok();
-    theme.set_mica_active(want_mica && applied);
+    let mode = backdrop_for(ui);
+    let applied = cino_ui::windows::set_window_backdrop(ui.window(), mode, ui.global::<Theme>().get_dark()).is_ok();
+    ui.set_see_through(applied && ui.get_frame().native && mode == cino_ui::windows::BackdropMode::ClearGlass);
 }
 
 /// One native binding for the lifetime of the window. Geometry and visual state
 /// are supplied by the kit, while the brand remains an app action.
 pub fn bind_frame(ui: &MainWindow) -> slint::Timer {
-    // Liquid Glass starts on its backdrop from the first frame. Mica waits for
-    // the first native frame state: it needs to know DWM rounds the corners.
-    let (backdrop, _) = backdrop_for(ui);
-    let mica_pending = Cell::new({
-        let theme = ui.global::<Theme>();
-        theme.get_family() == 0 && theme.get_frosted()
-    });
+    // Glass gets its backdrop with the first native frame state: until then it
+    // is not known whether DWM rounds the corners.
+    let backdrop = backdrop_for(ui);
+    let backdrop_pending = Cell::new(true);
     let config = cino_ui::windows::FrameConfig {
         radius: ui.global::<Theme>().get_r_window() as i32,
-        // Unified title row: the caption strip is as tall as the sidebar's brand
-        // block, the caption buttons keep the Windows 40px hit size.
-        caption_height: 52,
+        // All of this row drags the window, so nothing in it is clickable but
+        // the caption buttons, at Windows' 40px.
+        caption_height: 40,
         button_height: 40,
         // Smooth DWM corners on Windows 11 with a real GPU, the GDI region elsewhere.
         corners: cino_ui::windows::CornerMode::Auto,
@@ -353,7 +346,7 @@ pub fn bind_frame(ui: &MainWindow) -> slint::Timer {
             pressed_hit: state.pressed_hit,
             smooth: state.smooth,
         });
-        if state.native && mica_pending.replace(false) {
+        if state.native && backdrop_pending.replace(false) {
             let w = ui.as_weak();
             slint::Timer::single_shot(Duration::ZERO, move || {
                 if let Some(ui) = w.upgrade() {
@@ -484,30 +477,34 @@ fn restore_and_focus_hwnd(hwnd: windows_sys::Win32::Foundation::HWND) {
     }
 }
 
-/// The tray icon at the small-icon size for the current DPI, with its rim lit
-/// and its wing recoloured in `glow` while Yeager is on, and the Windows 11
+/// The wing at the small-icon size for the current DPI, with the Windows 11
 /// update dot (blue, white up arrow, cut out of the icon) top right when
-/// `update` is out. On a light taskbar the kit swaps the
-/// graphite tile for a light one and the wing's light tip for a dark one, as
-/// the in-app logo does in light mode.
-fn tray_icon(glow: Option<slint::Color>, update: bool, light_taskbar: bool) -> Icon {
-    const BIN: &[u8] = include_bytes!("../../../assets/icons/tray.bin");
-    let art = cino_ui::tray::TrayArt::parse(BIN).expect("tray.bin has icons");
-    let frame = art.pick(cino_ui::windows::tray_icon_size());
-    let look = cino_ui::tray::Look {
-        accent: glow.map(|c| [c.red(), c.green(), c.blue()]),
-        recolor: cino_ui::tray::Recolor::Ombre {
-            from: [0x2f, 0x7b, 0xff],
-            tip: [0xf3, 0xf1, 0xea],
-            start: (100.0, 440.0),
-            end: (450.0, 90.0),
-        },
-        badge: update,
+/// `update` is out.
+fn tray_icon(ui: &MainWindow, on: bool, update: bool, light_taskbar: bool) -> Option<Icon> {
+    let mut wing = crate::look::tray_wing(ui, cino_ui::windows::tray_icon_size(), light_taskbar, on)?;
+    if update {
+        cino_ui::tray::paint_update_dot(&mut wing.rgba, wing.side, cino_ui::tray::DOT_BLUE);
+    }
+    Icon::from_rgba(wing.rgba, wing.side as u32, wing.side as u32).ok()
+}
+
+/// Gives the title bar, the taskbar button and Alt+Tab the wing in the current
+/// material. The exe, the installer and the shortcuts keep Yeager's own icon.
+/// False while there is no window to set it on.
+fn set_window_icon(ui: &MainWindow, light_taskbar: bool) -> bool {
+    use slint::winit_030::winit::{platform::windows::WindowExtWindows, window::Icon};
+    use slint::winit_030::WinitWindowAccessor;
+    let icon = |side| {
+        let wing = crate::look::window_wing(ui, side, light_taskbar)?;
+        Icon::from_rgba(wing.rgba, wing.side as u32, wing.side as u32).ok()
     };
-    let taskbar = cino_ui::tray::Taskbar::from_light(light_taskbar);
-    let badge = cino_ui::tray::Badge::Dot { fill: cino_ui::tray::DOT_BLUE };
-    let rgba = frame.render_badged(&look, taskbar, badge);
-    Icon::from_rgba(rgba, frame.size as u32, frame.size as u32).expect("tray icon")
+    ui.window()
+        .with_winit_window(|win| {
+            let scale = win.scale_factor();
+            win.set_window_icon(icon((16.0 * scale).round() as usize));
+            win.set_taskbar_icon(icon((32.0 * scale).round() as usize));
+        })
+        .is_some()
 }
 
 /// Acceptance probe for the kit's fail-open contract: with

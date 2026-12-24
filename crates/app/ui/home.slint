@@ -1,0 +1,180 @@
+// What makes Yeager's window its own: the wing in each material, and the scene
+// on Home, where a connection leaves this PC and flies over the wall the
+// network puts in its way. The pictures come from tools/wing.py and
+// tools/home_scene.py.
+
+import { Theme, IconData, Material, Motion, Curves } from "@cino-ui";
+
+export global Art {
+    // A circle with a bar, on the 20-unit grid of the kit's Fluent icons.
+    out property <IconData> block: { glyph: "M10 2A8 8 0 1 1 10 18A8 8 0 0 1 10 2ZM14.58 4.71A7 7 0 0 0 4.71 14.58ZM5.42 15.29A7 7 0 0 0 15.29 5.42Z" };
+    out property <int> at: clamp(Material.kind, 0, 4);
+    out property <[image]> wings-dark: [@image-url("wing/porcelain-dark.png"), @image-url("wing/glass-dark.png"), @image-url("wing/paper-dark.png"), @image-url("wing/ink-dark.png"), @image-url("wing/wool-dark.png")];
+    out property <[image]> wings-light: [@image-url("wing/porcelain-light.png"), @image-url("wing/glass-light.png"), @image-url("wing/paper-light.png"), @image-url("wing/ink-light.png"), @image-url("wing/wool-light.png")];
+    out property <[image]> wings: Theme.dark ? root.wings-dark : root.wings-light;
+    out property <[image]> resting: Theme.dark
+        ? [@image-url("wing/porcelain-dark-off.png"), @image-url("wing/glass-dark-off.png"), @image-url("wing/paper-dark-off.png"), @image-url("wing/ink-dark-off.png"), @image-url("wing/wool-dark-off.png")]
+        : [@image-url("wing/porcelain-light-off.png"), @image-url("wing/glass-light-off.png"), @image-url("wing/paper-light-off.png"), @image-url("wing/ink-light-off.png"), @image-url("wing/wool-light-off.png")];
+    out property <[image]> small-wings-dark: [@image-url("wing/porcelain-dark-24.png"), @image-url("wing/glass-dark-24.png"), @image-url("wing/paper-dark-24.png"), @image-url("wing/ink-dark-24.png"), @image-url("wing/wool-dark-24.png")];
+    out property <[image]> small-wings-light: [@image-url("wing/porcelain-light-24.png"), @image-url("wing/glass-light-24.png"), @image-url("wing/paper-light-24.png"), @image-url("wing/ink-light-24.png"), @image-url("wing/wool-light-24.png")];
+    out property <[image]> small-wings: Theme.dark ? root.small-wings-dark : root.small-wings-light;
+    out property <[image]> scenes: Theme.dark
+        ? [@image-url("scene/porcelain-dark.svg"), @image-url("scene/glass-dark.svg"), @image-url("scene/paper-dark.svg"), @image-url("scene/ink-dark.svg"), @image-url("scene/wool-dark.svg")]
+        : [@image-url("scene/porcelain-light.svg"), @image-url("scene/glass-light.svg"), @image-url("scene/paper-light.svg"), @image-url("scene/ink-light.svg"), @image-url("scene/wool-light.svg")];
+}
+
+// The wing at 32px and larger, or the flat drawing for smaller sizes.
+export component Wing inherits Image {
+    in property <bool> small: false;
+    source: root.small ? Art.small-wings[Art.at] : Art.wings[Art.at];
+    accessible-role: none;
+}
+
+// Fills the card. This PC, the wall and the web stand at `art-x`, `art-y`,
+// 380x236. On: the route goes over the wall with the wing on it. Off: it ends
+// at the wall and the wing waits before it, grey. A click on the wing switches
+// Yeager, and the card answers a touch the way its material would:
+//   porcelain is hard: the wing stops dead and a glint runs over the glaze;
+//   glass lets light through: it follows the pointer and flares at a touch;
+//   paper folds: the wing closes and opens as it flies;
+//   ink is wet: the route is brushed on slowly and a drop spreads in the sheet;
+//   wool gives: the wing leans to the pointer, stretches and springs back.
+export component WallScene inherits Rectangle {
+    in property <bool> on;
+    // Only watching: the route is there, pale, as nothing is changed.
+    in property <bool> watching: false;
+    in property <length> art-x: root.width - 354px;
+    in property <length> art-y: root.height - 234px;
+    callback flip();
+    accessible-role: none;
+    border-radius: Material.r-card;
+    clip: true;
+
+    property <duration> flight: Motion.reduced ? 0ms
+        : Material.porcelain ? 460ms : Material.glass ? 760ms : Material.paper ? 820ms : Material.ink-kind ? 1200ms : Material.christmas ? 1000ms : 460ms;
+    property <float> up: root.on ? 1 : 0;
+    animate up { duration: root.on ? root.flight : root.flight * 0.6; easing: Material.ink-kind ? ease-out-quad : Material.paper ? ease-in-out : Curves.decelerate; }
+
+    // One answer to a touch, 0 to 1.
+    property <length> hit-x;
+    property <length> hit-y;
+    property <bool> ringing: false;
+    property <duration> born;
+    // The clock is read only while something moves, so a still window stays idle.
+    property <float> gone: root.ringing ? clamp((animation-tick() - root.born) / root.ring-time, 0, 1) : 0;
+    property <float> ring: Material.christmas ? root.gone : 1 - (1 - root.gone) * (1 - root.gone);
+    property <duration> ring-time: Material.porcelain ? 620ms : Material.ink-kind ? 1500ms : 800ms;
+    function answer(x: length, y: length) {
+        if (Motion.reduced || !Material.drawn) { return; }
+        root.born = animation-tick();
+        root.hit-x = x;
+        root.hit-y = y;
+        root.ringing = true;
+        rest.restart();
+    }
+    rest := Timer { interval: root.ring-time + 30ms; running: false; triggered => { self.running = false; root.ringing = false; } }
+
+    // Where the wing is: on the route, a fifth of the way when it is stopped.
+    property <float> t: 0.2 + 0.36 * root.up;
+    property <float> r: 1 - root.t;
+    property <length> wing-x: root.art-x + (124 * root.r * root.r * root.r + 421.2 * root.r * root.r * root.t + 644.7 * root.r * root.t * root.t + 244 * root.t * root.t * root.t) * 1px;
+    property <length> wing-y: root.art-y - 9px + (142.8 * root.r * root.r * root.r + 229.8 * root.r * root.r * root.t + 69.3 * root.r * root.t * root.t + 70.3 * root.t * root.t * root.t) * 1px;
+    property <bool> over-wing: ta.has-hover && abs((ta.mouse-x - root.wing-x) / 1px) < 46 && abs((ta.mouse-y - root.wing-y) / 1px) < 46;
+    property <bool> held: ta.pressed && abs((ta.pressed-x - root.wing-x) / 1px) < 46 && abs((ta.pressed-y - root.wing-y) / 1px) < 46;
+
+    property <float> grip: root.held ? 1 : 0;
+    animate grip { duration: Material.press-time; easing: ease-out; }
+    // Soft things lean to the pointer; glaze, glass and ink do not.
+    property <angle> lean: Motion.reduced || !ta.has-hover ? 0deg
+        : clamp((ta.mouse-x - root.wing-x) / 1px / 160, -1, 1) * (Material.christmas ? 9deg : Material.paper ? 5deg : 0deg);
+    animate lean { duration: 260ms; easing: ease-out; }
+    // The folds and the stretch, both still at the ends of the flight.
+    property <float> beat: sin(root.up * 540deg);
+    property <float> spring: root.ringing && Material.christmas ? sin(root.ring * 900deg) * (1 - root.ring) : 0;
+    property <float> wide: Material.paper ? 1 - 0.55 * max(abs(root.beat), root.grip) : Material.christmas ? 1 - 0.10 * root.beat - 0.13 * root.spring + 0.08 * root.grip : 1 - 0.035 * root.grip;
+    property <float> tall: Material.christmas ? 1 + 0.08 * root.beat + 0.12 * root.spring - 0.12 * root.grip : 1 - 0.035 * root.grip;
+
+    if Material.glass: Rectangle {
+        property <float> lit: ta.has-hover ? 1 : 0;
+        animate lit { duration: Motion.slow; }
+        x: ta.mouse-x - self.width / 2;
+        y: ta.mouse-y - self.height / 2;
+        width: 300px;
+        height: 300px;
+        opacity: self.lit;
+        background: @radial-gradient(circle, (Theme.dark ? #8fd0ff : #3f9dff).with-alpha(Theme.dark ? 0.26 : 0.20) 0%, (Theme.dark ? #7a6bff : #8f7bff).with-alpha(0.09) 38%, #8f7bff00 70%);
+    }
+    if Material.ink-kind && root.ringing: Image {
+        width: 30px + 190px * root.ring;
+        height: self.width;
+        x: root.hit-x - self.width / 2;
+        y: root.hit-y - self.height / 2;
+        source: @image-url("scene/drop.svg");
+        colorize: Material.ink;
+        opacity: 0.55 * (1 - root.ring);
+    }
+
+    Image { x: root.art-x; y: root.art-y; width: 380px; height: 236px; source: Art.scenes[Art.at]; }
+    Image {
+        x: root.art-x;
+        y: root.art-y;
+        width: 380px;
+        height: 236px;
+        source: @image-url("scene/stopped.svg");
+        colorize: Material.ink2;
+        opacity: 1 - root.up;
+    }
+    // Drawn from the PC towards the web.
+    Rectangle {
+        x: root.art-x;
+        y: root.art-y;
+        width: 118px + 134px * root.up;
+        height: 236px;
+        clip: true;
+        Image {
+            x: 0px;
+            y: 0px;
+            width: 380px;
+            height: 236px;
+            source: @image-url("scene/route.svg");
+            colorize: Material.words;
+            opacity: min(1, root.up * 4) * (root.watching ? 0.45 : 1);
+        }
+    }
+    wing := Rectangle {
+        width: 96px * root.wide;
+        height: 96px * root.tall;
+        x: root.wing-x - self.width / 2;
+        // Wool stretches up from its foot, the others from the middle.
+        y: root.wing-y - 48px + (Material.christmas ? 96px - self.height : (96px - self.height) / 2);
+        transform-rotation: root.lean + 14deg * (1 - root.up);
+        Image { width: 100%; height: 100%; image-fit: fill; source: Art.resting[Art.at]; opacity: root.up < 0.5 ? 1 : 2 - 2 * root.up; }
+        Wing { width: 100%; height: 100%; image-fit: fill; opacity: min(1, root.up * 2); }
+    }
+
+    if Material.porcelain && root.ringing: Rectangle {
+        x: -260px + (root.width + 260px) * root.ring;
+        width: 260px;
+        height: 100%;
+        background: @linear-gradient(105deg, #ffffff00 30%, Material.fill.with-alpha(0.07) 40%, #ffffff.with-alpha(Theme.dark ? 0.20 : 0.62) 50%, Material.fill.with-alpha(0.07) 60%, #ffffff00 70%);
+    }
+    if Material.glass && root.ringing: Rectangle {
+        width: 60px + 420px * root.ring;
+        height: self.width;
+        x: root.hit-x - self.width / 2;
+        y: root.hit-y - self.height / 2;
+        opacity: 1 - root.ring;
+        background: @radial-gradient(circle, #ffffff00 0%, #ffffff00 40%, #ffffff.with-alpha(0.55) 56%, (Theme.dark ? #7fd4ff : #58a8ff).with-alpha(0.35) 63%, #ffffff00 70%);
+    }
+    ta := TouchArea {
+        mouse-cursor: root.over-wing ? MouseCursor.pointer : MouseCursor.default;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.answer(self.mouse-x, self.mouse-y); }
+        }
+        clicked => {
+            if (abs((self.pressed-x - root.wing-x) / 1px) < 46 && abs((self.pressed-y - root.wing-y) / 1px) < 46) { root.flip(); }
+        }
+    }
+    // Switching from anywhere (the button, the tray, a hotkey) rings too.
+    changed on => { root.answer(root.wing-x, root.wing-y); }
+}

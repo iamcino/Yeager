@@ -35,3 +35,7 @@ lto = true
 codegen-units = 1
 strip = true
 
+# The kit paints the materials pixel by pixel on the CPU: worth a few KB.
+[profile.release.package.cino-ui]
+opt-level = 3
+
