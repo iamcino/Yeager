@@ -1,9 +1,10 @@
-// What makes Yeager's window its own: the wing in each material, and the scene
-// on Home, where a connection leaves this PC and flies over the wall the
-// network puts in its way. The pictures come from tools/wing.py and
-// tools/home_scene.py.
+// What makes Yeager's window its own: the road a connection takes. It leaves
+// this PC, asks the signpost (DNS), passes the gate (ad blocking) and the lanes
+// (TCP), and flies over the wall (the network) to the web page. Each object is
+// the way into its settings. The pictures come from tools/wing.py and
+// tools/route_map.py.
 
-import { Theme, IconData, Material, Motion, Curves } from "@cino-ui";
+import { Theme, Lang, IconData, Material, Motion, Curves, FocusRing, InputModality } from "@cino-ui";
 
 export global Art {
     // A circle with a bar, on the 20-unit grid of the kit's Fluent icons.
@@ -18,9 +19,6 @@ export global Art {
     out property <[image]> small-wings-dark: [@image-url("wing/porcelain-dark-24.png"), @image-url("wing/glass-dark-24.png"), @image-url("wing/paper-dark-24.png"), @image-url("wing/ink-dark-24.png"), @image-url("wing/wool-dark-24.png")];
     out property <[image]> small-wings-light: [@image-url("wing/porcelain-light-24.png"), @image-url("wing/glass-light-24.png"), @image-url("wing/paper-light-24.png"), @image-url("wing/ink-light-24.png"), @image-url("wing/wool-light-24.png")];
     out property <[image]> small-wings: Theme.dark ? root.small-wings-dark : root.small-wings-light;
-    out property <[image]> scenes: Theme.dark
-        ? [@image-url("scene/porcelain-dark.svg"), @image-url("scene/glass-dark.svg"), @image-url("scene/paper-dark.svg"), @image-url("scene/ink-dark.svg"), @image-url("scene/wool-dark.svg")]
-        : [@image-url("scene/porcelain-light.svg"), @image-url("scene/glass-light.svg"), @image-url("scene/paper-light.svg"), @image-url("scene/ink-light.svg"), @image-url("scene/wool-light.svg")];
 }
 
 // The wing at 32px and larger, or the flat drawing for smaller sizes.
@@ -30,28 +28,167 @@ export component Wing inherits Image {
     accessible-role: none;
 }
 
-// Fills the card. This PC, the wall and the web stand at `art-x`, `art-y`,
-// 380x236. On: the route goes over the wall with the wing on it. Off: it ends
-// at the wall and the wing waits before it, grey. A click on the wing switches
-// Yeager, and the card answers a touch the way its material would:
+// The drawings of the road, made by src/road.rs for one material and scale.
+export global RouteArt {
+    // Material, dark, scale -> ground, lanes, page, wall, gate, signpost, PC.
+    pure callback draw(int, bool, float) -> [image];
+}
+
+// One object of the road. It answers the pointer the way its material would.
+component Thing inherits Rectangle {
+    in property <image> art;
+    in property <bool> hot;
+    in property <bool> down;
+    // Where it stands on the map.
+    in property <length> left;
+    in property <length> top;
+    in property <length> wide;
+    in property <length> high;
+    property <float> up: root.hot && !root.down ? 1 : 0;
+    property <float> press: root.down ? 1 : 0;
+    // Glaze and ink do not lift: one is heavy, the other lies in the sheet.
+    property <length> rise: Material.paper ? 6px : Material.christmas ? 4px : Material.glass ? 3px : 0px;
+    property <float> squash: Material.christmas ? 0.10 : Material.paper ? 0.05 : Material.porcelain ? 0.02 : 0.015;
+    animate up { duration: Motion.reduced ? 0ms : Material.christmas || Material.paper ? 300ms : 160ms; easing: Material.christmas || Material.paper ? ease-out-back : ease-out; }
+    animate press { duration: Material.press-time; easing: ease-out; }
+    x: root.left;
+    y: root.top - root.rise * root.up;
+    width: root.wide;
+    height: root.high;
+    Image {
+        // Pressed from above, it keeps its foot on the ground.
+        y: parent.height * root.squash * root.press;
+        width: parent.width;
+        height: parent.height * (1 - root.squash * root.press);
+        image-fit: fill;
+        source: root.art;
+    }
+}
+
+// The name of an object and what it is set to, tied to it by a thin line.
+component Station inherits Rectangle {
+    in property <string> name;
+    in property <string> value;
+    in property <bool> open;
+    in property <bool> flip: false;     // text ends at `label-x` instead of starting there
+    in property <length> label-x;
+    in property <length> label-y;
+    // The object itself.
+    in property <length> left;
+    in property <length> top;
+    in property <length> wide;
+    in property <length> high;
+    // From the object to the label.
+    in property <string> tie;
+    out property <bool> hot: on-thing.has-hover || on-label.has-hover || (fs.has-focus && InputModality.keyboard);
+    out property <bool> down: on-thing.pressed || on-label.pressed;
+    callback picked();
+    callback touched(length, length);
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-description: root.value;
+    accessible-action-default => { root.picked(); }
+    Path {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        commands: root.tie;
+        stroke: root.hot || root.open ? Material.words : Material.ink2.with-alpha(0.55);
+        stroke-width: root.hot || root.open ? 1.6px : 1px;
+    }
+    on-thing := TouchArea {
+        x: root.left;
+        y: root.top;
+        width: root.wide;
+        height: root.high;
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { InputModality.pointer(); root.touched(self.x + self.mouse-x, self.y + self.mouse-y); }
+        }
+        clicked => { root.picked(); }
+    }
+    tag := Rectangle {
+        x: root.flip ? root.label-x - self.width : root.label-x;
+        y: root.label-y;
+        width: words.preferred-width;
+        height: words.preferred-height;
+        words := VerticalLayout {
+            padding: 6px;
+            spacing: 1px;
+            Text {
+                text: root.name;
+                font-size: Theme.fs-heading;
+                font-weight: 600;
+                color: root.hot || root.open ? Material.words : Material.ink;
+                horizontal-alignment: root.flip ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                animate color { duration: Motion.fast; }
+            }
+            if root.value != "": Text {
+                text: root.value;
+                font-size: Theme.fs-sub;
+                color: Material.ink2;
+                horizontal-alignment: root.flip ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+            }
+        }
+        fs := FocusScope {
+            key-pressed(event) => {
+                if (event.text == Key.Space || event.text == Key.Return) { root.picked(); return accept; }
+                reject
+            }
+            focus-gained(reason) => {
+                if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+            }
+        }
+        FocusRing { focused: fs.has-focus; radius: Material.r-small; width: parent.width; height: parent.height; }
+        on-label := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) { InputModality.pointer(); }
+            }
+            clicked => { root.picked(); }
+        }
+    }
+}
+
+// 880x580, moved about so that the open object stands in the middle of `room`,
+// the part of the window its settings leave free. A click on the wing switches
+// Yeager, and the ground answers a touch the way its material would:
 //   porcelain is hard: the wing stops dead and a glint runs over the glaze;
 //   glass lets light through: it follows the pointer and flares at a touch;
 //   paper folds: the wing closes and opens as it flies;
 //   ink is wet: the route is brushed on slowly and a drop spreads in the sheet;
 //   wool gives: the wing leans to the pointer, stretches and springs back.
-export component WallScene inherits Rectangle {
+export component RouteMap inherits Rectangle {
     in property <bool> on;
     // Only watching: the route is there, pale, as nothing is changed.
     in property <bool> watching: false;
-    in property <length> art-x: root.width - 354px;
-    in property <length> art-y: root.height - 234px;
+    in property <int> page;
+    in property <length> room: root.width;
+    in property <length> full: root.width;
+    in property <string> pc-value;
+    in property <string> dns-value;
+    in property <string> gate-value;
+    in property <string> lanes-value;
+    in property <string> wall-value;
     callback flip();
-    accessible-role: none;
-    border-radius: Material.r-card;
+    callback open(int);
     clip: true;
 
+    property <[image]> layers: RouteArt.draw(Art.at, Theme.dark, 1px / 1phx);
+
+    // 0 this PC, 1 DNS, 2 ad blocking, 3 TCP, 4 the engine, 5 the page.
+    property <int> at: [-1, 0, 4, 3, 1, 0, 0, 2, 5][root.page];
+    property <length> aim-x: [262px, 296px, 440px, 525px, 625px, 752px][max(root.at, 0)];
+    property <length> aim-y: [345px, 310px, 285px, 300px, 215px, 185px][max(root.at, 0)];
+    property <length> pan-x: root.at < 0 ? max(min(root.full - 880px, 40px), (root.full - 880px) * 0.5) : root.room / 2 - root.aim-x;
+    property <length> pan-y: root.at < 0 ? max(min(root.height - 580px, 20px), (root.height - 580px) * 0.6, -10px) : root.height * 0.47 - root.aim-y;
+    animate pan-x, pan-y { duration: Motion.reduced ? 0ms : Material.porcelain ? 420ms : Material.christmas ? 620ms : 520ms; easing: Material.christmas ? ease-out-back : Curves.decelerate; }
+
     property <duration> flight: Motion.reduced ? 0ms
-        : Material.porcelain ? 460ms : Material.glass ? 760ms : Material.paper ? 820ms : Material.ink-kind ? 1200ms : Material.christmas ? 1000ms : 460ms;
+        : Material.porcelain ? 520ms : Material.glass ? 820ms : Material.paper ? 900ms : Material.ink-kind ? 1300ms : Material.christmas ? 1050ms : 520ms;
     property <float> up: root.on ? 1 : 0;
     animate up { duration: root.on ? root.flight : root.flight * 0.6; easing: Material.ink-kind ? ease-out-quad : Material.paper ? ease-in-out : Curves.decelerate; }
 
@@ -63,7 +200,7 @@ export component WallScene inherits Rectangle {
     // The clock is read only while something moves, so a still window stays idle.
     property <float> gone: root.ringing ? clamp((animation-tick() - root.born) / root.ring-time, 0, 1) : 0;
     property <float> ring: Material.christmas ? root.gone : 1 - (1 - root.gone) * (1 - root.gone);
-    property <duration> ring-time: Material.porcelain ? 620ms : Material.ink-kind ? 1500ms : 800ms;
+    property <duration> ring-time: Material.porcelain ? 760ms : Material.ink-kind ? 1500ms : 900ms;
     function answer(x: length, y: length) {
         if (Motion.reduced || !Material.drawn) { return; }
         root.born = animation-tick();
@@ -74,107 +211,216 @@ export component WallScene inherits Rectangle {
     }
     rest := Timer { interval: root.ring-time + 30ms; running: false; triggered => { self.running = false; root.ringing = false; } }
 
-    // Where the wing is: on the route, a fifth of the way when it is stopped.
-    property <float> t: 0.2 + 0.36 * root.up;
-    property <float> r: 1 - root.t;
-    property <length> wing-x: root.art-x + (124 * root.r * root.r * root.r + 421.2 * root.r * root.r * root.t + 644.7 * root.r * root.t * root.t + 244 * root.t * root.t * root.t) * 1px;
-    property <length> wing-y: root.art-y - 9px + (142.8 * root.r * root.r * root.r + 229.8 * root.r * root.r * root.t + 69.3 * root.r * root.t * root.t + 70.3 * root.t * root.t * root.t) * 1px;
-    property <bool> over-wing: ta.has-hover && abs((ta.mouse-x - root.wing-x) / 1px) < 46 && abs((ta.mouse-y - root.wing-y) / 1px) < 46;
-    property <bool> held: ta.pressed && abs((ta.pressed-x - root.wing-x) / 1px) < 46 && abs((ta.pressed-y - root.wing-y) / 1px) < 46;
-
-    property <float> grip: root.held ? 1 : 0;
-    animate grip { duration: Material.press-time; easing: ease-out; }
-    // Soft things lean to the pointer; glaze, glass and ink do not.
-    property <angle> lean: Motion.reduced || !ta.has-hover ? 0deg
-        : clamp((ta.mouse-x - root.wing-x) / 1px / 160, -1, 1) * (Material.christmas ? 9deg : Material.paper ? 5deg : 0deg);
-    animate lean { duration: 260ms; easing: ease-out; }
-    // The folds and the stretch, both still at the ends of the flight.
-    property <float> beat: sin(root.up * 540deg);
-    property <float> spring: root.ringing && Material.christmas ? sin(root.ring * 900deg) * (1 - root.ring) : 0;
-    property <float> wide: Material.paper ? 1 - 0.55 * max(abs(root.beat), root.grip) : Material.christmas ? 1 - 0.10 * root.beat - 0.13 * root.spring + 0.08 * root.grip : 1 - 0.035 * root.grip;
-    property <float> tall: Material.christmas ? 1 + 0.08 * root.beat + 0.12 * root.spring - 0.12 * root.grip : 1 - 0.035 * root.grip;
-
-    if Material.glass: Rectangle {
-        property <float> lit: ta.has-hover ? 1 : 0;
-        animate lit { duration: Motion.slow; }
-        x: ta.mouse-x - self.width / 2;
-        y: ta.mouse-y - self.height / 2;
-        width: 300px;
-        height: 300px;
-        opacity: self.lit;
-        background: @radial-gradient(circle, (Theme.dark ? #8fd0ff : #3f9dff).with-alpha(Theme.dark ? 0.26 : 0.20) 0%, (Theme.dark ? #7a6bff : #8f7bff).with-alpha(0.09) 38%, #8f7bff00 70%);
-    }
-    if Material.ink-kind && root.ringing: Image {
-        width: 30px + 190px * root.ring;
-        height: self.width;
-        x: root.hit-x - self.width / 2;
-        y: root.hit-y - self.height / 2;
-        source: @image-url("scene/drop.svg");
-        colorize: Material.ink;
-        opacity: 0.55 * (1 - root.ring);
-    }
-
-    Image { x: root.art-x; y: root.art-y; width: 380px; height: 236px; source: Art.scenes[Art.at]; }
-    Image {
-        x: root.art-x;
-        y: root.art-y;
-        width: 380px;
-        height: 236px;
-        source: @image-url("scene/stopped.svg");
-        colorize: Material.ink2;
-        opacity: 1 - root.up;
-    }
-    // Drawn from the PC towards the web.
-    Rectangle {
-        x: root.art-x;
-        y: root.art-y;
-        width: 118px + 134px * root.up;
-        height: 236px;
-        clip: true;
-        Image {
-            x: 0px;
-            y: 0px;
-            width: 380px;
-            height: 236px;
-            source: @image-url("scene/route.svg");
-            colorize: Material.words;
-            opacity: min(1, root.up * 4) * (root.watching ? 0.45 : 1);
+    ground := TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.answer(self.mouse-x - root.pan-x, self.mouse-y - root.pan-y); }
         }
     }
-    wing := Rectangle {
-        width: 96px * root.wide;
-        height: 96px * root.tall;
-        x: root.wing-x - self.width / 2;
-        // Wool stretches up from its foot, the others from the middle.
-        y: root.wing-y - 48px + (Material.christmas ? 96px - self.height : (96px - self.height) / 2);
-        transform-rotation: root.lean + 14deg * (1 - root.up);
-        Image { width: 100%; height: 100%; image-fit: fill; source: Art.resting[Art.at]; opacity: root.up < 0.5 ? 1 : 2 - 2 * root.up; }
-        Wing { width: 100%; height: 100%; image-fit: fill; opacity: min(1, root.up * 2); }
+
+    map := Rectangle {
+        x: root.pan-x;
+        y: root.pan-y;
+        width: 880px;
+        height: 580px;
+
+        property <bool> near: ground.has-hover || s0.hot || s1.hot || s2.hot || s3.hot || s4.hot || s5.hot || wing-touch.has-hover;
+        property <length> eye-x: wing-touch.has-hover ? wing.x + wing-touch.mouse-x : ground.mouse-x - root.pan-x;
+        property <length> eye-y: wing-touch.has-hover ? wing.y + wing-touch.mouse-y : ground.mouse-y - root.pan-y;
+
+        if Material.glass: Rectangle {
+            property <float> lit: ground.has-hover ? 1 : 0;
+            animate lit { duration: Motion.slow; }
+            x: map.eye-x - self.width / 2;
+            y: map.eye-y - self.height / 2;
+            width: 420px;
+            height: 420px;
+            opacity: self.lit;
+            background: @radial-gradient(circle, (Theme.dark ? #8fd0ff : #3f9dff).with-alpha(Theme.dark ? 0.26 : 0.20) 0%, (Theme.dark ? #7a6bff : #8f7bff).with-alpha(0.09) 38%, #8f7bff00 70%);
+        }
+        if Material.ink-kind && root.ringing: Image {
+            width: 40px + 300px * root.ring;
+            height: self.width;
+            x: root.hit-x - self.width / 2;
+            y: root.hit-y - self.height / 2;
+            source: @image-url("scene/drop.svg");
+            colorize: Material.ink;
+            opacity: 0.55 * (1 - root.ring);
+        }
+
+        Image { width: 880px; height: 620px; source: root.layers[0]; }
+        Thing { art: root.layers[1]; left: 470px; top: 262px; wide: 100px; high: 60px; hot: s3.hot; down: s3.down; }
+        // Dots up to the closed gate.
+        Path {
+            width: 880px;
+            height: 580px;
+            viewbox-width: 880;
+            viewbox-height: 580;
+            commands: "M 280.7 434.9 l 0.1 0 M 288.3 430.5 l 0.1 0 M 295.8 426.2 l 0.1 0 M 303.4 421.8 l 0.1 0 M 311.0 417.4 l 0.1 0 M 318.6 413.0 l 0.1 0 M 326.1 408.7 l 0.1 0 M 333.7 404.3 l 0.1 0 M 341.3 399.9 l 0.1 0 M 348.8 395.6 l 0.1 0 M 356.4 391.2 l 0.1 0 M 364.0 386.8 l 0.1 0 M 371.5 382.5 l 0.1 0 M 379.1 378.1 l 0.1 0 M 386.7 373.7 l 0.1 0 M 394.2 369.4 l 0.1 0 M 401.8 365.0 l 0.1 0 M 409.4 360.6 l 0.1 0 M 417.0 356.2 l 0.1 0 M 424.5 351.9 l 0.1 0 M 432.1 347.5 l 0.1 0 M 439.7 343.1 l 0.1 0 M 447.2 338.8 l 0.1 0 M 454.8 334.4 l 0.1 0 M 462.4 330.0 l 0.1 0 M 469.9 325.6 l 0.1 0 M 477.5 321.3 l 0.1 0 M 485.1 316.9 l 0.1 0 M 492.7 312.5 l 0.1 0 M 500.2 308.2 l 0.1 0 M 507.8 303.8 l 0.1 0 M 515.4 299.4 l 0.1 0 M 522.9 295.1 l 0.1 0 M 530.5 290.7 l 0.1 0 M 538.1 286.3 l 0.1 0 M 545.6 282.0 l 0.1 0 M 553.2 277.6 l 0.1 0 M 560.8 273.2 l 0.1 0 M 568.4 268.8 l 0.1 0 M 575.9 264.5 l 0.1 0 M 583.5 260.1 l 0.1 0";
+            stroke: Material.ink2;
+            stroke-width: 3.6px;
+            stroke-line-cap: round;
+            opacity: 1 - root.up;
+        }
+        Thing { art: root.layers[2]; left: 690px; top: 60px; wide: 130px; high: 130px; hot: s5.hot; down: s5.down; }
+        Thing { art: root.layers[3]; left: 195px; top: 55px; wide: 535px; high: 460px; hot: s4.hot; down: s4.down; }
+        // Drawn from the PC towards the web, over the wall.
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: 265px + 500px * root.up;
+            height: 100%;
+            clip: true;
+            property <float> seen: min(1, root.up * 4) * (root.watching ? 0.45 : 1);
+            Path {
+                x: 0px;
+                y: 0px;
+                width: 880px;
+                height: 580px;
+                viewbox-width: 880;
+                viewbox-height: 580;
+                commands: "M 280.7 434.9 L 479.9 319.9 C 543.6 283.1 543.6 131.3 607.4 85.3 C 671.1 39.3 738.8 23.2 746.8 102.5";
+                stroke: Material.words;
+                stroke-width: 3.6px;
+                stroke-line-cap: round;
+                opacity: parent.seen;
+            }
+            Rectangle {
+                x: 741.8px;
+                y: 97.5px;
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background: Material.words;
+                opacity: parent.seen;
+            }
+        }
+        Thing { art: root.layers[4]; left: 355px; top: 230px; wide: 185px; high: 195px; hot: s2.hot; down: s2.down; }
+        Thing { art: root.layers[5]; left: 235px; top: 262px; wide: 110px; high: 125px; hot: s1.hot; down: s1.down; }
+        Thing { art: root.layers[6]; left: 190px; top: 345px; wide: 135px; high: 140px; hot: s0.hot; down: s0.down; }
+
+        s4 := Station {
+            width: 100%; height: 100%;
+            name: "Engine";
+            value: root.wall-value;
+            open: root.at == 4;
+            left: 237px; top: 70px; wide: 480px; high: 175px;
+            label-x: 738px; label-y: 322px;
+            tie: "M 712 300 L 726 340 L 738 340";
+            touched(x, y) => { root.answer(x, y); }
+            picked => { root.open(2); }
+        }
+        s0 := Station {
+            width: 100%; height: 100%;
+            name: Lang.t("Máy này", "This PC");
+            value: root.pc-value;
+            open: root.at == 0;
+            left: 225px; top: 360px; wide: 85px; high: 95px;
+            flip: true;
+            label-x: 190px; label-y: 408px;
+            tie: "M 238 425 L 190 425";
+            touched(x, y) => { root.answer(x, y); }
+            picked => { root.open(1); }
+        }
+        s1 := Station {
+            width: 100%; height: 100%;
+            name: "DNS";
+            value: root.dns-value;
+            open: root.at == 1;
+            left: 255px; top: 275px; wide: 80px; high: 100px;
+            flip: true;
+            label-x: 196px; label-y: 318px;
+            tie: "M 262 312 L 240 336 L 196 336";
+            touched(x, y) => { root.answer(x, y); }
+            picked => { root.open(4); }
+        }
+        s2 := Station {
+            width: 100%; height: 100%;
+            name: Lang.t("Chặn quảng cáo", "Ad blocking");
+            value: root.gate-value;
+            open: root.at == 2;
+            left: 375px; top: 240px; wide: 150px; high: 175px;
+            label-x: 300px; label-y: 458px;
+            tie: "M 462 398 L 420 440 L 372 440 L 372 460";
+            touched(x, y) => { root.answer(x, y); }
+            picked => { root.open(7); }
+        }
+        s3 := Station {
+            width: 100%; height: 100%;
+            name: "TCP";
+            value: root.lanes-value;
+            open: root.at == 3;
+            left: 480px; top: 268px; wide: 85px; high: 50px;
+            label-x: 480px; label-y: 430px;
+            tie: "M 524 304 L 540 330 L 540 432";
+            touched(x, y) => { root.answer(x, y); }
+            picked => { root.open(3); }
+        }
+        s5 := Station {
+            width: 100%; height: 100%;
+            name: Lang.t("Trang web", "Web page");
+            value: Lang.t("Không vào được?", "Won't open?");
+            open: root.at == 5;
+            left: 700px; top: 70px; wide: 130px; high: 150px;
+            label-x: 738px; label-y: 236px;
+            tie: "M 770 214 L 770 238";
+            touched(x, y) => { root.answer(x, y); }
+            picked => { root.open(8); }
+        }
+
+        // The wing stands on the road when it is stopped and over the wall when
+        // it flies; between them it follows the route.
+        property <float> t: root.up;
+        property <float> r: 1 - self.t;
+        property <length> wing-x: (534.0 * self.r * self.r * self.r + 1641.0 * self.r * self.r * self.t + 1635.0 * self.r * self.t * self.t + 607.0 * self.t * self.t * self.t) * 1px;
+        property <length> wing-y: (250.0 * self.r * self.r * self.r + 645.0 * self.r * self.r * self.t + 330.0 * self.r * self.t * self.t + 72.0 * self.t * self.t * self.t) * 1px;
+        property <float> grip: wing-touch.pressed ? 1 : 0;
+        animate grip { duration: Material.press-time; easing: ease-out; }
+        // Soft things lean to the pointer; glaze, glass and ink do not.
+        property <angle> lean: Motion.reduced || !ground.has-hover ? 0deg
+            : clamp((self.eye-x - self.wing-x) / 1px / 220, -1, 1) * (Material.christmas ? 9deg : Material.paper ? 5deg : 0deg);
+        animate lean { duration: 260ms; easing: ease-out; }
+        // The folds and the stretch, both still at the ends of the flight.
+        property <float> beat: sin(root.up * 540deg);
+        property <float> spring: root.ringing && Material.christmas ? sin(root.ring * 900deg) * (1 - root.ring) : 0;
+        property <float> wide: Material.paper ? 1 - 0.55 * max(abs(self.beat), self.grip) : Material.christmas ? 1 - 0.10 * self.beat - 0.13 * self.spring + 0.08 * self.grip : 1 - 0.035 * self.grip;
+        property <float> tall: Material.christmas ? 1 + 0.08 * self.beat + 0.12 * self.spring - 0.12 * self.grip : 1 - 0.035 * self.grip;
+        wing := Rectangle {
+            width: 124px * map.wide;
+            height: 124px * map.tall;
+            x: map.wing-x - self.width / 2;
+            // Wool stretches up from its foot, the others from the middle.
+            y: map.wing-y - 62px + (Material.christmas ? 124px - self.height : (124px - self.height) / 2);
+            transform-rotation: map.lean + 14deg * (1 - root.up);
+            Image { width: 100%; height: 100%; image-fit: fill; source: Art.resting[Art.at]; opacity: root.up < 0.5 ? 1 : 2 - 2 * root.up; }
+            Wing { width: 100%; height: 100%; image-fit: fill; opacity: min(1, root.up * 2); }
+            wing-touch := TouchArea {
+                x: 14px;
+                y: 14px;
+                width: parent.width - 28px;
+                height: parent.height - 28px;
+                mouse-cursor: pointer;
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down) { root.answer(map.wing-x, map.wing-y); }
+                }
+                clicked => { root.flip(); }
+            }
+        }
+        if Material.glass && root.ringing: Rectangle {
+            width: 60px + 620px * root.ring;
+            height: self.width;
+            x: root.hit-x - self.width / 2;
+            y: root.hit-y - self.height / 2;
+            opacity: 1 - root.ring;
+            background: @radial-gradient(circle, #ffffff00 0%, #ffffff00 40%, #ffffff.with-alpha(0.55) 56%, (Theme.dark ? #7fd4ff : #58a8ff).with-alpha(0.35) 63%, #ffffff00 70%);
+        }
     }
 
     if Material.porcelain && root.ringing: Rectangle {
-        x: -260px + (root.width + 260px) * root.ring;
-        width: 260px;
+        x: -420px + (root.width + 420px) * root.ring;
+        width: 420px;
         height: 100%;
-        background: @linear-gradient(105deg, #ffffff00 30%, Material.fill.with-alpha(0.07) 40%, #ffffff.with-alpha(Theme.dark ? 0.20 : 0.62) 50%, Material.fill.with-alpha(0.07) 60%, #ffffff00 70%);
-    }
-    if Material.glass && root.ringing: Rectangle {
-        width: 60px + 420px * root.ring;
-        height: self.width;
-        x: root.hit-x - self.width / 2;
-        y: root.hit-y - self.height / 2;
-        opacity: 1 - root.ring;
-        background: @radial-gradient(circle, #ffffff00 0%, #ffffff00 40%, #ffffff.with-alpha(0.55) 56%, (Theme.dark ? #7fd4ff : #58a8ff).with-alpha(0.35) 63%, #ffffff00 70%);
-    }
-    ta := TouchArea {
-        mouse-cursor: root.over-wing ? MouseCursor.pointer : MouseCursor.default;
-        pointer-event(event) => {
-            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.answer(self.mouse-x, self.mouse-y); }
-        }
-        clicked => {
-            if (abs((self.pressed-x - root.wing-x) / 1px) < 46 && abs((self.pressed-y - root.wing-y) / 1px) < 46) { root.flip(); }
-        }
+        background: @linear-gradient(115deg, #ffffff00 34%, Material.fill.with-alpha(0.06) 42%, #ffffff.with-alpha(Theme.dark ? 0.16 : 0.55) 50%, Material.fill.with-alpha(0.06) 58%, #ffffff00 66%);
     }
     // Switching from anywhere (the button, the tray, a hotkey) rings too.
-    changed on => { root.answer(root.wing-x, root.wing-y); }
+    changed on => { root.answer(map.wing-x, map.wing-y); }
 }

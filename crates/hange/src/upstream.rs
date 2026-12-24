@@ -17,7 +17,7 @@ use hickory_net::xfer::DnsRequestSender;
 use hickory_proto::op::{DnsRequest, DnsRequestOptions, Message};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
@@ -302,7 +302,7 @@ impl Upstream {
         if self.h3_allowed() {
             transports.insert(0, Transport::Http3);
         }
-        let tls = hickory_net::tls::client_config().map(Arc::new).ok();
+        let tls = tls_config();
         let name = self.host.clone();
         let path = self.path.clone();
 
@@ -315,13 +315,13 @@ impl Upstream {
                         let connect = async {
                             match transport {
                                 Transport::Http3 => H3ClientStream::builder()
+                                    .crypto_config(tls.as_ref().clone())
                                     .request_timeout(SLOW_ANSWER)
                                     .build(addr, name, path)
                                     .await
                                     .map(Conn::H3)
                                     .map_err(|e| e.to_string()),
                                 Transport::Http2 => {
-                                    let tls = tls.ok_or("TLS")?;
                                     let mut builder = HttpsClientStream::builder(tls, TokioRuntimeProvider::new());
                                     builder.request_timeout(SLOW_ANSWER);
                                     builder
@@ -411,6 +411,28 @@ impl Upstream {
     }
 }
 
+
+/// TLS for the providers: the public roots, and the ones added to this PC (a
+/// company's, an antivirus').
+///
+/// Never the Windows verifier: it looks up revocation online inside the
+/// handshake, by names it asks Windows for, which asks this very stub. The
+/// first query after a start then waited until that lookup gave up.
+fn tls_config() -> Arc<rustls::ClientConfig> {
+    static CONFIG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
+    let config = CONFIG.get_or_init(|| {
+        let mut roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+        roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+        let config = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .expect("aws-lc has the default TLS versions")
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        Arc::new(config)
+    });
+    config.clone()
+}
 
 async fn exchange(stream: &mut impl DnsRequestSender, query: &Message) -> Result<Message, String> {
     let request = DnsRequest::new(query.clone(), DnsRequestOptions::default());

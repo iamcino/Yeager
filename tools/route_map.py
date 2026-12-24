@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Draws Home: a small town behind a huge round wall, and the road a connection
+takes: from this PC past the signpost (DNS), the checkpoint (ad blocking) and
+the lanes (TCP) to the wall (the network, which the engine flies over) and the
+web page in the world outside.
+
+    python3 tools/route_map.py          # writes crates/app/ui/scene/*.svg
+"""
+import math
+import sys
+import scene_blocks as hs
+from scene_blocks import OUT, TONES, box, poly, shadow
+
+W, H = 880, 580
+hs.W, hs.H, hs.UNIT, hs.ORIGIN = W, H, 23.0, (452.0, 336.0)
+at = hs.at
+
+
+def line(a, b, colour, width, more=""):
+    return f'<path d="M{a[0]:.1f} {a[1]:.1f}L{b[0]:.1f} {b[1]:.1f}" stroke="{colour}" stroke-width="{width}" stroke-linecap="round" fill="none" {more}/>'
+
+
+def ground(t, x, y, dx, dy):
+    lift = [at(x, y), at(x + dx, y), at(x + dx, y + dy), at(x, y + dy)]
+    return shadow([(px, py + 20) for px, py in lift], t, 9) + box(x, y, -0.45, dx, dy, 0.45, t["ground"], t["rim"])
+
+
+def page(t, y):
+    o = [shadow([at(-1.7, y + .3), at(1.9, y + .3), at(1.9, y + 1.2), at(-1.7, y + 1.2)], t, 4, .9),
+         box(-1.7, y, 0, 3.4, .4, 2.7, t["item"], t["rim"])]
+    f = lambda u, v: at(-1.7 + u * 3.4, y + .4, v * 2.7)  # noqa: E731
+    o.append(poly([f(.07, .92), f(.93, .92), f(.93, .08), f(.07, .08)], f'fill="{t["screen"]}"'))
+    for u0, u1, v in ((.16, .5, .76), (.16, .84, .56), (.16, .84, .39), (.16, .66, .22)):
+        o.append(line(f(u0, v), f(u1, v), t["mark"], 3, 'opacity=".7"'))
+    return "".join(o)
+
+
+TOWN = (0.0, 2.6)   # its middle
+RING = 9.6          # to the inner face of the wall
+THICK, TALL = 1.5, 5.0
+
+
+def ring(angle, radius, z=0.0):
+    a = math.radians(angle)
+    return at(TOWN[0] + radius * math.cos(a), TOWN[1] + radius * math.sin(a), z)
+
+
+def disc(t, radius):
+    """The town's ground, a round slab."""
+    edge = [ring(a, radius) for a in range(0, 360, 5)]
+    low = [ring(a, radius, -.55) for a in range(-45, 136, 5)]
+    rim = [ring(a, radius) for a in range(-45, 136, 5)]
+    left = [ring(a, radius) for a in range(45, 136, 5)] + [ring(a, radius, -.55) for a in range(135, 44, -5)]
+    return (shadow([(x, y + 24) for x, y in edge], t, 9)
+            + poly(rim + low[::-1], f'fill="{t["ground"][2]}"') + poly(left, f'fill="{t["ground"][1]}"')
+            + poly(edge, f'fill="{t["ground"][0]}"')
+            + f'<path d="M{"L".join("%.1f %.1f" % q for q in rim)}" fill="none" stroke="{t["rim"]}" stroke-width="1" opacity=".75"/>')
+
+
+def tone(t, light):
+    """Between the wall's shaded and lit face."""
+    a, b = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (t["wall"][2], t["wall"][1]))
+    return "#" + "".join(f"{round(p + (q - p) * light):02x}" for p, q in zip(a, b))
+
+
+def wall(t, _y):
+    """A huge arc, far higher than the houses, closed where the road meets it."""
+    clear, stitch = t.get("clear", 1.0), t.get("stitch")
+    outer = RING + THICK
+    first, last, step = -172, 4, 4
+    o = [shadow([ring(a, RING - 1.7) for a in range(first, last + 1, 4)] + [ring(a, RING) for a in range(last, first - 1, -4)], t, 4, .9),
+         f'<g opacity="{(clear + 1) / 2}">']
+    line_of = lambda pts: "M" + "L".join("%.1f %.1f" % q for q in pts)  # noqa: E731
+    # The inner face, lit where it turns to the left.
+    for a in range(first, last, step):
+        mid = math.radians(a + step / 2)
+        if math.cos(mid) + math.sin(mid) < 0:
+            face = [ring(a, RING, 0), ring(a + step, RING, 0), ring(a + step, RING, TALL), ring(a, RING, TALL)]
+            c = tone(t, min(1, .55 + .5 * -math.sin(mid) - .35 * -math.cos(mid)))
+            o.append(poly(face, f'fill="{c}" stroke="{c}" stroke-width="1"'))
+    # Courses and joints.
+    joints, rows = [], 9
+    seen = range(first, -44, 4)
+    for r in range(1, rows):
+        joints.append(line_of([ring(a, RING, TALL * r / rows) for a in seen]))
+    for r in range(rows):
+        for a in range(first + (4 if r % 2 else 8), -46, 8):
+            joints.append(line_of([ring(a, RING, TALL * r / rows), ring(a, RING, TALL * (r + 1) / rows)]))
+    dash = ' stroke-linecap="round" stroke-dasharray="3 3.4"' if stitch else ""
+    o.append(f'<path d="{"".join(joints)}" fill="none" stroke="{t["joint"]}" stroke-width="{1.4 if stitch else .9}" opacity="{.8 if stitch else .34}"{dash}/>')
+    # The outer face, seen only past the edge on the right.
+    for a in range(first, last, step):
+        mid = math.radians(a + step / 2)
+        if math.cos(mid) + math.sin(mid) > 0:
+            face = [ring(a, outer, 0), ring(a + step, outer, 0), ring(a + step, outer, TALL), ring(a, outer, TALL)]
+            c = tone(t, max(0, (math.sin(mid) - math.cos(mid)) * .35))
+            o.append(poly(face, f'fill="{c}" stroke="{c}" stroke-width="1"'))
+    # The end that faces the viewer.
+    o.append(poly([ring(last, RING, 0), ring(last, outer, 0), ring(last, outer, TALL), ring(last, RING, TALL)], f'fill="{t["wall"][1]}" stroke="{t["wall"][1]}" stroke-width="1"'))
+    # The top, a walkway with a low parapet on the far side.
+    top = [ring(a, RING, TALL) for a in range(first, last + 1, 2)] + [ring(a, outer, TALL) for a in range(last, first - 1, -2)]
+    o.append(poly(top, f'fill="{t["wall"][0]}"'))
+    if t.get("snow"):
+        o.append(poly([ring(a, RING + .2, TALL + .16) for a in range(first, last + 1, 2)] + [ring(a, outer, TALL + .16) for a in range(last, first - 1, -2)], 'fill="#ffffff"'))
+    o.append(f'<path d="{line_of([ring(a, RING, TALL) for a in range(first, last + 1, 2)])}" fill="none" stroke="{t["rim"]}" stroke-width="1.2" opacity=".85"/>')
+    for a in range(first + 4, last - 2, 12):
+        o.append(f'<path d="{line_of([ring(a, RING + .75, TALL), ring(a + 6, RING + .75, TALL)])}" fill="none" stroke="{t["joint"]}" stroke-width="1" opacity=".3"/>')
+    # The closed gate, where the road ends.
+    f = lambda u, z: at(u, TOWN[1] - math.sqrt(RING ** 2 - u * u) + .02, z)  # noqa: E731
+    arch = [f(-1.5, 0)] + [f(-1.5 * math.cos(math.radians(k)), 1.7 + 1.1 * math.sin(math.radians(k))) for k in range(0, 181, 12)] + [f(1.5, 0)]
+    o.append(poly(arch, f'fill="{t["wall"][2]}" stroke="{t["joint"]}" stroke-width="1.6" stroke-opacity=".7" stroke-linejoin="round"'))
+    for u in (-1, -.5, 0, .5, 1):
+        o.append(line(f(u, .1), f(u, 1.65 + 1.0 * math.sqrt(1 - (u / 1.5) ** 2)), t["joint"], 1.4, 'opacity=".5"'))
+    for z in (.7, 1.5):
+        o.append(line(f(-1.45, z), f(1.45, z), t["joint"], 1.4, 'opacity=".5"'))
+    return "".join(o) + "</g>"
+
+
+def house(t, x, y, w, d, h, turn=False):
+    """A block with a pitched roof, low beside the wall."""
+    c, roof = t["item"], t["wall"]
+    o = [shadow([at(x, y + d * .5), at(x + w + .25, y + d * .5), at(x + w + .25, y + d + .35), at(x, y + d + .35)], t, 4, .5),
+         box(x, y, 0, w, d, h, c, t["rim"])]
+    k = .55 * (w if turn else d)
+    e = .1
+    if turn:   # the ridge runs along y
+        m = x + w / 2
+        o += [poly([at(x - e, y - e, h), at(m, y - e, h + k), at(m, y + d + e, h + k), at(x - e, y + d + e, h)], f'fill="{roof[0]}"'),
+              poly([at(x, y + d, h), at(x + w, y + d, h), at(m, y + d, h + k)], f'fill="{c[1]}"'),
+              poly([at(x + w + e, y - e, h), at(m, y - e, h + k), at(m, y + d + e, h + k), at(x + w + e, y + d + e, h)], f'fill="{roof[2]}"')]
+    else:
+        m = y + d / 2
+        o += [poly([at(x - e, y - e, h), at(x - e, m, h + k), at(x + w + e, m, h + k), at(x + w + e, y - e, h)], f'fill="{roof[0]}"'),
+              poly([at(x + w, y, h), at(x + w, y + d, h), at(x + w, m, h + k)], f'fill="{c[2]}"'),
+              poly([at(x - e, y + d + e, h), at(x - e, m, h + k), at(x + w + e, m, h + k), at(x + w + e, y + d + e, h)], f'fill="{roof[1]}"')]
+    return "".join(o)
+
+
+HOUSES = [(-3.6, -4.0, 1.3, 1.1, .9, 0), (-5.6, -2.7, 1.2, 1.5, .8, 1), (3.0, -4.2, 1.5, 1.1, .9, 0), (5.4, -2.7, 1.1, 1.5, .9, 1),
+          (-3.5, -1.6, 1.1, 1.4, 1.0, 1), (-7.4, .2, 1.4, 1.1, .8, 0), (-5.2, .5, 1.2, 1.4, 1.0, 1), (-7.6, -2.2, 1.0, 1.0, .7, 0)]
+
+
+def lanes(t, y0, y1):
+    o = []
+    y = y0
+    while y > y1:
+        o.append(f'<path d="M{"L".join("%.1f %.1f" % at(px, py) for px, py in ((-.62, y), (0, y - .62), (.62, y)))}" fill="none" stroke="{t["mark"]}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" opacity=".42"/>')
+        y -= .95
+    return "".join(o)
+
+
+def gate(t, y):
+    """Two posts, a beam and a grille: what is stopped piles up beside it."""
+    o = [box(-2.15, y, 0, .5, .5, 2.6, t["item"], t["rim"])]
+    for i in range(1, 7):
+        x = -1.65 + i * .47
+        o.append(line(at(x, y + .25, 2.4), at(x, y + .25, 1.25), t["mark"], 2.6, 'opacity=".55"'))
+    o.append(box(1.65, y, 0, .5, .5, 2.6, t["item"], t["rim"]))
+    o.append(box(-2.3, y - .08, 2.6, 4.6, .66, .42, t["item"], t["rim"]))
+    return "".join(o)
+
+
+def junk(t, y):
+    c = t["wall"]
+    return "".join([shadow([at(2.8, y), at(4.6, y), at(4.6, y + 1.9), at(2.8, y + 1.9)], t, 4, .8),
+                    box(2.8, y, 0, .75, .75, .75, c, t["rim"]), box(3.7, y + .25, 0, .75, .75, .75, c, t["rim"]),
+                    box(3.0, y + 1, 0, .7, .7, .7, c, t["rim"]), box(3.15, y + .35, .75, .65, .65, .65, c, t["rim"])])
+
+
+def signpost(t, y):
+    o = [shadow([at(-2.9, y), at(-1.8, y), at(-1.8, y + 1), at(-2.9, y + 1)], t, 4, .8),
+         box(-2.6, y, 0, .26, .26, 3.9, t["item"], t["rim"])]
+    for z, right in ((2.9, True), (2.05, False)):
+        x = -3.6
+        w = 2.5
+        tip = .5
+        f = [(x, z), (x + w, z), (x + w + tip, z + .32), (x + w, z + .64), (x, z + .64)] if right else \
+            [(x, z), (x + w, z), (x + w, z + .64), (x, z + .64), (x - tip, z + .32)]
+        o.append(poly([at(px, y + .26, pz) for px, pz in f], f'fill="{t["item"][2]}" stroke="{t["item"][2]}" stroke-width="3" stroke-linejoin="round"'))
+        o.append(poly([at(px, y + .42, pz) for px, pz in f], f'fill="{t["item"][0]}" stroke="{t["rim"]}" stroke-width="1" stroke-linejoin="round"'))
+        o.append(line(at(x + .35, y + .42, z + .32), at(x + w - .35, y + .42, z + .32), t["mark"], 3, 'opacity=".7"'))
+    return "".join(o)
+
+
+def pc(t, y):
+    o = [shadow([at(-1.5, y + .3), at(2.1, y + .3), at(2.1, y + 1.7), at(-1.5, y + 1.7)], t, 4, .9),
+         box(-.75, y, 0, 1.5, 1.0, .16, t["item"], t["rim"]),
+         box(-.2, y + .3, .16, .4, .28, .5, t["item"], t["rim"]),
+         box(-1.8, y + .3, .6, 3.6, .36, 2.2, t["item"], t["rim"])]
+    f = lambda u, v: at(-1.8 + u * 3.6, y + .66, .6 + v * 2.2)  # noqa: E731
+    o.append(poly([f(.06, .91), f(.94, .91), f(.94, .09), f(.06, .09)], f'fill="{t["screen"]}"'))
+    return "".join(o)
+
+
+DEFS = ('<defs><filter id="b9" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="10"/></filter>'
+        '<filter id="b4" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4.5"/></filter>'
+        '<filter id="i" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="2" seed="3"/>'
+        '<feDisplacementMap in="SourceGraphic" scale="4" xChannelSelector="R" yChannelSelector="G"/></filter></defs>')
+
+# Each object stands on its own, so it can answer a touch: its drawing and the
+# part of the map it needs (left, top, width, height). Far to near.
+OBJECTS = {
+    "page": (lambda t: page(t, -15.2), (690, 60, 130, 130)),
+    "wall": (lambda t: wall(t, 0), (195, 55, 535, 460)),
+    "lanes": (lambda t: lanes(t, -1.6, -5.2), (470, 262, 100, 60)),
+    "gate": (lambda t: gate(t, .8) + junk(t, .9), (355, 230, 185, 195)),
+    "sign": (lambda t: signpost(t, 5.2), (235, 262, 110, 125)),
+    "pc": (lambda t: pc(t, 8.8), (190, 345, 135, 140)),
+}
+
+
+def svg(name, body, area=(0, 0, W, H)):
+    x, y, w, h = area
+    look = ' filter="url(#i)"' if TONES[name].get("brush") else ""
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="{x} {y} {w} {h}">'
+            f"{DEFS}<g{look}>{body}</g></svg>\n")
+
+
+def grounds(t):
+    path = lambda y0, y1: poly([at(-1.4, y0), at(1.4, y0), at(1.4, y1), at(-1.4, y1)], f'fill="{t["ground"][1]}" opacity=".55"')  # noqa: E731
+    far = ground(t, -3, -16.6, 6, 4.2) + ground(t, -1.4, -12.4, 2.8, 4.0)
+    town = "".join(house(t, *h) for h in sorted(HOUSES, key=lambda h: h[0] + h[1]))
+    return far + disc(t, RING + THICK + .5) + path(-6.9, 11.2) + town
+
+
+def files():
+    for name, t in TONES.items():
+        yield f"ground-{name}.svg", svg(name, grounds(t), (0, 0, W, H + 40))
+        for what, (draw, area) in OBJECTS.items():
+            yield f"{what}-{name}.svg", svg(name, draw(t), area)
+    yield "drop.svg", hs.drop()
+
+
+if __name__ == "__main__":
+    drawn = dict(files())
+    if "--check" in sys.argv:
+        stale = [n for n, text in drawn.items() if not (OUT / n).is_file() or (OUT / n).read_text() != text]
+        if stale:
+            sys.exit(f"out of date, run tools/route_map.py: {', '.join(stale)}")
+    else:
+        for name, text in drawn.items():
+            (OUT / name).write_text(text)

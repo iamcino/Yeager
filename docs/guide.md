@@ -6,11 +6,11 @@ What each page of Yeager does. For problems, see [Troubleshooting](troubleshooti
 
 ## Home
 
-The power button turns on encrypted DNS and the engine. Pressing it again stops the engine only: encrypted DNS, ad blocking and TCP tuning each have their own switch and stay as you set them. Quitting Yeager puts Windows' DNS and TCP settings back.
+**Turn on** (or a click on the wing) turns on encrypted DNS and the engine. Pressing it again stops the engine only: encrypted DNS, ad blocking and TCP tuning each have their own switch and stay as you set them. Quitting Yeager puts Windows' DNS and TCP settings back.
 
 - **Counters**: connections the engine steadied, resets from the network it stopped, and connections it let straight through.
-- **Overview**: the state of each part. Click a card to open its page.
-- **Site won't open?** Type a site and Yeager opens it as a browser would. It tells you where it stops (ad blocking, the DNS, the network or the site itself) and offers the fix as a button. If the connection is cut while the engine is on, Yeager tries the other modes and keeps the one that works, for that site only. Such sites are listed on the Engine page, where **Forget** undoes it. A site that only opens without the engine goes to **Skipped domains**.
+- **The road**: the way your connections take, from this PC past DNS, ad blocking and TCP, over the wall to the web page. Each part shows how it is set. Click it to open its page beside the picture, and click another to go on there. The arrow or Esc goes back.
+- **Web page: won't open?** Type a site and Yeager opens it as a browser would. It tells you where it stops (ad blocking, the DNS, the network or the site itself) and offers the fix as a button. If the connection is cut while the engine is on, Yeager tries the other modes and keeps the one that works, for that site only. Such sites are listed on the Engine page, where **Forget** undoes it. A site that only opens without the engine goes to **Skipped domains**.
 
 Closing the window keeps Yeager in the notification area. Its menu there turns Yeager on or off, pauses the engine and ad blocking for 5 minutes or 1 hour, and quits it.
 

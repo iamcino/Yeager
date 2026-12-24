@@ -6,35 +6,42 @@ on:
 permissions:
   contents: read
 jobs:
-  released:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --locked --release -p yeager
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: target/release/yeager.exe
+          retention-days: 1
+  first-query:
+    needs: build
     runs-on: windows-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2, 3]
+        run: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
-      - name: DNS of the runner itself
+      - uses: actions/download-artifact@v4
+        with:
+          name: exe
+      - name: The first names after a start, timed
         shell: powershell
         run: |
-          foreach ($i in 1..3) { Clear-DnsClientCache; $t = Measure-Command { $r = Resolve-DnsName example.com -Type A -DnsOnly }; "plain $($t.TotalMilliseconds) ms $($r.IPAddress)" }
-          foreach ($u in 'https://cloudflare-dns.com/dns-query?name=example.com&type=A', 'https://1.1.1.1/dns-query?name=example.com&type=A') {
-            foreach ($i in 1..3) { curl.exe -s -o NUL -m 15 -H 'accept: application/dns-json' -w "$u %{http_code} connect %{time_connect} tls %{time_appconnect} total %{time_total}`n" $u }
-          }
-      - name: Yeager 1.8.0, timed
-        shell: powershell
-        run: |
-          Invoke-WebRequest https://github.com/iamcino/Yeager/releases/download/v1.8.0/yeager.exe -OutFile yeager.exe -UseBasicParsing
           $data = Join-Path $env:LOCALAPPDATA 'Yeager'
           New-Item -ItemType Directory -Force $data | Out-Null
           [IO.File]::WriteAllText("$data\config.json", '{"doh_enabled":true,"connect_on_launch":false,"check_updates":false}')
           Start-Process .\yeager.exe
           Start-Sleep 3
-          foreach ($i in 1..12) { Clear-DnsClientCache; $t = Measure-Command { $r = Resolve-DnsName example.com -Type A -DnsOnly -ErrorAction SilentlyContinue }; "$i $([int]$t.TotalMilliseconds) ms $($r.IPAddress)"; Start-Sleep -Milliseconds 500 }
+          foreach ($i in 1..5) { Clear-DnsClientCache; $t = Measure-Command { $r = Resolve-DnsName example.com -Type A -DnsOnly -ErrorAction SilentlyContinue }; "$i $([int]$t.TotalMilliseconds) ms $($r.IPAddress)"; Start-Sleep -Milliseconds 500 }
           Get-Process yeager | Stop-Process -Force
           Start-Process .\yeager.exe -ArgumentList '--cleanup' -Wait
           Remove-Item $data -Recurse -Force
-      - name: The check itself, on 1.8.0
+      - name: The check itself
         shell: powershell
         run: ./tools/check-windows-dns.ps1 -Exe ./yeager.exe

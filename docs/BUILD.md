@@ -35,7 +35,7 @@ porcelain, and `--film X,Y` presses there and saves the frames of what follows.
 
 `tools/make_icons.py` draws every size of the app icon from
 `assets/logo/yeager.svg` (needs Pillow and `rsvg-convert`). `tools/wing.py` paints
-the wing in each material and `tools/home_scene.py` draws the scene on Home.
+the wing in each material and `tools/route_map.py` draws the town on Home.
 
 ## Dependencies
 

@@ -10,7 +10,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ### Thêm mới
 - "Trang không vào được?" tự thử các chế độ khác khi kết nối bị cắt, và giữ lại cách chạy được cho riêng trang đó. Các trang này hiện ở trang Engine, bạn có thể bấm Quên.
-- Giao diện mới cho cả ứng dụng: cửa sổ nhỏ hơn, không còn thanh bên, và hình ở Trang chính cho thấy Yeager đang làm gì. Bấm vào chiếc cánh để bật hoặc tắt.
+- Giao diện mới cho cả ứng dụng. Cửa sổ là một thị trấn nhỏ sau bức tường khổng lồ, và cho thấy con đường của kết nối: từ máy bạn, qua DNS, chặn quảng cáo và TCP, vượt tường tới trang web. Bấm vào vật nào để mở cài đặt của nó, bấm vào chiếc cánh để bật hoặc tắt Yeager.
 - Bốn chất liệu để chọn: Sứ, Kính, Giấy và Mực. Mỗi chất liệu phản ứng theo cách riêng khi bạn chạm vào, và có chiếc cánh riêng trong cửa sổ, ở khay và trên thanh tác vụ. Giáng sinh, bằng len, có đến ngày 6 tháng 1.
 
 ### Thay đổi
@@ -18,6 +18,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Mô tả của chế độ Tự động và Tăng cường ghi đúng độ trễ thêm vào lúc mở kết nối.
 
 ### Sửa lỗi
+- Trang đầu tiên mở sau khi Yeager khởi động có lúc phải chờ DNS trả lời từ 3 đến 12 giây.
 - Engine bỏ sót đến khoảng một nửa số kết nối của Chrome và Edge bản mới, vì phần mở đầu của chúng không còn vừa một gói. Giờ engine xử lý được.
 - "Lần ngắt bất thường đã chặn" không còn đếm cả những kết nối đóng bình thường.
 

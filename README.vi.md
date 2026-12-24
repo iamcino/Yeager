@@ -20,7 +20,7 @@ DNS mã hóa, chặn quảng cáo, engine kết nối và tối ưu TCP trong m�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/home-dark-vi.png">
-  <img src="assets/screenshots/home-light-vi.png" width="480" alt="Trang chính của Yeager: đang bật, cánh đưa kết nối bay qua bức tường, bên dưới là engine, DNS và TCP">
+  <img src="assets/screenshots/home-light-vi.png" width="760" alt="Trang chính của Yeager: thị trấn nhỏ sau bức tường khổng lồ. Con đường đi từ máy này qua DNS, chặn quảng cáo và TCP, rồi chiếc cánh đưa kết nối bay qua tường tới trang web">
 </picture>
 
 </div>

@@ -35,7 +35,7 @@ web lấy chính các file này từ `master`, nên hãy giữ nguyên tên.
 
 `tools/make_icons.py` vẽ mọi cỡ icon của app từ `assets/logo/yeager.svg` (cần
 Pillow và `rsvg-convert`). `tools/wing.py` vẽ chiếc cánh theo từng chất liệu,
-`tools/home_scene.py` vẽ cảnh ở Trang chính.
+`tools/route_map.py` vẽ thị trấn ở Trang chính.
 
 ## Thư viện phụ thuộc
 
