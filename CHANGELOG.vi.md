@@ -8,6 +8,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-24
+
 ### Thêm mới
 - "Trang không vào được?" tự thử các chế độ khác khi kết nối bị cắt, và giữ lại cách chạy được cho riêng trang đó. Các trang này hiện ở trang Engine, bạn có thể bấm Quên.
 - Giao diện mới cho cả ứng dụng. Cửa sổ là một thị trấn nhỏ sau bức tường khổng lồ, và cho thấy con đường của kết nối: từ máy bạn, qua DNS, chặn quảng cáo và TCP, vượt tường tới trang web. Bấm vào vật nào để mở cài đặt của nó, bấm vào chiếc cánh để bật hoặc tắt Yeager.
@@ -486,7 +488,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/iamcino/Yeager/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/iamcino/Yeager/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/iamcino/Yeager/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/iamcino/Yeager/compare/v1.6.1...v1.7.0

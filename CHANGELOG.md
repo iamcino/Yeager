@@ -8,6 +8,8 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-24
+
 ### Added
 - "Site won't open?" now tries the other modes by itself when a connection is cut, and keeps the one that works for that site only. Those sites are listed on the Engine page, where you can forget them.
 - A new look for the whole app. The window is a small town behind a huge wall, and shows the road your connections take: from this PC, past DNS, ad blocking and TCP, over the wall to the web page. Click any part of it to open its settings, or the wing to turn Yeager on or off.
@@ -486,7 +488,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/iamcino/Yeager/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/iamcino/Yeager/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/iamcino/Yeager/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/iamcino/Yeager/compare/v1.6.1...v1.7.0
