@@ -36,7 +36,8 @@ work too, and `--film X,Y` presses there and saves the frames of what follows.
 
 `tools/wing.py` paints the wing in each material, for the app and as the icon of
 the exe and its shortcuts (needs numpy, scipy and Pillow). `RELEASE` in it is the
-icon the next release carries. `tools/route_map.py` draws the town on Home.
+icon the next release carries. `tools/route_map.py` draws the town on Home,
+and `tools/festive.py` what Christmas adds to it.
 
 ## Dependencies
 

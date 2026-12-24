@@ -170,6 +170,31 @@ component Station inherits Rectangle {
     }
 }
 
+// Snow over the town: it falls for a while when the window opens and when Yeager
+// is switched on, then every flake rests where it started, clear of the texts.
+struct Flake { x: length, y: length, size: length, laps: int }
+
+component Snow inherits Rectangle {
+    in property <bool> on;
+    // Whole falls so far; a flake goes round `laps` times in each.
+    property <float> falls: 0;
+    property <float> fallen: self.falls;
+    animate fallen { duration: 7s; easing: ease-out-quad; }
+    changed on => { if (root.on && !Motion.reduced) { root.falls += 1; } }
+    Timer { interval: 30ms; running: root.falls == 0 && !Motion.reduced; triggered => { root.falls = 1; } }
+    // Rested places, from tools/festive.py.
+    for f in [{ x: 625px, y: 478px, size: 3px, laps: 1 }, { x: 888px, y: 87px, size: 2px, laps: 1 }, { x: 712px, y: 141px, size: 2px, laps: 2 }, { x: 400px, y: 406px, size: 2px, laps: 1 }, { x: 650px, y: 239px, size: 3px, laps: 2 }, { x: 847px, y: 21px, size: 3px, laps: 3 }, { x: 308px, y: 511px, size: 3px, laps: 2 }, { x: 519px, y: 63px, size: 4px, laps: 2 }, { x: 215px, y: 419px, size: 3px, laps: 1 }, { x: 571px, y: 166px, size: 3px, laps: 3 }, { x: 866px, y: 49px, size: 5px, laps: 2 }, { x: 460px, y: 117px, size: 3px, laps: 2 }, { x: 304px, y: 167px, size: 3px, laps: 3 }, { x: 730px, y: 177px, size: 3px, laps: 2 }, { x: 1px, y: 497px, size: 3px, laps: 2 }, { x: 383px, y: 432px, size: 2px, laps: 1 }, { x: 716px, y: 296px, size: 5px, laps: 3 }, { x: 347px, y: 210px, size: 3px, laps: 2 }, { x: 279px, y: 519px, size: 5px, laps: 1 }, { x: -16px, y: 361px, size: 4px, laps: 2 }, { x: 803px, y: 132px, size: 4px, laps: 2 }, { x: 335px, y: -18px, size: 4px, laps: 1 }, { x: 86px, y: 365px, size: 5px, laps: 1 }, { x: 840px, y: 51px, size: 2px, laps: 1 }, { x: 729px, y: 2px, size: 2px, laps: 3 }, { x: 72px, y: 441px, size: 2px, laps: 3 }, { x: 705px, y: 270px, size: 3px, laps: 2 }, { x: 601px, y: 526px, size: 4px, laps: 2 }, { x: 348px, y: 569px, size: 3px, laps: 2 }, { x: 44px, y: 291px, size: 3px, laps: 1 }, { x: 376px, y: 176px, size: 3px, laps: 3 }, { x: 510px, y: 570px, size: 4px, laps: 1 }, { x: 729px, y: -22px, size: 3px, laps: 2 }, { x: 406px, y: 141px, size: 2px, laps: 1 }, { x: 331px, y: 15px, size: 3px, laps: 2 }, { x: 351px, y: -10px, size: 3px, laps: 3 }, { x: -2px, y: 437px, size: 3px, laps: 3 }, { x: 301px, y: 89px, size: 5px, laps: 1 }, { x: 299px, y: 544px, size: 5px, laps: 1 }, { x: 621px, y: 65px, size: 5px, laps: 2 }, { x: 235px, y: 502px, size: 3px, laps: 3 }, { x: 101px, y: 339px, size: 2px, laps: 1 }, { x: 415px, y: -27px, size: 5px, laps: 2 }, { x: 98px, y: 295px, size: 3px, laps: 3 }]: Rectangle {
+        property <float> way: Math.mod((f.y + 30px) / 1px + root.fallen * f.laps * 610, 610);
+        x: f.x + 7px * Math.sin(self.way * 1.77deg) - 7px * Math.sin((f.y + 30px) / 1px * 1.77deg);
+        y: self.way * 1px - 30px;
+        width: f.size;
+        height: f.size;
+        border-radius: self.width / 2;
+        background: #ffffff;
+        opacity: Theme.dark ? 0.75 : 0.95;
+    }
+}
+
 // 880x580, moved about so that the open object stands in the middle of `room`,
 // the part of the window its settings leave free. A click on the wing switches
 // Yeager, and the ground answers a touch the way its material would:
@@ -201,7 +226,7 @@ export component RouteMap inherits Rectangle {
     property <length> aim-x: [262px, 222px, 440px, 525px, 625px, 752px][max(root.at, 0)];
     property <length> aim-y: [345px, 310px, 285px, 300px, 215px, 185px][max(root.at, 0)];
     property <length> pan-x: root.at < 0 ? max(min(root.full - 880px, 40px), (root.full - 880px) * 0.5) : root.room / 2 - root.aim-x;
-    property <length> pan-y: root.at < 0 ? max(min(root.height - 580px, 20px), (root.height - 580px) * 0.6, -10px) : root.height * 0.47 - root.aim-y;
+    property <length> pan-y: root.at < 0 ? max(min(root.height - 580px, 20px), (root.height - 580px) * 0.6, -10px) - 10px : root.height * 0.47 - root.aim-y;
     animate pan-x, pan-y { duration: Motion.reduced ? 0ms : Material.porcelain ? 420ms : Material.christmas ? 620ms : 520ms; easing: Material.christmas ? ease-out-back : Curves.decelerate; }
 
     property <duration> flight: Motion.reduced ? 0ms
@@ -315,6 +340,17 @@ export component RouteMap inherits Rectangle {
         Thing { art: root.layers[4]; left: 355px; top: 230px; wide: 185px; high: 215px; hot: s2.hot; down: s2.down; }
         Thing { art: root.layers[5]; left: 235px; top: 262px; wide: 110px; high: 150px; hot: s1.hot; down: s1.down; }
         Thing { art: root.layers[6]; left: 190px; top: 345px; wide: 135px; high: 165px; hot: s0.hot; down: s0.down; }
+
+        if Material.christmas: Image {
+            // Father Christmas flies on ahead when Yeager is switched on.
+            x: 262px + 128px * root.up;
+            // Low windows cut the sky: it flies lower there.
+            y: clamp(2px - root.pan-y, 4px, 24px) - 8px * Math.sin(root.up * 180deg);
+            width: 140px;
+            height: 62px;
+            source: @image-url("scene/sleigh.svg");
+        }
+        if Material.christmas: Snow { x: 0px; y: 0px; width: 880px; height: 580px; on: root.on; }
 
         s4 := Station {
             width: 100%; height: 100%;

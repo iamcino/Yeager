@@ -83,6 +83,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let theme = ui.global::<Theme>();
             cino_ui::bind_materials!(ui.global::<Material>());
             road::bind(&ui);
+            // A still shows where things end: no snow caught halfway.
+            ui.global::<Motion>()
+                .set_reduced(arg(&args, "--film").is_none());
             ui.global::<Material>().set_kind(material);
             ui.set_season(material == 4);
             theme.set_dark(v.dark);
