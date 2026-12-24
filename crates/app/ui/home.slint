@@ -73,6 +73,7 @@ component Station inherits Rectangle {
     in property <bool> flip: false;     // text ends at `label-x` instead of starting there
     in property <length> label-x;
     in property <length> label-y;
+    in property <length> most: 240px;   // room for the text
     // The object itself.
     in property <length> left;
     in property <length> top;
@@ -113,9 +114,10 @@ component Station inherits Rectangle {
     tag := Rectangle {
         x: root.flip ? root.label-x - self.width : root.label-x;
         y: root.label-y;
-        width: words.preferred-width;
+        width: min(words.preferred-width, root.most);
         height: words.preferred-height;
         words := VerticalLayout {
+            width: 100%;
             padding: 6px;
             spacing: 1px;
             Text {
@@ -130,6 +132,7 @@ component Station inherits Rectangle {
                 text: root.value;
                 font-size: Theme.fs-sub;
                 color: Material.ink2;
+                overflow: elide;
                 horizontal-alignment: root.flip ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
             }
         }
@@ -181,7 +184,7 @@ export component RouteMap inherits Rectangle {
 
     // 0 this PC, 1 DNS, 2 ad blocking, 3 TCP, 4 the engine, 5 the page.
     property <int> at: [-1, 0, 4, 3, 1, 0, 0, 2, 5][root.page];
-    property <length> aim-x: [262px, 296px, 440px, 525px, 625px, 752px][max(root.at, 0)];
+    property <length> aim-x: [262px, 222px, 440px, 525px, 625px, 752px][max(root.at, 0)];
     property <length> aim-y: [345px, 310px, 285px, 300px, 215px, 185px][max(root.at, 0)];
     property <length> pan-x: root.at < 0 ? max(min(root.full - 880px, 40px), (root.full - 880px) * 0.5) : root.room / 2 - root.aim-x;
     property <length> pan-y: root.at < 0 ? max(min(root.height - 580px, 20px), (root.height - 580px) * 0.6, -10px) : root.height * 0.47 - root.aim-y;
@@ -328,8 +331,8 @@ export component RouteMap inherits Rectangle {
             open: root.at == 1;
             left: 255px; top: 275px; wide: 80px; high: 100px;
             flip: true;
-            label-x: 196px; label-y: 318px;
-            tie: "M 262 312 L 240 336 L 196 336";
+            label-x: 140px; label-y: 204px; most: 136px;
+            tie: "M 262 312 L 172 222 L 140 222";
             touched(x, y) => { root.answer(x, y); }
             picked => { root.open(4); }
         }

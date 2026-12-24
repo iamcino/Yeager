@@ -195,6 +195,8 @@ export component MainWindow inherits Window {
     in property <bool> dns-ecs: true;
     in property <bool> dns-prefer-ipv4: false;
     in property <string> dns-ping: "…";
+    // Who answers, when that is not the one chosen: Auto, or the backup.
+    in property <string> dns-via;
     // Per DNS provider row, same order as the rows below: "HTTP/3 · 32 ms".
     in property <[string]> dns-stats: ["-", "-", "-"];
     // How many DoH providers the engine offers (rows 0..count-1 below).
@@ -465,7 +467,7 @@ export component MainWindow inherits Window {
                     watching: root.transport-profile == 3;
                     pc-value: root.update-version != "" ? Lang.t("Có bản ", "Version ") + root.update-version + Lang.t("", " is out") : Lang.t("Cài đặt", "Settings");
                     dns-value: root.doh-enabled
-                        ? root.doh-name + (root.dns-ping != "…" && root.dns-ping != "" ? " · " + root.dns-ping : "")
+                        ? (root.dns-via != "" ? root.dns-via : root.doh-name) + (root.dns-ping != "…" && root.dns-ping != "" ? " · " + root.dns-ping : "")
                         : Lang.t("Chưa mã hóa", "Not encrypted");
                     gate-value: root.blocking ? root.blocklist-options[root.blocklist-index] : Lang.t("Tắt", "Off");
                     lanes-value: root.tcp-enabled ? root.congestion.to-uppercase() : Lang.t("Mặc định", "Default");
