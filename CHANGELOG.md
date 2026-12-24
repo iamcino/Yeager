@@ -8,6 +8,8 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-24
+
 ### Fixed
 - Home: the houses stand in front of the wall instead of being cut off by it, and the wall's left end has its full thickness.
 - Home: the DNS line shows who answers and how fast ("Google · 48 ms") and no longer runs over the edge of the town.
@@ -493,7 +495,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/iamcino/Yeager/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/iamcino/Yeager/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/iamcino/Yeager/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/iamcino/Yeager/compare/v1.7.0...v1.7.1
