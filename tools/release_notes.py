@@ -270,7 +270,8 @@ def compose_notes(en_section, vi_section, version, setup, thumb, blob_base):
         " build and run `yeager.exe` as administrator. "
         "Requires Windows 11 or Windows Server 2022, x64.\n\n"
         "Signed with the Yeager code signing certificate, thumbprint `" +
-        thumb + "` (`Yeager-codesign.cer` in this release). "
+        thumb + "` ([`Yeager-codesign.cer`](" + blob_base +
+        "/docs/signing/Yeager-codesign.cer)). "
         "`levi.exe` is not part of this release.\n\n"
         "[Changelog](" + blob_base + "/CHANGELOG.md) \u00b7 "
         "[Nh\u1eadt k\u00fd thay \u0111\u1ed5i](" + blob_base +
