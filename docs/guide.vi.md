@@ -99,6 +99,6 @@ Trình duyệt bật "DNS bảo mật" riêng sẽ đi vòng qua Yeager. Hãy t�
 | **Giấy** | Gập lại rồi mở ra |
 | **Mực** | Nét cọ hiện dần, giọt mực loang ra |
 
-Từ ngày 1 tháng 12 đến 6 tháng 1 có thêm **Giáng sinh** bằng len. Hết mùa, cửa sổ trở về chất liệu bạn dùng trước đó.
+Từ ngày 1 tháng 12 đến 6 tháng 1 có thêm **Noel** bằng len. Hết mùa, cửa sổ trở về chất liệu bạn dùng trước đó.
 
 Icon ở khay và trên thanh tác vụ đổi theo chất liệu. Chế độ sáng tối và ngôn ngữ có thể để **Tự động** để đổi theo Windows. **Mật độ gọn** cho màn hình chứa được nhiều hơn. Khi Windows tắt hiệu ứng chuyển động, bật tương phản cao hay tắt trong suốt, Yeager làm theo.
