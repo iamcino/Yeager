@@ -221,12 +221,12 @@ DEFS = ('<defs><filter id="b9" x="-40%" y="-40%" width="180%" height="180%"><feG
 # Each object stands on its own, so it can answer a touch: its drawing and the
 # part of the map it needs (left, top, width, height). Far to near.
 OBJECTS = {
-    "page": (lambda t: page(t, -15.2), (690, 60, 130, 130)),
+    "page": (lambda t: page(t, -15.2), (690, 60, 130, 165)),
     "wall": (lambda t: wall(t, 0), (195, 55, 535, 460)),
     "lanes": (lambda t: lanes(t, -1.6, -5.2), (470, 262, 100, 60)),
-    "gate": (lambda t: gate(t, .8) + junk(t, .9), (355, 230, 185, 195)),
-    "sign": (lambda t: signpost(t, 5.2), (235, 262, 110, 125)),
-    "pc": (lambda t: pc(t, 8.8), (190, 345, 135, 140)),
+    "gate": (lambda t: gate(t, .8) + junk(t, .9), (355, 230, 185, 215)),
+    "sign": (lambda t: signpost(t, 5.2), (235, 262, 110, 150)),
+    "pc": (lambda t: pc(t, 8.8), (190, 345, 135, 165)),
 }
 
 

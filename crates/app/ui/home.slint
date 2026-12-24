@@ -65,6 +65,24 @@ component Thing inherits Rectangle {
     }
 }
 
+// A part of the map that answers for an object.
+struct Pad { x: length, y: length, w: length, h: length }
+
+component Spot inherits TouchArea {
+    in property <Pad> pad;
+    callback picked();
+    callback touched(length, length);
+    x: root.pad.x;
+    y: root.pad.y;
+    width: root.pad.w;
+    height: root.pad.h;
+    mouse-cursor: pointer;
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down) { InputModality.pointer(); root.touched(self.x + self.mouse-x, self.y + self.mouse-y); }
+    }
+    clicked => { root.picked(); }
+}
+
 // The name of an object and what it is set to, tied to it by a thin line.
 component Station inherits Rectangle {
     in property <string> name;
@@ -74,15 +92,15 @@ component Station inherits Rectangle {
     in property <length> label-x;
     in property <length> label-y;
     in property <length> most: 240px;   // room for the text
-    // The object itself.
-    in property <length> left;
-    in property <length> top;
-    in property <length> wide;
-    in property <length> high;
+    // Where it answers: the object, a second part of it, and along the tie.
+    // Kept to what is drawn, so that neighbours do not take each other's clicks.
+    in property <Pad> thing;
+    in property <Pad> more;
+    in property <Pad> way;
     // From the object to the label.
     in property <string> tie;
-    out property <bool> hot: on-thing.has-hover || on-label.has-hover || (fs.has-focus && InputModality.keyboard);
-    out property <bool> down: on-thing.pressed || on-label.pressed;
+    out property <bool> hot: on-thing.has-hover || on-more.has-hover || on-way.has-hover || on-label.has-hover || (fs.has-focus && InputModality.keyboard);
+    out property <bool> down: on-thing.pressed || on-more.pressed || on-way.pressed || on-label.pressed;
     callback picked();
     callback touched(length, length);
     accessible-role: button;
@@ -100,17 +118,9 @@ component Station inherits Rectangle {
         stroke: root.hot || root.open ? Material.words : Material.ink2.with-alpha(0.55);
         stroke-width: root.hot || root.open ? 1.6px : 1px;
     }
-    on-thing := TouchArea {
-        x: root.left;
-        y: root.top;
-        width: root.wide;
-        height: root.high;
-        mouse-cursor: pointer;
-        pointer-event(e) => {
-            if (e.kind == PointerEventKind.down) { InputModality.pointer(); root.touched(self.x + self.mouse-x, self.y + self.mouse-y); }
-        }
-        clicked => { root.picked(); }
-    }
+    on-way := Spot { pad: root.way; picked => { root.picked(); } touched(x, y) => { root.touched(x, y); } }
+    on-more := Spot { pad: root.more; picked => { root.picked(); } touched(x, y) => { root.touched(x, y); } }
+    on-thing := Spot { pad: root.thing; picked => { root.picked(); } touched(x, y) => { root.touched(x, y); } }
     tag := Rectangle {
         x: root.flip ? root.label-x - self.width : root.label-x;
         y: root.label-y;
@@ -147,6 +157,10 @@ component Station inherits Rectangle {
         }
         FocusRing { focused: fs.has-focus; radius: Material.r-small; width: parent.width; height: parent.height; }
         on-label := TouchArea {
+            x: -8px;
+            y: -4px;
+            width: parent.width + 16px;
+            height: parent.height + 8px;
             mouse-cursor: pointer;
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down) { InputModality.pointer(); }
@@ -250,7 +264,8 @@ export component RouteMap inherits Rectangle {
             opacity: 0.55 * (1 - root.ring);
         }
 
-        Image { width: 880px; height: 620px; source: root.layers[0]; }
+        // Taller than the map, and without a place of its own it would be centred.
+        Image { x: 0px; y: 0px; width: 880px; height: 620px; source: root.layers[0]; }
         Thing { art: root.layers[1]; left: 470px; top: 262px; wide: 100px; high: 60px; hot: s3.hot; down: s3.down; }
         // Dots up to the closed gate.
         Path {
@@ -264,7 +279,7 @@ export component RouteMap inherits Rectangle {
             stroke-line-cap: round;
             opacity: 1 - root.up;
         }
-        Thing { art: root.layers[2]; left: 690px; top: 60px; wide: 130px; high: 130px; hot: s5.hot; down: s5.down; }
+        Thing { art: root.layers[2]; left: 690px; top: 60px; wide: 130px; high: 165px; hot: s5.hot; down: s5.down; }
         Thing { art: root.layers[3]; left: 195px; top: 55px; wide: 535px; high: 460px; hot: s4.hot; down: s4.down; }
         // Drawn from the PC towards the web, over the wall.
         Rectangle {
@@ -297,16 +312,18 @@ export component RouteMap inherits Rectangle {
                 opacity: parent.seen;
             }
         }
-        Thing { art: root.layers[4]; left: 355px; top: 230px; wide: 185px; high: 195px; hot: s2.hot; down: s2.down; }
-        Thing { art: root.layers[5]; left: 235px; top: 262px; wide: 110px; high: 125px; hot: s1.hot; down: s1.down; }
-        Thing { art: root.layers[6]; left: 190px; top: 345px; wide: 135px; high: 140px; hot: s0.hot; down: s0.down; }
+        Thing { art: root.layers[4]; left: 355px; top: 230px; wide: 185px; high: 215px; hot: s2.hot; down: s2.down; }
+        Thing { art: root.layers[5]; left: 235px; top: 262px; wide: 110px; high: 150px; hot: s1.hot; down: s1.down; }
+        Thing { art: root.layers[6]; left: 190px; top: 345px; wide: 135px; high: 165px; hot: s0.hot; down: s0.down; }
 
         s4 := Station {
             width: 100%; height: 100%;
             name: "Engine";
             value: root.wall-value;
             open: root.at == 4;
-            left: 237px; top: 70px; wide: 480px; high: 175px;
+            thing: { x: 237px, y: 70px, w: 480px, h: 175px };
+            more: { x: 560px, y: 245px, w: 140px, h: 262px };
+            way: { x: 700px, y: 300px, w: 40px, h: 50px };
             label-x: 738px; label-y: 322px;
             tie: "M 712 300 L 726 340 L 738 340";
             touched(x, y) => { root.answer(x, y); }
@@ -317,7 +334,8 @@ export component RouteMap inherits Rectangle {
             name: Lang.t("Máy này", "This PC");
             value: root.pc-value;
             open: root.at == 0;
-            left: 225px; top: 360px; wide: 85px; high: 95px;
+            thing: { x: 225px, y: 360px, w: 85px, h: 95px };
+            way: { x: 188px, y: 413px, w: 40px, h: 24px };
             flip: true;
             label-x: 190px; label-y: 408px;
             tie: "M 238 425 L 190 425";
@@ -329,7 +347,9 @@ export component RouteMap inherits Rectangle {
             name: "DNS";
             value: root.dns-value;
             open: root.at == 1;
-            left: 255px; top: 275px; wide: 80px; high: 100px;
+            thing: { x: 255px, y: 275px, w: 80px, h: 100px };
+            more: { x: 212px, y: 262px, w: 45px, h: 45px };
+            way: { x: 144px, y: 212px, w: 70px, h: 50px };
             flip: true;
             label-x: 140px; label-y: 204px; most: 136px;
             tie: "M 262 312 L 172 222 L 140 222";
@@ -341,7 +361,9 @@ export component RouteMap inherits Rectangle {
             name: Lang.t("Chặn quảng cáo", "Ad blocking");
             value: root.gate-value;
             open: root.at == 2;
-            left: 375px; top: 240px; wide: 150px; high: 175px;
+            thing: { x: 368px, y: 240px, w: 118px, h: 132px };
+            more: { x: 456px, y: 372px, w: 64px, h: 58px };
+            way: { x: 360px, y: 428px, w: 70px, h: 32px };
             label-x: 300px; label-y: 458px;
             tie: "M 462 398 L 420 440 L 372 440 L 372 460";
             touched(x, y) => { root.answer(x, y); }
@@ -352,7 +374,8 @@ export component RouteMap inherits Rectangle {
             name: "TCP";
             value: root.lanes-value;
             open: root.at == 3;
-            left: 480px; top: 268px; wide: 85px; high: 50px;
+            thing: { x: 486px, y: 262px, w: 90px, h: 64px };
+            way: { x: 520px, y: 326px, w: 40px, h: 108px };
             label-x: 480px; label-y: 430px;
             tie: "M 524 304 L 540 330 L 540 432";
             touched(x, y) => { root.answer(x, y); }
@@ -363,9 +386,10 @@ export component RouteMap inherits Rectangle {
             name: Lang.t("Trang web", "Web page");
             value: Lang.t("Không vào được?", "Won't open?");
             open: root.at == 5;
-            left: 700px; top: 70px; wide: 130px; high: 150px;
-            label-x: 738px; label-y: 236px;
-            tie: "M 770 214 L 770 238";
+            thing: { x: 700px, y: 70px, w: 130px, h: 150px };
+            way: { x: 752px, y: 218px, w: 36px, h: 24px };
+            label-x: 738px; label-y: 244px;
+            tie: "M 770 226 L 770 246";
             touched(x, y) => { root.answer(x, y); }
             picked => { root.open(8); }
         }

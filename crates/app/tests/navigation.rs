@@ -48,6 +48,8 @@ const STATIONS: [(i32, Spot, Spot); 6] = [
     (1, (305., 470.), (210., 485.)), // this PC: Settings
 ];
 
+const TCP: [Spot; 7] = [(545., 345.), (600., 340.), (565., 380.), (580., 420.), (580., 465.), (516., 490.), (575., 510.)];
+
 struct Backend(Rc<MinimalSoftwareWindow>, Rc<Cell<u64>>);
 impl Platform for Backend {
     fn duration_since_start(&self) -> std::time::Duration {
@@ -183,6 +185,19 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
                     assert_eq!(ui.get_page(), 0, "back from page {page}, {case}");
                 }
             }
+
+            // TCP lies close to the gate: its lanes, its line and all around
+            // its name must open TCP, never ad blocking.
+            // Its lanes are free once the wing has flown.
+            ui.set_engine_active(true);
+            for (x, y) in TCP.into_iter().filter(|_| kind == 0) {
+                ui.set_page(0);
+                render();
+                click(x, y);
+                assert_eq!(ui.get_page(), 3, "TCP at {x},{y}, {case}");
+            }
+            ui.set_page(0);
+            render();
 
             // The wing itself is a switch, where it stands off and on.
             ui.set_engine_active(false);
