@@ -1,0 +1,515 @@
+// What each page chooses with. A page has one main choice, and it is drawn as the
+// thing in the town it changes.
+//
+// The signpost of the DNS page: every server is a board on one post, and what a
+// signpost tells is how far it is. Here that is the time of an answer.
+
+import { Theme, Lang, Material, Motion, InputModality, FocusRing, SmoothRect, Icon, Fluent, MaterialSurface, MaterialPart, KeyFace } from "@cino-ui";
+import { Art } from "home.slint";
+
+global Boards {
+    // In the order of `Material.kind`, drawn by tools/boards.py.
+    out property <[image]> plain: Theme.dark ? [@image-url("scene/board-porcelain-dark.svg"), @image-url("scene/board-glass-dark.svg"), @image-url("scene/board-paper-dark.svg"), @image-url("scene/board-ink-dark.svg"), @image-url("scene/board-wool-dark.svg"), @image-url("scene/board-lacquer-dark.svg"), @image-url("scene/board-cinder-dark.svg")]
+        : [@image-url("scene/board-porcelain-light.svg"), @image-url("scene/board-glass-light.svg"), @image-url("scene/board-paper-light.svg"), @image-url("scene/board-ink-light.svg"), @image-url("scene/board-wool-light.svg"), @image-url("scene/board-lacquer-light.svg"), @image-url("scene/board-cinder-light.svg")];
+    out property <[image]> chosen: Theme.dark ? [@image-url("scene/board-on-porcelain-dark.svg"), @image-url("scene/board-on-glass-dark.svg"), @image-url("scene/board-on-paper-dark.svg"), @image-url("scene/board-on-ink-dark.svg"), @image-url("scene/board-on-wool-dark.svg"), @image-url("scene/board-on-lacquer-dark.svg"), @image-url("scene/board-on-cinder-dark.svg")]
+        : [@image-url("scene/board-on-porcelain-light.svg"), @image-url("scene/board-on-glass-light.svg"), @image-url("scene/board-on-paper-light.svg"), @image-url("scene/board-on-ink-light.svg"), @image-url("scene/board-on-wool-light.svg"), @image-url("scene/board-on-lacquer-light.svg"), @image-url("scene/board-on-cinder-light.svg")];
+    out property <[image]> post: Theme.dark ? [@image-url("scene/post-porcelain-dark.svg"), @image-url("scene/post-glass-dark.svg"), @image-url("scene/post-paper-dark.svg"), @image-url("scene/post-ink-dark.svg"), @image-url("scene/post-wool-dark.svg"), @image-url("scene/post-lacquer-dark.svg"), @image-url("scene/post-cinder-dark.svg")]
+        : [@image-url("scene/post-porcelain-light.svg"), @image-url("scene/post-glass-light.svg"), @image-url("scene/post-paper-light.svg"), @image-url("scene/post-ink-light.svg"), @image-url("scene/post-wool-light.svg"), @image-url("scene/post-lacquer-light.svg"), @image-url("scene/post-cinder-light.svg")];
+}
+
+export struct Server {
+    id: int,
+    name: string,
+    note: string,
+    logo: image,
+    // Milliseconds to an answer; -1 not measured, -2 no answer.
+    ms: int,
+}
+
+component Board inherits Rectangle {
+    in property <Server> server;
+    in property <bool> on;
+    in property <bool> focused;
+    callback picked();
+    property <bool> down: touch.pressed;
+    property <float> press: root.down ? 1 : 0;
+    animate press { duration: Material.press-time; easing: ease-out; }
+    // Who is chosen points a little further towards the town.
+    property <float> out: root.on ? 1 : 0;
+    animate out { duration: Material.porcelain ? 120ms : Material.on-time; easing: Material.christmas ? ease-out-back : ease-out; }
+    property <float> lit: root.on ? 1 : 0;
+    animate lit { duration: root.on ? Material.on-time : Material.off-time; easing: ease-out; }
+    property <color> text: root.on ? Material.on-fill : Material.ink;
+    height: 40px + Theme.line-grow;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-label: root.server.name;
+    accessible-description: root.server.note + (root.server.ms >= 0 ? ". " + root.server.ms + " ms" : "");
+    accessible-action-default => { root.picked(); }
+
+    slab := Rectangle {
+        x: 14px * (1 - root.out);
+        // Wool gives way, hard things only touch the post.
+        y: root.press * (Material.christmas ? 2px : Material.ink-kind || Material.tet ? 0px : 1px);
+        width: parent.width - 14px;
+        height: parent.height - root.press * (Material.christmas ? 3px : 0px);
+        if Material.drawn: Image { width: 100%; height: 100%; image-fit: fill; source: Boards.plain[Art.at]; }
+        if Material.drawn && touch.has-hover && !root.on: Image { width: 100%; height: 100%; image-fit: fill; source: Boards.chosen[Art.at]; colorize: Material.fill; opacity: root.down ? 0.22 : 0.10; }
+        if Material.drawn && root.lit > 0: Image {
+            width: 100%;
+            height: 100%;
+            image-fit: fill;
+            source: Boards.chosen[Art.at];
+            colorize: Material.cinder ? Material.fill : transparent;
+            opacity: root.lit;
+        }
+        if !Material.drawn: SmoothRect { width: 100%; height: 100%; radius: Theme.r-control; fill: root.on ? Material.fill : touch.has-hover ? Material.hover : transparent; stroke: Material.ink; stroke-width: 1px; }
+        HorizontalLayout {
+            // The face of a board is a little higher than its middle: its edge shows below.
+            padding-bottom: 4px;
+            padding-left: 34px;
+            padding-right: Material.tet ? 24px : 16px;
+            spacing: 9px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    // Brand colours keep their own ground on a coloured board.
+                    border-radius: 6px;
+                    background: root.on && root.server.logo.width > 0 ? (Theme.dark && root.server.id == 4 ? #15181d : #ffffff) : transparent;
+                    Image { width: 18px; height: 18px; image-fit: contain; source: root.server.logo; }
+                    if root.server.logo.width == 0: Icon { width: 16px; height: 16px; icon: root.server.id < 0 ? Fluent.flash : Fluent.globe; color: root.text; }
+                }
+            }
+            Text { text: root.server.name; color: root.text; font-size: Theme.fs-body; font-weight: 500; vertical-alignment: center; }
+            Text {
+                text: root.server.note;
+                color: root.on ? Material.on-fill : Material.ink2;
+                font-size: Theme.fs-sub;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+                min-width: 0px;
+            }
+            // The way there, drawn as long as the answer takes.
+            if root.server.ms >= 0: Rectangle {
+                width: 52px;
+                Rectangle {
+                    x: parent.width - self.width;
+                    y: (parent.height - self.height) / 2;
+                    width: clamp(root.server.ms / 80, 0.10, 1) * parent.width;
+                    height: 2px;
+                    border-radius: 1px;
+                    background: root.text;
+                    opacity: 0.55;
+                    animate width { duration: Motion.slow; easing: ease-out; }
+                    Rectangle { x: -2px; y: -2px; width: 6px; height: 6px; border-radius: 3px; background: root.text; }
+                }
+            }
+            Text {
+                text: root.server.ms >= 0 ? root.server.ms + " ms" : root.server.ms == -2 ? Lang.t("không trả lời", "no answer") : "";
+                color: root.text;
+                font-size: Theme.fs-sub;
+                font-weight: 500;
+                vertical-alignment: center;
+                horizontal-alignment: right;
+                min-width: root.server.ms >= 0 ? 42px : 0px;
+            }
+        }
+        FocusRing { focused: root.focused; radius: Material.r-small; x: -2px; y: -1px; width: parent.width + 4px; height: parent.height + 2px; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { InputModality.pointer(); }
+        }
+        clicked => { root.picked(); }
+    }
+}
+
+export component Signpost inherits Rectangle {
+    in property <[Server]> servers;
+    in property <int> current;      // a `Server.id`
+    in property <string> label;
+    callback selected(int);
+    // The row the arrow keys stand on.
+    property <int> at: 0;
+    function go(i: int) {
+        if (i < 0 || i >= root.servers.length) { return; }
+        root.at = i;
+        root.selected(root.servers[i].id);
+    }
+    height: root.servers.length * (43px + Theme.line-grow) + 7px;
+    accessible-role: radio-group;
+    accessible-label: root.label;
+    if Material.drawn: Image {
+        x: parent.width * 0.66;
+        width: 16px;
+        height: parent.height;
+        image-fit: cover;
+        vertical-alignment: top;
+        source: Boards.post[Art.at];
+    }
+    fs := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow || event.text == Key.LeftArrow) { InputModality.tab(); root.go(root.at - 1); return accept; }
+            if (event.text == Key.DownArrow || event.text == Key.RightArrow) { InputModality.tab(); root.go(root.at + 1); return accept; }
+            if (event.text == Key.Space || event.text == Key.Return) { root.go(root.at); return accept; }
+            reject
+        }
+        focus-gained(reason) => {
+            if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+        }
+    }
+    for s[i] in root.servers: Board {
+        property <bool> mine: self.on;
+        y: 5px + i * (43px + Theme.line-grow);
+        width: root.width;
+        server: s;
+        on: s.id == root.current;
+        focused: fs.has-focus && i == root.at;
+        init => { if (self.on) { root.at = i; } }
+        changed mine => { if (self.mine) { root.at = i; } }
+        picked => { fs.focus(); root.at = i; root.selected(s.id); }
+    }
+}
+
+// Settings few people change, behind their name and what they are set to.
+export component Fold {
+    in property <string> title;
+    in property <string> value;
+    in-out property <bool> open: false;
+    VerticalLayout {
+        Rectangle {
+            height: 42px - Theme.density-cut + Theme.line-grow;
+            accessible-role: button;
+            accessible-label: root.title;
+            accessible-description: root.value;
+            accessible-expandable: true;
+            accessible-expanded: root.open;
+            accessible-action-default => { root.open = !root.open; }
+            accessible-action-expand => { root.open = !root.open; }
+            SmoothRect { width: 100%; height: 100%; radius: Theme.r-control; fill: ta.has-hover ? Material.hover : transparent; }
+            HorizontalLayout {
+                padding-left: Theme.sp-4;
+                padding-right: Theme.sp-4;
+                spacing: Theme.sp-2;
+                Text { text: root.title; color: Material.ink; font-size: Theme.fs-body; font-weight: 500; vertical-alignment: center; }
+                Text { text: root.value; color: Material.ink2; font-size: Theme.fs-sub; vertical-alignment: center; horizontal-alignment: right; overflow: elide; horizontal-stretch: 1; min-width: 0px; }
+                VerticalLayout {
+                    alignment: center;
+                    Icon { icon: root.open ? Fluent.chevron-up : Fluent.chevron-down; width: 16px; height: 16px; color: Material.ink2; }
+                }
+            }
+            fs := FocusScope {
+                key-pressed(event) => {
+                    if (event.text == Key.Space || event.text == Key.Return) { root.open = !root.open; return accept; }
+                    reject
+                }
+                focus-gained(reason) => {
+                    if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+                }
+            }
+            FocusRing { focused: fs.has-focus; radius: Theme.r-control; width: 100%; height: 100%; }
+            ta := TouchArea {
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down) { InputModality.pointer(); }
+                }
+                clicked => { fs.focus(); root.open = !root.open; }
+            }
+        }
+        // Stays there while closed, so that a switch inside keeps its state.
+        Rectangle {
+            height: root.open ? body.preferred-height : 0px;
+            visible: root.open;
+            clip: true;
+            body := VerticalLayout {
+                width: 100%;
+                padding-left: Theme.sp-3;
+                @children
+            }
+        }
+    }
+}
+
+// One choice of a few, drawn by what stands in it: a single Tab stop, arrows
+// move the choice.
+component Choice inherits FocusScope {
+    in property <int> count;
+    in property <int> current;
+    callback chosen(int);
+    out property <bool> ringed: self.has-focus && InputModality.keyboard;
+    function go(i: int) {
+        InputModality.tab();
+        if (i >= 0 && i < root.count && i != root.current) { root.chosen(i); }
+    }
+    accessible-role: radio-group;
+    key-pressed(event) => {
+        if (event.text == Key.LeftArrow || event.text == Key.UpArrow) { root.go(root.current - 1); return accept; }
+        if (event.text == Key.RightArrow || event.text == Key.DownArrow) { root.go(root.current + 1); return accept; }
+        reject
+    }
+    focus-gained(reason) => {
+        if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+    }
+}
+
+// One part of a choice, for the pointer and for screen readers.
+component Part inherits TouchArea {
+    in property <string> name;
+    in property <string> note;
+    in property <bool> on;
+    callback picked();
+    mouse-cursor: pointer;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-label: root.name;
+    accessible-description: root.note;
+    accessible-action-default => { root.picked(); }
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down) { InputModality.pointer(); }
+    }
+    clicked => { root.picked(); }
+}
+
+// The gate of ad blocking: the stricter the level, the closer its bars. Only the
+// chosen bay is let down, and none while blocking is off.
+export component AdGate inherits Rectangle {
+    in property <[string]> names;
+    in property <int> current;
+    in property <bool> closed;
+    callback selected(int);
+    property <length> bay: (root.width - 10px) / root.names.length;
+    property <length> foot: 104px;
+    height: root.foot + 28px + Theme.line-grow;
+    keys := Choice {
+        width: 100%;
+        height: 100%;
+        count: root.names.length;
+        current: root.current;
+        accessible-label: Lang.t("Mức chặn", "Level");
+        chosen(i) => { root.selected(i); }
+    }
+    for name[i] in root.names: Rectangle {
+        property <bool> on: i == root.current;
+        property <int> bars: [2, 3, 5, 7, 10][i];
+        property <float> down: self.on && root.closed ? 1 : at.has-hover ? 0.5 : 0.34;
+        animate down { duration: Material.christmas ? 520ms : Material.porcelain ? 140ms : max(Material.on-time, 180ms); easing: Material.christmas ? ease-out-back : Material.porcelain || Material.tet ? ease-in : ease-out; }
+        x: 10px + i * root.bay;
+        y: 18px;
+        width: root.bay - 10px;
+        height: root.height - self.y;
+        for b in self.bars: Rectangle {
+            x: (b + 0.5) * parent.width / parent.bars - self.width / 2;
+            y: 0px;
+            width: Material.ink-kind ? 2.4px + mod(b * 7, 3) * 0.7px : Material.christmas ? 4px : 3px;
+            height: (root.foot - 20px) * parent.down - (Material.ink-kind ? mod(b * 5, 4) * 1.5px : 0px);
+            border-radius: Material.paper || Material.cinder || Material.tet ? 0px : self.width / 2;
+            background: parent.on ? (root.closed ? Material.words : Material.ink2) : Material.ink2.with-alpha(0.5);
+            animate background { duration: Material.on-time; }
+        }
+        Text {
+            y: root.foot - parent.y + 4px;
+            width: 100%;
+            text: name;
+            horizontal-alignment: center;
+            font-size: Theme.fs-sub;
+            font-weight: parent.on ? 600 : 400;
+            color: parent.on ? Material.words : Material.ink2;
+        }
+        FocusRing { focused: keys.ringed && parent.on; radius: Material.r-small; x: -4px; width: parent.width + 8px; height: parent.height; }
+        at := Part { name: name; on: parent.on; x: -5px; width: parent.width + 10px; picked => { keys.focus(); root.selected(i); } }
+    }
+    for i in root.names.length + 1: MaterialSurface {
+        x: i * root.bay;
+        y: 12px;
+        width: 10px;
+        height: root.foot - 12px;
+        radius: Material.christmas ? 5px : 2px;
+        seed: 20 + i;
+        part: MaterialPart.key;
+        // Coal on coal would not be seen.
+        if Material.cinder && Theme.dark: Rectangle { background: Material.ink2.with-alpha(0.22); border-radius: 2px; }
+    }
+    MaterialSurface {
+        width: 100%;
+        height: 20px;
+        radius: min(Material.r-small, 6px);
+        seed: 27;
+        part: MaterialPart.key;
+        if Material.cinder && Theme.dark: Rectangle { background: Material.ink2.with-alpha(0.22); border-radius: parent.radius; }
+    }
+}
+
+// How the engine takes a connection over the wall, one picture for each mode.
+export component Flights inherits Rectangle {
+    in property <[string]> names;
+    in property <int> current;
+    callback selected(int);
+    property <length> wide: (root.width - 3 * 8px) / 4;
+    height: 112px + Theme.line-grow;
+    keys := Choice {
+        width: 100%;
+        height: 100%;
+        count: 4;
+        current: root.current;
+        accessible-label: Lang.t("Chế độ xử lý", "Mode");
+        chosen(i) => { root.selected(i); }
+    }
+    for name[i] in root.names: tile := Rectangle {
+        property <bool> on: i == root.current;
+        property <color> pen: root.current == i ? Material.on-fill : Material.words;
+        property <color> stone: root.current == i ? Material.on-fill : Material.ink2;
+        animate pen, stone { duration: Motion.fast; }
+        x: i * (root.wide + 8px);
+        width: root.wide;
+        height: root.height;
+        KeyFace {
+            width: 100%;
+            height: 100%;
+            on: parent.on;
+            down: touch.pressed;
+            hover: touch.has-hover;
+            touch-x: touch.mouse-x;
+            touch-y: touch.mouse-y;
+            seed: 30 + i;
+        }
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 12px;
+            width: 84px;
+            height: 62px;
+            // The wall, with a gap where nothing is changed.
+            Rectangle { x: 37px; y: i == 3 ? 48px : 26px; width: 10px; height: 60px - self.y; border-radius: Material.christmas ? 3px : 1px; background: tile.stone; opacity: 0.6; }
+            if i == 3: Rectangle { x: 37px; y: 26px; width: 10px; height: 10px; border-radius: Material.christmas ? 3px : 1px; background: tile.stone; opacity: 0.6; }
+            Path {
+                width: 84px;
+                height: 62px;
+                viewbox-width: 84;
+                viewbox-height: 62;
+                commands: ["M 6 52 C 20 48 26 12 42 12 S 64 48 78 52", "M 6 52 L 34 21 Q 42 14 50 21 L 78 52",
+                    "M 6 52 l 5 -9 M 14 38 l 5 -9 M 22 25 l 6 -8 M 33 13 Q 38 10 43 10 M 48 11 l 7 5 M 59 20 l 5 8 M 67 33 l 5 9 M 74 46 l 4 6",
+                    "M 6 42 l 0.1 0 M 14 42 l 0.1 0 M 22 42 l 0.1 0 M 30 42 l 0.1 0 M 38 42 l 0.1 0 M 46 42 l 0.1 0 M 54 42 l 0.1 0 M 62 42 l 0.1 0 M 70 42 l 0.1 0 M 78 42 l 0.1 0"][i];
+                stroke: tile.pen;
+                stroke-width: i == 3 ? 3.4px : 2.6px;
+                stroke-line-cap: round;
+            }
+            // Auto keeps a second way ready.
+            if i == 0: Path {
+                width: 84px;
+                height: 62px;
+                viewbox-width: 84;
+                viewbox-height: 62;
+                commands: "M 12 40 l 3 -8 M 18 25 l 4 -8 M 26 10 Q 28 6 32 4 M 38 2 L 46 2 M 52 4 Q 56 6 58 10 M 62 17 l 4 8 M 69 32 l 3 8";
+                stroke: tile.pen;
+                stroke-width: 1.6px;
+                stroke-line-cap: round;
+                opacity: 0.6;
+            }
+        }
+        Text {
+            y: 80px;
+            width: 100%;
+            text: name;
+            horizontal-alignment: center;
+            font-size: Theme.fs-sub;
+            font-weight: 500;
+            color: parent.on ? Material.on-fill : Material.ink;
+        }
+        FocusRing { focused: keys.ringed && parent.on; radius: Material.r-key + 2px; x: -3px; y: -3px; width: parent.width + 6px; height: parent.height + 6px; }
+        touch := Part { name: name; on: parent.on; picked => { keys.focus(); root.selected(i); } }
+    }
+}
+
+export struct Lane { name: string, note: string }
+
+// The lanes of TCP. Each shows how its rate rises and falls over time, and where
+// it gives way when a packet is lost.
+export component Lanes inherits Rectangle {
+    in property <[Lane]> lanes;
+    in property <int> current;
+    // The lane Windows drives in now, -1 when it is none of these.
+    in property <int> driven: -1;
+    in property <bool> enabled: true;
+    callback selected(int);
+    property <length> tall: 48px + Theme.line-grow;
+    height: root.lanes.length * root.tall + 8px;
+    // Changing lanes: it steers over instead of appearing there.
+    property <length> drive: root.current * root.tall;
+    animate drive { duration: Material.porcelain ? 160ms : max(Material.on-time, 200ms); easing: Material.christmas ? ease-out-back : ease-out; }
+    MaterialSurface { width: 100%; height: 100%; part: MaterialPart.well; radius: Material.r-well; seed: 41; }
+    keys := Choice {
+        width: 100%;
+        height: 100%;
+        count: root.lanes.length;
+        current: root.current;
+        accessible-label: Lang.t("Thuật toán TCP", "TCP algorithm");
+        chosen(i) => { root.selected(i); }
+    }
+    for i in root.lanes.length - 1: Rectangle {
+        x: 14px;
+        y: 4px + (i + 1) * root.tall - 1px;
+        width: root.width - 28px;
+        height: 1.4px;
+        for d in 13: Rectangle { x: d * parent.width / 12.6; width: parent.width / 25; height: 100%; background: Material.ink2.with-alpha(0.4); }
+    }
+    if root.current >= 0: KeyFace {
+        x: 4px;
+        y: 4px + root.drive;
+        width: root.width - 8px;
+        height: root.tall;
+        on: root.enabled;
+        bare: true;
+        radius: max(Material.r-well - 4px, 2px);
+        seed: 44;
+    }
+    for lane[i] in root.lanes: way := Rectangle {
+        property <bool> on: i == root.current && root.enabled;
+        // Words change colour as the vehicle passes under them.
+        property <bool> lit: root.enabled && root.current >= 0 && abs(root.drive - i * root.tall) < root.tall / 2;
+        property <color> pen: self.lit ? Material.on-fill : Material.words;
+        x: 4px;
+        y: 4px + i * root.tall;
+        width: root.width - 8px;
+        height: root.tall;
+        if touch.has-hover && !way.lit: Rectangle { background: Material.hover; border-radius: max(Material.r-well - 4px, 2px); }
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 1px;
+                Text { text: lane.name + (i == root.driven && i != root.current ? Lang.t(" · đang chạy", " · in use") : ""); font-size: Theme.fs-body; font-weight: 500; color: way.lit ? Material.on-fill : Material.ink; }
+                Text { text: lane.note; font-size: Theme.fs-sub; color: way.lit ? Material.on-fill : Material.ink2; overflow: elide; min-width: 0px; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 96px;
+                    height: 30px;
+                    Path {
+                        width: 96px;
+                        height: 30px;
+                        viewbox-width: 96;
+                        viewbox-height: 30;
+                        commands: ["M 2 24 C 8 10 22 14 30 10 S 42 5 46 3 L 46 9 L 94 9", "M 2 27 L 12 8 L 34 8 L 37 4 L 40 12 L 43 8 L 68 8 L 71 4 L 74 12 L 77 8 L 94 8",
+                            "M 2 24 C 6 10 18 14 24 11 S 34 6 38 3 L 38 15 C 44 6 56 10 62 8 S 70 5 74 3 L 74 15 C 80 7 86 10 94 8", "M 2 27 C 6 11 10 8 16 7 L 48 3 L 48 17 C 52 9 56 8 62 7 L 94 3"][i];
+                        stroke: way.pen;
+                        stroke-width: 1.8px;
+                        stroke-line-cap: round;
+                        stroke-line-join: round;
+                    }
+                }
+            }
+        }
+        FocusRing { focused: keys.ringed && parent.on; radius: Material.r-small; width: parent.width; height: parent.height; }
+        touch := Part { name: lane.name; note: lane.note; on: parent.on; picked => { keys.focus(); root.selected(i); } }
+    }
+}

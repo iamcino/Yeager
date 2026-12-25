@@ -32,7 +32,8 @@ website reads the same files from `master`, so keep their names.
 
 `--material` is the look a new install starts with: `wool` in the Christmas
 season, porcelain (leave it out) the rest of the year. `glass`, `paper`, `ink`
-and `cinder` work too, and `--film X,Y` presses there and saves the frames of what follows.
+and `cinder` work too, and `--film X,Y` presses there and saves the frames of what follows,
+`--hover X,Y` rests the pointer there.
 
 `tools/wing.py` paints the wing in each material, for the app and as the icon of
 the exe and its shortcuts (needs numpy, scipy and Pillow). `RELEASE` in it is the

@@ -3,6 +3,7 @@ import { Cino, Fluent } from "@cino-ui";
 import { AppearanceEvents, Material, MaterialGround, MaterialSurface, MaterialRow, MaterialRule, MaterialPicker, MaterialChoice } from "@cino-ui";
 import { Dialog, LinkRow, Icon, IconData, FocusRing, FocusReturn, InputModality, Motion, Curves, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Row, RowSeparator, ToggleRow, ValueRow, Switch, Segmented, PillButton, RadioRow, TextField, Slider, Swatch, BadgeTone, RollingNumber, SmoothRect, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
 import { GroupBox, Tag } from "surfaces.slint";
+import { Signpost, AdGate, Flights, Lanes, Fold } from "signs.slint";
 import { Art, RouteArt, Wing, RouteMap } from "home.slint";
 export { Art, RouteArt }
 // `cino_ui::bootstrap!` in main.rs needs the first three globals, `bind_materials!` the fourth and
@@ -74,13 +75,15 @@ component BackKey {
 }
 
 // A number with what it counts.
-component Count {
-    in property <int> value;
-    in property <string> label;
-    VerticalLayout {
-        RollingNumber { value: root.value; label: root.label; font-size: 22px * (Theme.fs-body / 14px); color: Material.ink; }
-        Text { text: root.label; font-size: Theme.fs-sub; color: Material.ink2; }
-    }
+// What the choice above it means.
+component Said inherits Text {
+    font-size: Theme.fs-sub;
+    line-height-factor: Theme.lh-sub;
+    color: Material.ink2;
+    wrap: word-wrap;
+    horizontal-alignment: center;
+    accessible-role: text;
+    accessible-label: self.text;
 }
 
 // One setting from the TCP health check, as Rust reads it.
@@ -198,12 +201,15 @@ export component MainWindow inherits Window {
     in property <string> dns-ping: "…";
     // Who answers, when that is not the one chosen: Auto, or the backup.
     in property <string> dns-via;
+    // The server that answers now, an index of `doh-provider`'s; -1 unknown.
+    in property <int> dns-answers: -1;
+    // Milliseconds to each server; -1 not measured, -2 no answer.
+    in property <[int]> dns-ms: [-1, -1, -1, -1, -1, -1, -1];
     // Per DNS provider row, same order as the rows below: "HTTP/3 · 32 ms".
     in property <[string]> dns-stats: ["-", "-", "-"];
     // How many DoH providers the engine offers (rows 0..count-1 below).
     // 3 today (Cloudflare, Google, AdGuard); the engine work adds Quad9,
     // Control D and OpenDNS as 3, 4 and 5.
-    in property <int> dns-provider-count: 3;
     // The user's own DoH server (row 6): its address, "" when none is set,
     // and the name to show for it.
     in property <string> custom-dns-url;
@@ -230,9 +236,13 @@ export component MainWindow inherits Window {
     // 0..7 in the order of blocklist-options; 3 = Pro, the default.
     in-out property <int> blocklist-index: 3;
     in property <[string]> blocklist-options: ["Light", "Normal", "Pro mini", "Pro", "Pro++ mini", "Pro++", "Ultimate mini", "Ultimate"];
-    property <bool> show-minis: false;
     property <bool> mini-in-use: root.blocklist-index == 2 || root.blocklist-index == 4 || root.blocklist-index == 6;
-    property <bool> minis-shown: root.show-minis || root.mini-in-use;
+    // The five levels; three of them have a lighter list as well.
+    property <int> blocklist-level: root.blocklist-index < 2 ? root.blocklist-index : floor((root.blocklist-index + 2) / 2);
+    function pick-level(level: int, mini: bool) {
+        root.blocklist-index = level < 2 ? level : level * 2 - (mini ? 2 : 1);
+        root.blocklist-selected(root.blocklist-index);
+    }
     in-out property <bool> blocklist-tif: false;
     in property <string> blocklist-status;
     in property <bool> blocklist-busy: false;
@@ -468,11 +478,15 @@ export component MainWindow inherits Window {
                     on: root.engine-active;
                     watching: root.transport-profile == 3;
                     pc-value: root.update-version != "" ? Lang.t("Có bản ", "Version ") + root.update-version + Lang.t("", " is out") : Lang.t("Cài đặt", "Settings");
+                    answers: !root.doh-enabled ? -1 : root.dns-answers >= 0 ? root.dns-answers : root.doh-provider;
                     dns-value: root.doh-enabled
                         ? (root.dns-via != "" ? root.dns-via : root.doh-name) + (root.dns-ping != "…" && root.dns-ping != "" ? " · " + root.dns-ping : "")
                         : Lang.t("Chưa mã hóa", "Not encrypted");
                     gate-value: root.blocking ? root.blocklist-options[root.blocklist-index] : Lang.t("Tắt", "Off");
                     lanes-value: root.tcp-enabled ? root.congestion.to-uppercase() : Lang.t("Mặc định", "Default");
+                    gate-level: root.blocking ? root.blocklist-level + 1 : 0;
+                    kept: root.page == 0 && root.engine-active && root.stats-stabilized > 0 ? Lang.t(root.grouped(root.stats-stabilized) + " đã giữ ổn định", root.grouped(root.stats-stabilized) + " kept steady") : "";
+                    stopped: root.page == 0 && root.engine-active && root.stats-rst-silenced > 0 ? Lang.t(root.grouped(root.stats-rst-silenced) + " lần ngắt đã chặn", root.grouped(root.stats-rst-silenced) + " resets blocked") : "";
                     wall-value: root.profile-name + (root.scope == 1 ? " · " + Lang.t(root.hosts.length + " tên miền", root.hosts.length + (root.hosts.length == 1 ? " domain" : " domains")) : "");
                     open(i) => { root.page = root.page == i ? 0 : i; }
                     flip => {
@@ -522,20 +536,6 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-                counts := VerticalLayout {
-                    x: parent.width - 142px * (Theme.fs-body / 14px);
-                    y: parent.height - self.height - 20px;
-                    width: self.preferred-width;
-                    height: self.preferred-height;
-                    spacing: 8px;
-                    opacity: root.page == 0 && root.engine-active ? 1 : 0;
-                    animate opacity { duration: Motion.base; }
-                    Count { value: root.stats-stabilized; label: Lang.t("Đã giữ ổn định", "Kept steady"); }
-                    Count { value: root.stats-rst-silenced; label: Lang.t("Lần ngắt đã chặn", "Resets blocked"); }
-                    // The least telling one gives way to larger text.
-                    if Theme.fs-body < 17px: Count { value: root.stats-untouched; label: Lang.t("Đi thẳng", "Straight through"); }
-                }
-
                 // The settings of the open object: one sheet, not a stack of cards.
                 paper := Rectangle {
                     property <float> out: root.page == 0 ? 0 : 1;
@@ -852,39 +852,34 @@ export component MainWindow inherits Window {
                         if root.page == 2: Page {
                             width: parent.width;
                             height: parent.height;
-                            top-inset: Theme.sp-1;
-                            description: Lang.t("Giữ kết nối web ổn định khi mạng chen vào", "Keeps web connections steady when the network interferes");
+                            top-inset: 0px;
                             VerticalLayout {
-                                spacing: Theme.sp-6;
+                                spacing: Theme.sp-4;
                                 // Only when it matters: the engine runs on encrypted DNS.
                                 if !root.doh-enabled: NoticeStrip {
                                     kind: NoticeKind.info;
                                     text: Lang.t("Engine cần DNS mã hóa. Bật engine sẽ tự bật nó.", "The engine needs encrypted DNS. Turning the engine on turns it on.");
                                 }
-                                GroupBox {
-                                    title: Lang.t("Tương thích", "Compatibility");
-                                    ToggleRow {
-                                        title: Lang.t("Chế độ tương thích", "Compatibility mode");
-                                        subtitle: Lang.t("Game và phần mềm điều khiển từ xa đi thẳng, tránh lỗi đăng nhập", "Games and remote-control apps go straight through, no sign-in errors");
-                                        checked: root.game-protection;
-                                        toggled(v) => { root.set-game-protection(v); }
-                                    }
-                                    RowSeparator { }
-                                    Row {
-                                        title: Lang.t("Tên miền bỏ qua", "Skipped domains");
-                                        subtitle: root.excluded-domains.length == 0
-                                            ? Lang.t("Chưa có", "None yet")
-                                            : Lang.t(root.excluded-domains.length + " tên miền, luôn đi thẳng", root.excluded-domains.length + (root.excluded-domains.length == 1 ? " domain" : " domains") + ", always straight through");
-                                        PillButton {
-                                            text: Lang.t("Quản lý", "Manage");
-                                            clicked => {
-                                                root.domain-sheet = 1;
-                                            }
+                                VerticalLayout {
+                                    spacing: Theme.sp-2;
+                                    Flights {
+                                        names: [Lang.t("Tự động", "Auto"), Lang.t("Nhanh", "Fast"), Lang.t("Tăng cường", "Hardened"), Lang.t("Chỉ quan sát", "Observe")];
+                                        current: root.transport-profile;
+                                        selected(i) => {
+                                            root.transport-profile = i;
+                                            root.set-transport-profile(i);
                                         }
+                                    }
+                                    Said {
+                                        text: [
+                                            Lang.t("Hợp với hầu hết mạng, chạy cả trong VPN. Nên dùng", "Suits most networks, works inside VPNs too. Recommended"),
+                                            Lang.t("Hợp với game và VPN WireGuard, NetBird", "Suits games and WireGuard or NetBird VPNs"),
+                                            Lang.t("Chống mạng hay ngắt kết nối, thêm khoảng 7 ms", "For networks that keep cutting connections, adds about 7 ms"),
+                                            Lang.t("Không sửa gói, chỉ đếm để xem mạng can thiệp thế nào", "Changes nothing, only counts to show how the network interferes"),
+                                        ][root.transport-profile];
                                     }
                                 }
                                 GroupBox {
-                                    title: Lang.t("Phạm vi", "Scope");
                                     Row {
                                         title: Lang.t("Áp dụng cho", "Apply to");
                                         subtitle: root.scope == 0
@@ -911,97 +906,81 @@ export component MainWindow inherits Window {
                                             }
                                         }
                                     }
-                                }
-                                GroupBox {
-                                    title: Lang.t("Chế độ xử lý", "Mode");
-                                    RadioRow {
-                                        title: Lang.t("Tự động", "Auto");
-                                        subtitle: Lang.t("Hợp với hầu hết mạng, chạy cả trong VPN. Nên dùng", "Suits most networks, works inside VPNs too. Recommended");
-                                        selected: root.transport-profile == 0;
-                                        clicked => {
-                                            root.transport-profile = 0;
-                                            root.set-transport-profile(0);
-                                        }
+                                    RowSeparator { }
+                                    ToggleRow {
+                                        title: Lang.t("Chế độ tương thích", "Compatibility mode");
+                                        subtitle: Lang.t("Game và phần mềm điều khiển từ xa đi thẳng, tránh lỗi đăng nhập", "Games and remote-control apps go straight through, no sign-in errors");
+                                        checked: root.game-protection;
+                                        toggled(v) => { root.set-game-protection(v); }
                                     }
                                     RowSeparator { }
-                                    RadioRow {
-                                        title: Lang.t("Nhanh", "Fast");
-                                        subtitle: Lang.t("Hợp với game và VPN WireGuard, NetBird", "Suits games and WireGuard or NetBird VPNs");
-                                        selected: root.transport-profile == 1;
-                                        clicked => {
-                                            root.transport-profile = 1;
-                                            root.set-transport-profile(1);
-                                        }
-                                    }
-                                    RowSeparator { }
-                                    RadioRow {
-                                        title: Lang.t("Tăng cường", "Hardened");
-                                        subtitle: Lang.t("Chống mạng hay ngắt kết nối, thêm khoảng 7 ms", "For networks that keep cutting connections, adds about 7 ms");
-                                        selected: root.transport-profile == 2;
-                                        clicked => {
-                                            root.transport-profile = 2;
-                                            root.set-transport-profile(2);
-                                        }
-                                    }
-                                    RowSeparator { }
-                                    RadioRow {
-                                        title: Lang.t("Chỉ quan sát", "Observe only");
-                                        subtitle: Lang.t("Không sửa gói, chỉ đếm để xem mạng can thiệp thế nào", "Changes nothing, only counts to show how the network interferes");
-                                        selected: root.transport-profile == 3;
-                                        clicked => {
-                                            root.transport-profile = 3;
-                                            root.set-transport-profile(3);
-                                        }
-                                    }
-                                }
-                                if root.site-ways.length > 0: GroupBox {
-                                    title: Lang.t("Cách riêng cho từng trang", "Sites with their own mode");
-                                    for way[i] in root.site-ways: VerticalLayout {
-                                        if i > 0: RowSeparator { }
-                                        Row {
-                                            title: way.site;
-                                            subtitle: way.profile == 1 ? Lang.t("Nhanh", "Fast") : way.profile == 2 ? Lang.t("Tăng cường", "Hardened") : way.profile == 3 ? Lang.t("Đi thẳng", "Straight through") : Lang.t("Tự động", "Auto");
-                                            PillButton {
-                                                text: Lang.t("Quên", "Forget");
-                                                accessible-label: Lang.t("Quên cách riêng của ", "Forget the mode of ") + way.site;
-                                                clicked => { root.forget-site-way(way.site); }
+                                    Row {
+                                        title: Lang.t("Tên miền bỏ qua", "Skipped domains");
+                                        subtitle: root.excluded-domains.length == 0
+                                            ? Lang.t("Chưa có", "None yet")
+                                            : Lang.t(root.excluded-domains.length + " tên miền, luôn đi thẳng", root.excluded-domains.length + (root.excluded-domains.length == 1 ? " domain" : " domains") + ", always straight through");
+                                        PillButton {
+                                            text: Lang.t("Quản lý", "Manage");
+                                            clicked => {
+                                                root.domain-sheet = 1;
                                             }
                                         }
                                     }
-                                }
-                                GroupBox {
-                                    title: Lang.t("Hoạt động", "Activity");
-                                    Row {
-                                        title: Lang.t("Kết nối đã ổn định", "Connections stabilised");
-                                        Text {
-                                            text: root.grouped(root.stats-stabilized);
-                                            color: Material.ink2;
-                                            font-size: Theme.fs-body;
-                                            font-weight: 500;
-                                            vertical-alignment: center;
+                                    if root.site-ways.length > 0: VerticalLayout {
+                                        RowSeparator { }
+                                        Fold {
+                                            title: Lang.t("Cách riêng cho từng trang", "Sites with their own mode");
+                                            value: "" + root.site-ways.length;
+                                            for way[i] in root.site-ways: VerticalLayout {
+                                                if i > 0: RowSeparator { }
+                                                Row {
+                                                    title: way.site;
+                                                    subtitle: way.profile == 1 ? Lang.t("Nhanh", "Fast") : way.profile == 2 ? Lang.t("Tăng cường", "Hardened") : way.profile == 3 ? Lang.t("Đi thẳng", "Straight through") : Lang.t("Tự động", "Auto");
+                                                    PillButton {
+                                                        text: Lang.t("Quên", "Forget");
+                                                        accessible-label: Lang.t("Quên cách riêng của ", "Forget the mode of ") + way.site;
+                                                        clicked => { root.forget-site-way(way.site); }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                     RowSeparator { }
-                                    Row {
-                                        title: Lang.t("Lần ngắt bất thường đã chặn", "Abnormal resets blocked");
-                                        Text {
-                                            text: root.grouped(root.stats-rst-silenced);
-                                            color: Material.ink2;
-                                            font-size: Theme.fs-body;
-                                            font-weight: 500;
-                                            vertical-alignment: center;
+                                    Fold {
+                                        title: Lang.t("Hoạt động", "Activity");
+                                        value: Lang.t(root.grouped(root.stats-stabilized) + " kết nối đã giữ ổn định", root.grouped(root.stats-stabilized) + " connections kept steady");
+                                        Row {
+                                            title: Lang.t("Kết nối đã ổn định", "Connections stabilised");
+                                            Text {
+                                                text: root.grouped(root.stats-stabilized);
+                                                color: Material.ink2;
+                                                font-size: Theme.fs-body;
+                                                font-weight: 500;
+                                                vertical-alignment: center;
+                                            }
                                         }
-                                    }
-                                    RowSeparator { }
-                                    Row {
-                                        title: Lang.t("Kết nối đi thẳng", "Passed straight through");
-                                        subtitle: Lang.t("Theo chế độ tương thích, tên miền bỏ qua và DNS mã hóa", "By compatibility mode, skipped domains and encrypted DNS");
-                                        Text {
-                                            text: root.grouped(root.stats-untouched);
-                                            color: Material.ink2;
-                                            font-size: Theme.fs-body;
-                                            font-weight: 500;
-                                            vertical-alignment: center;
+                                        RowSeparator { }
+                                        Row {
+                                            title: Lang.t("Lần ngắt bất thường đã chặn", "Abnormal resets blocked");
+                                            Text {
+                                                text: root.grouped(root.stats-rst-silenced);
+                                                color: Material.ink2;
+                                                font-size: Theme.fs-body;
+                                                font-weight: 500;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        RowSeparator { }
+                                        Row {
+                                            title: Lang.t("Kết nối đi thẳng", "Passed straight through");
+                                            subtitle: Lang.t("Theo chế độ tương thích, tên miền bỏ qua và DNS mã hóa", "By compatibility mode, skipped domains and encrypted DNS");
+                                            Text {
+                                                text: root.grouped(root.stats-untouched);
+                                                color: Material.ink2;
+                                                font-size: Theme.fs-body;
+                                                font-weight: 500;
+                                                vertical-alignment: center;
+                                            }
                                         }
                                     }
                                 }
@@ -1012,31 +991,33 @@ export component MainWindow inherits Window {
                         if root.page == 3: Page {
                             width: parent.width;
                             height: parent.height;
-                            top-inset: Theme.sp-1;
-                            description: Lang.t("Cách Windows gửi dữ liệu, độc lập với engine và DNS", "How Windows sends data, separate from the engine and DNS");
+                            top-inset: 0px;
                             VerticalLayout {
-                                spacing: Theme.sp-6;
+                                spacing: Theme.sp-3;
                                 GroupBox {
-                                    title: Lang.t("Tối ưu", "Tuning");
                                     ToggleRow {
                                         title: Lang.t("Tối ưu TCP", "TCP tuning");
                                         subtitle: Lang.t("Tắt để trả lại thiết lập cũ của Windows", "Off puts the previous Windows settings back");
                                         checked: root.tcp-enabled;
                                         toggled(v) => { root.set-tcp-enabled(v); }
                                     }
-                                    RowSeparator { }
-                                    Row {
-                                        title: Lang.t("Khôi phục mặc định Windows", "Restore Windows defaults");
-                                        subtitle: Lang.t("Về CUBIC, tắt tối ưu TCP và độ trễ thấp", "Back to CUBIC, TCP tuning and low latency off");
-                                        PillButton {
-                                            text: Lang.t("Khôi phục", "Restore");
-                                            enabled: !root.diag-running && !root.latency-busy;
-                                            clicked => { root.reset-tcp(); }
-                                        }
+                                }
+                                Lanes {
+                                    lanes: [
+                                        { name: Lang.t("Tự động", "Auto"), note: Lang.t("Đổi làn theo mạng của bạn", "Changes lanes with your network") },
+                                        { name: "BBRv2", note: Lang.t("Giữ nhịp cả khi mất gói", "Keeps its pace through loss") },
+                                        { name: "CUBIC", note: Lang.t("Mặc định của Windows, cho mạng sạch", "Windows' default, for clean links") },
+                                        { name: "CTCP", note: Lang.t("Tăng tốc nhanh trên đường xa", "Speeds up fast over long routes") },
+                                    ];
+                                    current: root.congestion-sel;
+                                    enabled: root.tcp-enabled;
+                                    driven: root.congestion == "bbr2" ? 1 : root.congestion == "cubic" ? 2 : root.congestion == "ctcp" ? 3 : -1;
+                                    selected(i) => {
+                                        root.congestion-sel = i;
+                                        root.set-congestion(i);
                                     }
                                 }
                                 GroupBox {
-                                    title: Lang.t("Độ trễ", "Latency");
                                     ToggleRow {
                                         title: Lang.t("Độ trễ thấp", "Low latency");
                                         subtitle: Lang.t("Giảm giật khi chơi game và điều khiển từ xa. Mạng ngắt vài giây khi đổi", "Less stutter in games and remote control. The network drops briefly when switched");
@@ -1044,61 +1025,7 @@ export component MainWindow inherits Window {
                                         enabled: !root.latency-busy;
                                         toggled(v) => { root.set-low-latency(v); }
                                     }
-                                }
-                                GroupBox {
-                                    title: Lang.t("Thuật toán TCP", "TCP algorithm");
-                                    Row {
-                                        title: Lang.t("Đang dùng: ", "In use: ") + root.congestion.to-uppercase();
-                                        subtitle: root.tcp-enabled
-                                            ? Lang.t("Chọn bên dưới là đổi ngay", "Picking one below switches at once")
-                                            : Lang.t("Tối ưu TCP đang tắt, chọn một thuật toán sẽ bật lại", "TCP tuning is off, picking one turns it on");
-                                    }
                                     RowSeparator { }
-                                    RadioRow {
-                                        title: Lang.t("Tự động", "Auto");
-                                        subtitle: Lang.t("CUBIC khi mạng ổn định, BBRv2 khi mất gói hoặc đi xa", "CUBIC on a steady link, BBRv2 on loss or long routes");
-                                        selected: root.congestion-sel == 0;
-                                        clicked => {
-                                            root.congestion-sel = 0;
-                                            root.set-congestion(0);
-                                        }
-                                    }
-                                    RowSeparator { }
-                                    RadioRow {
-                                        title: "BBRv2";
-                                        subtitle: Lang.t("Giữ tốc độ cao trên mạng hay mất gói", "Keeps speed up on lossy links");
-                                        badge: root.congestion == "bbr2" ? Lang.t("Đang dùng", "In use") : "";
-                                        selected: root.congestion-sel == 1;
-                                        clicked => {
-                                            root.congestion-sel = 1;
-                                            root.set-congestion(1);
-                                        }
-                                    }
-                                    RowSeparator { }
-                                    RadioRow {
-                                        title: "CUBIC";
-                                        subtitle: Lang.t("Mặc định của Windows, tốt trên mạng sạch", "Windows' default, best on clean links");
-                                        badge: root.congestion == "cubic" ? Lang.t("Đang dùng", "In use") : "";
-                                        selected: root.congestion-sel == 2;
-                                        clicked => {
-                                            root.congestion-sel = 2;
-                                            root.set-congestion(2);
-                                        }
-                                    }
-                                    RowSeparator { }
-                                    RadioRow {
-                                        title: "CTCP";
-                                        subtitle: Lang.t("Tăng tốc nhanh trên đường truyền xa, băng thông lớn", "Ramps up fast on long, high-bandwidth links");
-                                        badge: root.congestion == "ctcp" ? Lang.t("Đang dùng", "In use") : "";
-                                        selected: root.congestion-sel == 3;
-                                        clicked => {
-                                            root.congestion-sel = 3;
-                                            root.set-congestion(3);
-                                        }
-                                    }
-                                }
-                                GroupBox {
-                                    title: Lang.t("Chẩn đoán", "Diagnose");
                                     Row {
                                         title: root.diag-running ? Lang.t("Đang chẩn đoán…", "Diagnosing…") : Lang.t("Đo mạng và gợi ý thuật toán", "Measure and suggest an algorithm");
                                         subtitle: root.diag-status;
@@ -1114,16 +1041,6 @@ export component MainWindow inherits Window {
                                                     root.run-diagnose();
                                                 }
                                             }
-                                        }
-                                    }
-                                    RowSeparator { }
-                                    Row {
-                                        title: root.latency-busy ? Lang.t("Đang đo độ trễ…", "Measuring latency…") : Lang.t("Kiểm tra độ trễ", "Latency check");
-                                        subtitle: root.latency-status;
-                                        PillButton {
-                                            text: Lang.t("Đo ping", "Ping test");
-                                            enabled: !root.latency-busy && !root.diag-running;
-                                            clicked => { root.run-latency-check(); }
                                         }
                                     }
                                     // Collapsed rather than `if`: a row created by `if` does
@@ -1161,61 +1078,83 @@ export component MainWindow inherits Window {
                                                 : BadgeTone.danger;
                                         }
                                     }
-                                }
-                                GroupBox {
-                                    title: Lang.t("Thiết lập TCP của Windows", "Windows TCP settings");
-                                    Row {
-                                        title: root.tcp-health-busy ? Lang.t("Đang kiểm tra…", "Checking…") : Lang.t("Kiểm tra thiết lập TCP", "Check TCP settings");
-                                        subtitle: root.tcp-health-status;
-                                        HorizontalLayout {
-                                            spacing: 8px;
-                                            if root.tcp-health-undo: PillButton {
-                                                text: Lang.t("Hoàn tác", "Undo");
-                                                enabled: !root.tcp-health-busy && !root.diag-running;
-                                                clicked => { root.undo-tcp-health(); }
-                                            }
-                                            if root.tcp-health-fixable: PillButton {
-                                                text: Lang.t("Sửa về mặc định", "Set to default");
-                                                primary: true;
-                                                enabled: !root.tcp-health-busy && !root.diag-running;
-                                                clicked => { root.fix-tcp-health(); }
-                                            }
+                                    RowSeparator { }
+                                    Fold {
+                                        title: Lang.t("Kiểm tra thêm", "More checks");
+                                        value: Lang.t("Ping, thiết lập của Windows", "Ping, Windows' settings");
+                                        Row {
+                                            title: root.latency-busy ? Lang.t("Đang đo độ trễ…", "Measuring latency…") : Lang.t("Kiểm tra độ trễ", "Latency check");
+                                            subtitle: root.latency-status;
                                             PillButton {
-                                                text: Lang.t("Kiểm tra", "Check");
-                                                enabled: !root.tcp-health-busy && !root.diag-running;
-                                                clicked => { root.check-tcp-health(); }
+                                                text: Lang.t("Đo ping", "Ping test");
+                                                enabled: !root.latency-busy && !root.diag-running;
+                                                clicked => { root.run-latency-check(); }
                                             }
                                         }
-                                    }
-                                    // Three settings, collapsed until a check has read them
-                                    // (rows made by `for` or `if` do not report their wrapped
-                                    // height to the scroll range).
-                                    RowSeparator {
-                                        visible: root.tcp-health.length > 0;
-                                        height: root.tcp-health.length > 0 ? 1px : 0px;
-                                    }
-                                    TcpHealthRow {
-                                        visible: root.tcp-health.length > 0;
-                                        height: root.tcp-health.length > 0 ? self.preferred-height : 0px;
-                                        item: root.tcp-health[0];
-                                    }
-                                    RowSeparator {
-                                        visible: root.tcp-health.length > 1;
-                                        height: root.tcp-health.length > 1 ? 1px : 0px;
-                                    }
-                                    TcpHealthRow {
-                                        visible: root.tcp-health.length > 1;
-                                        height: root.tcp-health.length > 1 ? self.preferred-height : 0px;
-                                        item: root.tcp-health[1];
-                                    }
-                                    RowSeparator {
-                                        visible: root.tcp-health.length > 2;
-                                        height: root.tcp-health.length > 2 ? 1px : 0px;
-                                    }
-                                    TcpHealthRow {
-                                        visible: root.tcp-health.length > 2;
-                                        height: root.tcp-health.length > 2 ? self.preferred-height : 0px;
-                                        item: root.tcp-health[2];
+                                        RowSeparator { }
+                                        Row {
+                                            title: root.tcp-health-busy ? Lang.t("Đang kiểm tra…", "Checking…") : Lang.t("Kiểm tra thiết lập TCP", "Check TCP settings");
+                                            subtitle: root.tcp-health-status;
+                                            HorizontalLayout {
+                                                spacing: 8px;
+                                                if root.tcp-health-undo: PillButton {
+                                                    text: Lang.t("Hoàn tác", "Undo");
+                                                    enabled: !root.tcp-health-busy && !root.diag-running;
+                                                    clicked => { root.undo-tcp-health(); }
+                                                }
+                                                if root.tcp-health-fixable: PillButton {
+                                                    text: Lang.t("Sửa về mặc định", "Set to default");
+                                                    primary: true;
+                                                    enabled: !root.tcp-health-busy && !root.diag-running;
+                                                    clicked => { root.fix-tcp-health(); }
+                                                }
+                                                PillButton {
+                                                    text: Lang.t("Kiểm tra", "Check");
+                                                    enabled: !root.tcp-health-busy && !root.diag-running;
+                                                    clicked => { root.check-tcp-health(); }
+                                                }
+                                            }
+                                        }
+                                        // Three settings, collapsed until a check has read them
+                                        // (rows made by `for` or `if` do not report their wrapped
+                                        // height to the scroll range).
+                                        RowSeparator {
+                                            visible: root.tcp-health.length > 0;
+                                            height: root.tcp-health.length > 0 ? 1px : 0px;
+                                        }
+                                        TcpHealthRow {
+                                            visible: root.tcp-health.length > 0;
+                                            height: root.tcp-health.length > 0 ? self.preferred-height : 0px;
+                                            item: root.tcp-health[0];
+                                        }
+                                        RowSeparator {
+                                            visible: root.tcp-health.length > 1;
+                                            height: root.tcp-health.length > 1 ? 1px : 0px;
+                                        }
+                                        TcpHealthRow {
+                                            visible: root.tcp-health.length > 1;
+                                            height: root.tcp-health.length > 1 ? self.preferred-height : 0px;
+                                            item: root.tcp-health[1];
+                                        }
+                                        RowSeparator {
+                                            visible: root.tcp-health.length > 2;
+                                            height: root.tcp-health.length > 2 ? 1px : 0px;
+                                        }
+                                        TcpHealthRow {
+                                            visible: root.tcp-health.length > 2;
+                                            height: root.tcp-health.length > 2 ? self.preferred-height : 0px;
+                                            item: root.tcp-health[2];
+                                        }
+                                        RowSeparator { }
+                                        Row {
+                                            title: Lang.t("Khôi phục mặc định Windows", "Restore Windows defaults");
+                                            subtitle: Lang.t("Về CUBIC, tắt tối ưu TCP và độ trễ thấp", "Back to CUBIC, TCP tuning and low latency off");
+                                            PillButton {
+                                                text: Lang.t("Khôi phục", "Restore");
+                                                enabled: !root.diag-running && !root.latency-busy;
+                                                clicked => { root.reset-tcp(); }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1225,114 +1164,28 @@ export component MainWindow inherits Window {
                         if root.page == 4: Page {
                             width: parent.width;
                             height: parent.height;
-                            top-inset: Theme.sp-1;
-                            description: Lang.t("Tra tên miền mã hóa, nhanh hơn và không bị giả mạo", "Encrypted, faster name lookups that can't be spoofed");
-                            GroupBox {
-                                title: Lang.t("Mã hóa", "Encryption");
-                                ToggleRow {
-                                    title: Lang.t("DNS mã hóa (DoH)", "Encrypted DNS (DoH)");
-                                    subtitle: root.engine-active
-                                        ? Lang.t("Engine đang dùng, tắt cái này sẽ tắt luôn engine", "The engine uses it, turning it off also stops the engine")
-                                        : Lang.t("Chống nghe lén và giả mạo DNS", "Stops DNS snooping and spoofing");
-                                    checked: root.doh-enabled;
-                                    toggled(v) => { root.set-doh(v); }
-                                }
-                                RowSeparator { }
-                                ToggleRow {
-                                    title: Lang.t("Bộ nhớ đệm DNS", "DNS cache");
-                                    subtitle: Lang.t("Trả lời nhanh hơn, tự đổi máy chủ khi lỗi. Chặn quảng cáo và tách DNS cần mục này", "Faster answers, switches server on failure. Ad blocking and split DNS need it");
-                                    checked: root.doh-http3;
-                                    toggled(v) => { root.set-doh-http3(v); }
-                                }
-                                RowSeparator { }
-                                ToggleRow {
-                                    title: Lang.t("Máy chủ CDN gần nhất", "Nearest CDN server");
-                                    subtitle: Lang.t("Giúp trang web tải từ máy chủ gần bạn. Chỉ có tác dụng với Google DNS", "Helps sites load from a server near you. Only works with Google DNS");
-                                    checked: root.dns-ecs;
-                                    toggled(v) => { root.set-dns-ecs(v); }
-                                }
-                                RowSeparator { }
-                                ToggleRow {
-                                    title: Lang.t("Ưu tiên IPv4", "Prefer IPv4");
-                                    subtitle: Lang.t("Tránh treo khi tuyến IPv6 quốc tế của nhà mạng chậm", "Avoids stalls when your ISP's international IPv6 is slow");
-                                    checked: root.dns-prefer-ipv4;
-                                    toggled(v) => { root.set-dns-prefer-ipv4(v); }
-                                }
-                            }
-                            GroupBox {
-                                title: Lang.t("Máy chủ DNS", "DNS server");
-                                RadioRow {
-                                    title: Lang.t("Tự động", "Auto");
-                                    subtitle: root.dns-auto-detail;
-                                    selected: root.doh-provider < 0;
-                                    clicked => { root.doh-provider = -1; root.set-doh-provider(-1); }
-                                }
-                                RowSeparator { }
-                                RadioRow {
-                                    title: "Cloudflare";
-                                    icon: @image-url("../../../assets/dns/cloudflare.svg");
-                                    subtitle: Lang.t("Nhanh và chú trọng quyền riêng tư", "Fast and privacy-focused");
-                                    badge: root.dns-stats[0];
-                                    selected: root.doh-provider == 0;
-                                    clicked => { root.doh-provider = 0; root.set-doh-provider(0); }
-                                }
-                                RowSeparator { }
-                                RadioRow {
-                                    title: "Google Public DNS";
-                                    icon: @image-url("../../../assets/dns/google-public-dns.svg");
-                                    subtitle: Lang.t("Ổn định, được dùng rộng rãi", "Reliable and widely used");
-                                    badge: root.dns-stats[1];
-                                    selected: root.doh-provider == 1;
-                                    clicked => { root.doh-provider = 1; root.set-doh-provider(1); }
-                                }
-                                RowSeparator { }
-                                RadioRow {
-                                    title: "AdGuard DNS";
-                                    icon: @image-url("../../../assets/dns/adguard-dns.svg");
-                                    subtitle: Lang.t("Chặn sẵn quảng cáo và theo dõi", "Blocks ads and trackers");
-                                    badge: root.dns-stats[2];
-                                    selected: root.doh-provider == 2;
-                                    clicked => { root.doh-provider = 2; root.set-doh-provider(2); }
-                                }
-                                if root.dns-provider-count > 3: RowSeparator { }
-                                if root.dns-provider-count > 3: RadioRow {
-                                    title: "Quad9";
-                                    icon: @image-url("../../../assets/dns/quad9.svg");
-                                    subtitle: Lang.t("Tự chặn tên miền độc hại, tổ chức phi lợi nhuận", "Blocks malicious domains, run by a non-profit");
-                                    badge: root.dns-stats[3];
-                                    selected: root.doh-provider == 3;
-                                    clicked => { root.doh-provider = 3; root.set-doh-provider(3); }
-                                }
-                                if root.dns-provider-count > 4: RowSeparator { }
-                                if root.dns-provider-count > 4: RadioRow {
-                                    title: "Control D";
-                                    icon: Theme.dark ? @image-url("../../../assets/dns/controld-dark.svg") : @image-url("../../../assets/dns/controld.svg");
-                                    subtitle: Lang.t("Không lọc, trả đúng kết quả gốc", "No filtering, nothing is blocked");
-                                    badge: root.dns-stats[4];
-                                    selected: root.doh-provider == 4;
-                                    clicked => { root.doh-provider = 4; root.set-doh-provider(4); }
-                                }
-                                if root.dns-provider-count > 5: RowSeparator { }
-                                if root.dns-provider-count > 5: RadioRow {
-                                    title: "OpenDNS";
-                                    icon: @image-url("../../../assets/dns/opendns.svg");
-                                    subtitle: Lang.t("Của Cisco, ổn định lâu năm", "By Cisco, long-running and stable");
-                                    badge: root.dns-stats[5];
-                                    selected: root.doh-provider == 5;
-                                    clicked => { root.doh-provider = 5; root.set-doh-provider(5); }
-                                }
-                                RowSeparator { }
-                                RadioRow {
-                                    title: Lang.t("Máy chủ riêng", "Your own server");
-                                    subtitle: root.custom-dns-url != "" ? root.custom-dns-name : Lang.t("NextDNS, Control D hoặc máy chủ DoH của bạn", "NextDNS, Control D or your own DoH server");
-                                    badge: root.custom-dns-url != "" ? root.dns-stats[6] : "";
-                                    selected: root.doh-provider == 6;
-                                    clicked => {
-                                        if (root.custom-dns-url != "") {
-                                            root.doh-provider = 6;
-                                            root.set-doh-provider(6);
-                                        } else {
+                            top-inset: 0px;
+                            VerticalLayout {
+                                spacing: Theme.sp-3;
+                                Signpost {
+                                    label: Lang.t("Máy chủ DNS", "DNS server");
+                                    current: root.doh-provider;
+                                    servers: [
+                                        { id: -1, name: Lang.t("Tự động", "Auto"), note: root.doh-provider < 0 && root.dns-via != "" ? Lang.t("Đang dùng ", "Using ") + root.dns-via : Lang.t("Cloudflare hay Google, bên nào nhanh", "Cloudflare or Google, the faster"), ms: -1 },
+                                        { id: 0, name: "Cloudflare", note: Lang.t("Nhanh, riêng tư", "Fast, private"), logo: @image-url("../../../assets/dns/cloudflare.svg"), ms: root.dns-ms[0] },
+                                        { id: 1, name: "Google", note: Lang.t("Ổn định", "Reliable"), logo: @image-url("../../../assets/dns/google-public-dns.svg"), ms: root.dns-ms[1] },
+                                        { id: 2, name: "AdGuard", note: Lang.t("Chặn sẵn quảng cáo", "Blocks ads"), logo: @image-url("../../../assets/dns/adguard-dns.svg"), ms: root.dns-ms[2] },
+                                        { id: 3, name: "Quad9", note: Lang.t("Chặn trang độc hại", "Blocks harmful sites"), logo: @image-url("../../../assets/dns/quad9.svg"), ms: root.dns-ms[3] },
+                                        { id: 4, name: "Control D", note: Lang.t("Không lọc gì", "No filtering"), logo: Theme.dark ? @image-url("../../../assets/dns/controld-dark.svg") : @image-url("../../../assets/dns/controld.svg"), ms: root.dns-ms[4] },
+                                        { id: 5, name: "OpenDNS", note: Lang.t("Của Cisco, lâu năm", "By Cisco, long-running"), logo: @image-url("../../../assets/dns/opendns.svg"), ms: root.dns-ms[5] },
+                                        { id: 6, name: Lang.t("Máy chủ riêng", "Your own"), note: root.custom-dns-url != "" ? root.custom-dns-name : "NextDNS, DoH", ms: root.custom-dns-url != "" ? root.dns-ms[6] : -1 },
+                                    ];
+                                    selected(i) => {
+                                        if (i == 6 && root.custom-dns-url == "") {
                                             root.custom-dns-editing = true;
+                                        } else {
+                                            root.doh-provider = i;
+                                            root.set-doh-provider(i);
                                         }
                                     }
                                 }
@@ -1382,123 +1235,152 @@ export component MainWindow inherits Window {
                                         accessible-live-region: polite;
                                     }
                                 }
-                                RowSeparator { }
-                                Row {
-                                    title: Lang.t("Trạng thái", "Status");
-                                    subtitle: root.dns-status;
-                                    PillButton {
-                                        text: Lang.t("Kiểm tra", "Check");
-                                        clicked => { root.test-dns(); }
+                                GroupBox {
+                                    Row {
+                                        title: Lang.t("Trạng thái", "Status");
+                                        subtitle: root.dns-status;
+                                        PillButton {
+                                            text: Lang.t("Kiểm tra", "Check");
+                                            clicked => { root.test-dns(); }
+                                        }
                                     }
-                                }
-                            }
-                            GroupBox {
-                                title: Lang.t("Tách DNS nội bộ", "Split DNS");
-                                if root.split-upgrade-prompt: Row {
-                                    title: Lang.t("Mới: Tách DNS nội bộ", "New: Split DNS");
-                                    subtitle: Lang.t("Tên miền mạng nhà, NetBird và Tailscale đi riêng. Đang tắt, bật nếu bạn cần", "Home, NetBird and Tailscale names go their own way. Off for now, turn it on if you need it");
-                                    PillButton {
-                                        text: Lang.t("Bật", "Enable");
-                                        primary: true;
-                                        clicked => { root.enable-split-from-prompt(); }
+                                    if root.split-upgrade-prompt: Row {
+                                        title: Lang.t("Mới: Tách DNS nội bộ", "New: Split DNS");
+                                        subtitle: Lang.t("Tên miền mạng nhà, NetBird và Tailscale đi riêng. Đang tắt, bật nếu bạn cần", "Home, NetBird and Tailscale names go their own way. Off for now, turn it on if you need it");
+                                        PillButton {
+                                            text: Lang.t("Bật", "Enable");
+                                            primary: true;
+                                            clicked => { root.enable-split-from-prompt(); }
+                                        }
+                                        PillButton {
+                                            text: Lang.t("Bỏ qua", "Dismiss");
+                                            clicked => { root.dismiss-split-upgrade-prompt(); }
+                                        }
                                     }
-                                    PillButton {
-                                        text: Lang.t("Bỏ qua", "Dismiss");
-                                        clicked => { root.dismiss-split-upgrade-prompt(); }
+                                    RowSeparator { }
+                                    Fold {
+                                        title: Lang.t("Mã hóa và tốc độ", "Encryption and speed");
+                                        value: root.doh-enabled ? Lang.t("Đang mã hóa", "Encrypted") : Lang.t("Chưa mã hóa", "Not encrypted");
+                                        ToggleRow {
+                                            title: Lang.t("DNS mã hóa (DoH)", "Encrypted DNS (DoH)");
+                                            subtitle: root.engine-active
+                                                ? Lang.t("Engine đang dùng, tắt cái này sẽ tắt luôn engine", "The engine uses it, turning it off also stops the engine")
+                                                : Lang.t("Chống nghe lén và giả mạo DNS", "Stops DNS snooping and spoofing");
+                                            checked: root.doh-enabled;
+                                            toggled(v) => { root.set-doh(v); }
+                                        }
+                                        RowSeparator { }
+                                        ToggleRow {
+                                            title: Lang.t("Bộ nhớ đệm DNS", "DNS cache");
+                                            subtitle: Lang.t("Trả lời nhanh hơn, tự đổi máy chủ khi lỗi. Chặn quảng cáo và tách DNS cần mục này", "Faster answers, switches server on failure. Ad blocking and split DNS need it");
+                                            checked: root.doh-http3;
+                                            toggled(v) => { root.set-doh-http3(v); }
+                                        }
+                                        RowSeparator { }
+                                        ToggleRow {
+                                            title: Lang.t("Máy chủ CDN gần nhất", "Nearest CDN server");
+                                            subtitle: Lang.t("Giúp trang web tải từ máy chủ gần bạn. Chỉ có tác dụng với Google DNS", "Helps sites load from a server near you. Only works with Google DNS");
+                                            checked: root.dns-ecs;
+                                            toggled(v) => { root.set-dns-ecs(v); }
+                                        }
+                                        RowSeparator { }
+                                        ToggleRow {
+                                            title: Lang.t("Ưu tiên IPv4", "Prefer IPv4");
+                                            subtitle: Lang.t("Tránh treo khi tuyến IPv6 quốc tế của nhà mạng chậm", "Avoids stalls when your ISP's international IPv6 is slow");
+                                            checked: root.dns-prefer-ipv4;
+                                            toggled(v) => { root.set-dns-prefer-ipv4(v); }
+                                        }
                                     }
-                                }
-                                if root.split-upgrade-prompt: RowSeparator { }
-                                if root.split-deferral-banner: Row {
-                                    title: Lang.t("Đang nhường cho DNS của VPN", "Deferring to the VPN's DNS");
-                                    subtitle: Lang.t("VPN đang giữ toàn bộ DNS. Yeager chờ đến khi nó nhả ra", "A VPN holds all DNS. Yeager waits until it lets go");
-                                    Tag { text: Lang.t("Tạm nhường", "Deferred"); tone: BadgeTone.warning; }
-                                }
-                                if root.split-deferral-banner: RowSeparator { }
-                                if root.split-stub-less && root.dns-split-enabled: Row {
-                                    title: Lang.t("Bộ nhớ đệm chưa chạy (cổng 53 bận)", "Cache not running (port 53 busy)");
-                                    subtitle: Lang.t("Đang dùng DoH của Windows, tạm chưa tách DNS. VPN vẫn giữ nguyên", "Using Windows' DoH, splitting is paused. VPNs stay as they are");
-                                    Tag { text: Lang.t("Tạm ngưng", "Paused"); tone: BadgeTone.warning; }
-                                }
-                                if root.split-stub-less && root.dns-split-enabled: RowSeparator { }
-                                ToggleRow {
-                                    title: Lang.t("Tách DNS nội bộ", "Split DNS");
-                                    subtitle: Lang.t("Tên miền trong mạng nhà và mạng mesh không đi qua DoH", "Home and mesh names stay off public DoH");
-                                    checked: root.dns-split-enabled;
-                                    toggled(v) => { root.set-dns-split(v); }
-                                }
-                                RowSeparator { }
-                                Row {
-                                    title: Lang.t("DNS mạng nhà (LAN)", "Home network (LAN)");
-                                    subtitle: Lang.t("Tên miền nội bộ hỏi DNS của router", "Local names ask your router's DNS");
-                                    if root.split-lan-badge != "": Tag {
-                                        text: root.split-lan-badge;
-                                        tone: root.split-lan-tone == 1 ? BadgeTone.success : (root.split-lan-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
+                                    RowSeparator { }
+                                    Fold {
+                                        title: Lang.t("Tách DNS nội bộ", "Split DNS");
+                                        value: root.split-deferral-banner ? Lang.t("Tạm nhường VPN", "Deferring to a VPN")
+                                            : !root.dns-split-enabled ? Lang.t("Đang tắt", "Off")
+                                            : root.split-stub-less ? Lang.t("Tạm ngưng", "Paused")
+                                            : root.dns-lan-custom-error != "" ? Lang.t("Cần xem lại", "Needs a look") : Lang.t("Đang bật", "On");
+                                        if root.split-deferral-banner: Row {
+                                            title: Lang.t("Đang nhường cho DNS của VPN", "Deferring to the VPN's DNS");
+                                            subtitle: Lang.t("VPN đang giữ toàn bộ DNS. Yeager chờ đến khi nó nhả ra", "A VPN holds all DNS. Yeager waits until it lets go");
+                                            Tag { text: Lang.t("Tạm nhường", "Deferred"); tone: BadgeTone.warning; }
+                                        }
+                                        if root.split-deferral-banner: RowSeparator { }
+                                        if root.split-stub-less && root.dns-split-enabled: Row {
+                                            title: Lang.t("Bộ nhớ đệm chưa chạy (cổng 53 bận)", "Cache not running (port 53 busy)");
+                                            subtitle: Lang.t("Đang dùng DoH của Windows, tạm chưa tách DNS. VPN vẫn giữ nguyên", "Using Windows' DoH, splitting is paused. VPNs stay as they are");
+                                            Tag { text: Lang.t("Tạm ngưng", "Paused"); tone: BadgeTone.warning; }
+                                        }
+                                        if root.split-stub-less && root.dns-split-enabled: RowSeparator { }
+                                        ToggleRow {
+                                            title: Lang.t("Tách DNS nội bộ", "Split DNS");
+                                            subtitle: Lang.t("Tên miền trong mạng nhà và mạng mesh không đi qua DoH", "Home and mesh names stay off public DoH");
+                                            checked: root.dns-split-enabled;
+                                            toggled(v) => { root.set-dns-split(v); }
+                                        }
+                                        RowSeparator { }
+                                        Row {
+                                            title: Lang.t("DNS mạng nhà (LAN)", "Home network (LAN)");
+                                            subtitle: Lang.t("Tên miền nội bộ hỏi DNS của router", "Local names ask your router's DNS");
+                                            if root.split-lan-badge != "": Tag {
+                                                text: root.split-lan-badge;
+                                                tone: root.split-lan-tone == 1 ? BadgeTone.success : (root.split-lan-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
+                                            }
+                                            Switch {
+                                                accessible-label: Lang.t("DNS mạng nhà (LAN)", "Home network (LAN)");
+                                                enabled: root.dns-split-enabled;
+                                                checked <=> root.dns-split-lan-enabled;
+                                                toggled(v) => { root.set-dns-split-lan(v); }
+                                            }
+                                        }
+                                        Row {
+                                            title: Lang.t("Máy chủ DNS nội bộ", "LAN DNS server");
+                                            subtitle: root.dns-lan-custom-error != ""
+                                                ? root.dns-lan-custom-error
+                                                : Lang.t("Để trống để tự tìm", "Leave blank to find it automatically");
+                                            TextField {
+                                                label: Lang.t("Máy chủ DNS nội bộ", "LAN DNS server");
+                                                width: 170px * (Theme.fs-body / 14px);
+                                                enabled: root.dns-split-enabled && root.dns-split-lan-enabled;
+                                                placeholder: root.dns-lan-custom-placeholder;
+                                                text <=> root.dns-lan-custom-server;
+                                                accepted(v) => { root.save-dns-lan-custom(v); }
+                                            }
+                                            PillButton {
+                                                text: Lang.t("Lưu", "Save");
+                                                enabled: root.dns-split-enabled && root.dns-split-lan-enabled;
+                                                clicked => { root.save-dns-lan-custom(root.dns-lan-custom-server); }
+                                            }
+                                        }
+                                        RowSeparator { }
+                                        Row {
+                                            title: "NetBird DNS";
+                                            subtitle: Lang.t("Tên miền NetBird hỏi DNS của NetBird", "NetBird names ask NetBird's DNS");
+                                            if root.split-netbird-badge != "": Tag {
+                                                text: root.split-netbird-badge;
+                                                tone: root.split-netbird-tone == 1 ? BadgeTone.success : (root.split-netbird-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
+                                            }
+                                            Switch {
+                                                accessible-label: "NetBird DNS";
+                                                enabled: root.dns-split-enabled;
+                                                checked <=> root.dns-split-netbird-enabled;
+                                                toggled(v) => { root.set-dns-split-netbird(v); }
+                                            }
+                                        }
+                                        RowSeparator { }
+                                        Row {
+                                            title: "Tailscale DNS";
+                                            subtitle: Lang.t("Tên miền Tailscale hỏi MagicDNS", "Tailscale names ask MagicDNS");
+                                            if root.split-tailscale-badge != "": Tag {
+                                                text: root.split-tailscale-badge;
+                                                tone: root.split-tailscale-tone == 1 ? BadgeTone.success : (root.split-tailscale-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
+                                            }
+                                            Switch {
+                                                accessible-label: "Tailscale DNS";
+                                                enabled: root.dns-split-enabled;
+                                                checked <=> root.dns-split-tailscale-enabled;
+                                                toggled(v) => { root.set-dns-split-tailscale(v); }
+                                            }
+                                        }
                                     }
-                                    Switch {
-                                        accessible-label: Lang.t("DNS mạng nhà (LAN)", "Home network (LAN)");
-                                        enabled: root.dns-split-enabled;
-                                        checked <=> root.dns-split-lan-enabled;
-                                        toggled(v) => { root.set-dns-split-lan(v); }
-                                    }
-                                }
-                                Row {
-                                    title: Lang.t("Máy chủ DNS nội bộ", "LAN DNS server");
-                                    subtitle: root.dns-lan-custom-error != ""
-                                        ? root.dns-lan-custom-error
-                                        : Lang.t("Để trống để tự tìm", "Leave blank to find it automatically");
-                                    TextField {
-                                        label: Lang.t("Máy chủ DNS nội bộ", "LAN DNS server");
-                                        width: 170px * (Theme.fs-body / 14px);
-                                        enabled: root.dns-split-enabled && root.dns-split-lan-enabled;
-                                        placeholder: root.dns-lan-custom-placeholder;
-                                        text <=> root.dns-lan-custom-server;
-                                        accepted(v) => { root.save-dns-lan-custom(v); }
-                                    }
-                                    PillButton {
-                                        text: Lang.t("Lưu", "Save");
-                                        enabled: root.dns-split-enabled && root.dns-split-lan-enabled;
-                                        clicked => { root.save-dns-lan-custom(root.dns-lan-custom-server); }
-                                    }
-                                }
-                                RowSeparator { }
-                                Row {
-                                    title: "NetBird DNS";
-                                    subtitle: Lang.t("Tên miền NetBird hỏi DNS của NetBird", "NetBird names ask NetBird's DNS");
-                                    if root.split-netbird-badge != "": Tag {
-                                        text: root.split-netbird-badge;
-                                        tone: root.split-netbird-tone == 1 ? BadgeTone.success : (root.split-netbird-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
-                                    }
-                                    Switch {
-                                        accessible-label: "NetBird DNS";
-                                        enabled: root.dns-split-enabled;
-                                        checked <=> root.dns-split-netbird-enabled;
-                                        toggled(v) => { root.set-dns-split-netbird(v); }
-                                    }
-                                }
-                                RowSeparator { }
-                                Row {
-                                    title: "Tailscale DNS";
-                                    subtitle: Lang.t("Tên miền Tailscale hỏi MagicDNS", "Tailscale names ask MagicDNS");
-                                    if root.split-tailscale-badge != "": Tag {
-                                        text: root.split-tailscale-badge;
-                                        tone: root.split-tailscale-tone == 1 ? BadgeTone.success : (root.split-tailscale-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
-                                    }
-                                    Switch {
-                                        accessible-label: "Tailscale DNS";
-                                        enabled: root.dns-split-enabled;
-                                        checked <=> root.dns-split-tailscale-enabled;
-                                        toggled(v) => { root.set-dns-split-tailscale(v); }
-                                    }
-                                }
-                            }
-                            GroupBox {
-                                title: Lang.t("Chặn quảng cáo", "Ad blocking");
-                                ValueRow {
-                                    title: Lang.t("Chặn quảng cáo và theo dõi", "Block ads and trackers");
-                                    subtitle: Lang.t("Danh sách HaGeZi, tự cập nhật mỗi ngày", "HaGeZi lists, updated daily");
-                                    value: root.blocking ? root.blocklist-options[root.blocklist-index]
-                                        : root.blocklist-enabled ? Lang.t("Chưa chặn", "Not blocking") : Lang.t("Tắt", "Off");
-                                    clicked => { root.page = 7; }
                                 }
                             }
                         }
@@ -1599,10 +1481,9 @@ export component MainWindow inherits Window {
                         if root.page == 7: Page {
                             width: parent.width;
                             height: parent.height;
-                            top-inset: Theme.sp-1;
-                            description: Lang.t("Chặn quảng cáo, theo dõi và trang độc hại ngay khi tra tên miền", "Blocks ads, trackers and harmful sites at the name lookup");
+                            top-inset: 0px;
                             VerticalLayout {
-                                spacing: Theme.sp-6;
+                                spacing: Theme.sp-4;
                                 Rectangle {
                                     height: ab-hero.preferred-height;
                                     ab-hero := HorizontalLayout {
@@ -1657,41 +1538,26 @@ export component MainWindow inherits Window {
                                         }
                                     }
                                 }
-                                GroupBox {
-                                    title: Lang.t("Mức chặn", "Level");
-                                    // The three "mini" lists (2, 4, 6) stay folded away until asked
-                                    // for, or while one of them is in use. Collapsed rather than
-                                    // `if`, which would not report height.
-                                    for name[i] in root.blocklist-options: VerticalLayout {
-                                        property <bool> shown: root.minis-shown || !(i == 2 || i == 4 || i == 6);
-                                        visible: self.shown;
-                                        height: self.shown ? self.preferred-height : 0px;
-                                        if i > 0: RowSeparator { }
-                                        RadioRow {
-                                            title: name;
-                                            subtitle: root.blocklist-notes[i];
-                                            badge: i == 3 ? Lang.t("Nên dùng", "Recommended") : "";
-                                            selected: root.blocklist-index == i;
-                                            clicked => {
-                                                root.blocklist-index = i;
-                                                root.blocklist-selected(i);
-                                            }
-                                        }
+                                VerticalLayout {
+                                    spacing: Theme.sp-2;
+                                    AdGate {
+                                        names: ["Light", "Normal", "Pro", "Pro++", "Ultimate"];
+                                        current: root.blocklist-level;
+                                        closed: root.blocking;
+                                        // The lighter copy stays chosen where the new level has one.
+                                        selected(i) => { root.pick-level(i, root.mini-in-use); }
                                     }
-                                    RowSeparator { }
-                                    Row {
-                                        title: Lang.t("Bản gọn nhẹ (mini)", "Lighter lists (mini)");
-                                        subtitle: root.mini-in-use ? Lang.t("Đang dùng một bản gọn nhẹ", "One of them is in use")
-                                            : Lang.t("Danh sách ngắn hơn, tốn ít bộ nhớ hơn", "Shorter lists that use less memory");
-                                        PillButton {
-                                            text: root.minis-shown ? Lang.t("Ẩn", "Hide") : Lang.t("Hiện", "Show");
-                                            enabled: !root.mini-in-use;
-                                            clicked => { root.show-minis = !root.show-minis; }
-                                        }
-                                    }
+                                    Said { text: root.blocklist-notes[root.blocklist-index] + (root.blocklist-index == 3 ? Lang.t(". Nên dùng", ". Recommended") : ""); }
                                 }
                                 GroupBox {
-                                    title: Lang.t("Bảo vệ thêm", "Extra protection");
+                                    ToggleRow {
+                                        title: Lang.t("Bản gọn nhẹ (mini)", "Lighter list (mini)");
+                                        subtitle: Lang.t("Danh sách ngắn hơn, tốn ít bộ nhớ hơn. Có từ mức Pro", "A shorter list that uses less memory. From Pro up");
+                                        enabled: root.blocklist-level > 1;
+                                        checked: root.mini-in-use;
+                                        toggled(v) => { root.pick-level(root.blocklist-level, v); }
+                                    }
+                                    RowSeparator { }
                                     ToggleRow {
                                         title: Lang.t("Chặn trang độc hại", "Block harmful sites");
                                         subtitle: Lang.t("Lừa đảo, mã độc và đào tiền ảo, thêm 127 nghìn tên miền", "Phishing, malware and cryptojacking, 127k more domains");
@@ -1699,18 +1565,6 @@ export component MainWindow inherits Window {
                                         toggled(v) => {
                                             root.blocklist-tif = v;
                                             root.blocklist-tif-toggled(v);
-                                        }
-                                    }
-                                }
-                                GroupBox {
-                                    title: Lang.t("Danh sách", "Lists");
-                                    Row {
-                                        title: root.blocklist-busy ? Lang.t("Đang tải danh sách…", "Downloading the list…") : Lang.t("Cập nhật", "Updates");
-                                        subtitle: root.blocklist-status != "" ? root.blocklist-status : Lang.t("Tự tải bản mới mỗi ngày, lỗi thì giữ bản cũ", "Gets a new copy daily, keeps the old one on error");
-                                        PillButton {
-                                            text: Lang.t("Cập nhật ngay", "Update now");
-                                            enabled: root.blocklist-enabled && !root.blocklist-busy;
-                                            clicked => { root.blocklist-update-now(); }
                                         }
                                     }
                                     RowSeparator { }
@@ -1724,36 +1578,57 @@ export component MainWindow inherits Window {
                                             clicked => { root.blocklist-edit-allow(); root.domain-sheet = 3; }
                                         }
                                     }
-                                }
-                                if root.blocked-recent.length > 0: GroupBox {
-                                    title: Lang.t("Vừa bị chặn", "Recently blocked");
-                                    for item[i] in root.blocked-recent: VerticalLayout {
-                                        if i > 0: RowSeparator { }
-                                        Row {
-                                            title: item.short;
-                                            subtitle: item.note;
-                                            PillButton {
-                                                text: Lang.t("Bỏ chặn", "Unblock");
-                                                clicked => { root.unblock(item.name); }
+                                    if root.blocked-recent.length > 0: VerticalLayout {
+                                        RowSeparator { }
+                                        Fold {
+                                            title: Lang.t("Vừa bị chặn", "Recently blocked");
+                                            value: root.blocked-recent[0].short;
+                                            for item[i] in root.blocked-recent: VerticalLayout {
+                                                if i > 0: RowSeparator { }
+                                                Row {
+                                                    title: item.short;
+                                                    subtitle: item.note;
+                                                    PillButton {
+                                                        text: Lang.t("Bỏ chặn", "Unblock");
+                                                        clicked => { root.unblock(item.name); }
+                                                    }
+                                                }
+                                            }
+                                            RowSeparator { }
+                                            Row {
+                                                title: Lang.t("Chỉ lưu tạm trong bộ nhớ", "Kept in memory only");
+                                                subtitle: Lang.t("Mất khi thoát Yeager, không ghi ra đĩa", "Gone when Yeager closes, never written to disk");
+                                                PillButton {
+                                                    text: Lang.t("Xóa", "Clear");
+                                                    clicked => { root.clear-blocked(); }
+                                                }
                                             }
                                         }
                                     }
                                     RowSeparator { }
-                                    Row {
-                                        title: Lang.t("Chỉ lưu tạm trong bộ nhớ", "Kept in memory only");
-                                        subtitle: Lang.t("Mất khi thoát Yeager, không ghi ra đĩa", "Gone when Yeager closes, never written to disk");
-                                        PillButton {
-                                            text: Lang.t("Xóa", "Clear");
-                                            clicked => { root.clear-blocked(); }
+                                    Fold {
+                                        title: Lang.t("Danh sách", "Lists");
+                                        value: root.blocklist-busy ? Lang.t("Đang tải…", "Downloading…") : "HaGeZi";
+                                        Row {
+                                            title: root.blocklist-busy ? Lang.t("Đang tải danh sách…", "Downloading the list…") : Lang.t("Cập nhật", "Updates");
+                                            subtitle: root.blocklist-status != "" ? root.blocklist-status : Lang.t("Tự tải bản mới mỗi ngày, lỗi thì giữ bản cũ", "Gets a new copy daily, keeps the old one on error");
+                                            PillButton {
+                                                text: Lang.t("Cập nhật ngay", "Update now");
+                                                enabled: root.blocklist-enabled && !root.blocklist-busy;
+                                                clicked => { root.blocklist-update-now(); }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            padding: Theme.sp-3;
+                                        Text {
+                                            text: Lang.t("Trình duyệt bật “DNS bảo mật” riêng sẽ đi vòng qua Yeager. Danh sách chặn do HaGeZi duy trì, giấy phép GPL-3.0.", "A browser with its own “secure DNS” on goes around Yeager. Blocklists maintained by HaGeZi, GPL-3.0.");
+                                            font-size: Theme.fs-caption;
+                                            line-height-factor: Theme.lh-sub;
+                                            color: Material.ink2;
+                                            wrap: word-wrap;
+                                        }
                                         }
                                     }
-                                }
-                                Text {
-                                    text: Lang.t("Trình duyệt bật “DNS bảo mật” riêng sẽ đi vòng qua Yeager. Danh sách chặn do HaGeZi duy trì, giấy phép GPL-3.0.", "A browser with its own “secure DNS” on goes around Yeager. Blocklists maintained by HaGeZi, GPL-3.0.");
-                                    font-size: Theme.fs-caption;
-                                    line-height-factor: Theme.lh-sub;
-                                    color: Material.ink2;
-                                    wrap: word-wrap;
                                 }
                             }
                         }

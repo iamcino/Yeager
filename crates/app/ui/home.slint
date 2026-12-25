@@ -13,13 +13,15 @@ export global Art {
     out property <int> at: clamp(Material.kind, 0, 6);
     in-out property <[image]> wings-dark: [@image-url("wing/porcelain-dark.png"), @image-url("wing/glass-dark.png"), @image-url("wing/paper-dark.png"), @image-url("wing/ink-dark.png"), @image-url("wing/wool-dark.png"), @image-url("wing/lacquer-dark.png"), @image-url("wing/cinder-dark.png")];
     in-out property <[image]> wings-light: [@image-url("wing/porcelain-light.png"), @image-url("wing/glass-light.png"), @image-url("wing/paper-light.png"), @image-url("wing/ink-light.png"), @image-url("wing/wool-light.png"), @image-url("wing/lacquer-light.png"), @image-url("wing/cinder-light.png")];
-    out property <[image]> wings: Theme.dark ? root.wings-dark : root.wings-light;
-    out property <[image]> resting: Theme.dark
+    // Under a contrast theme its own background decides, not the light/dark choice.
+    out property <bool> dark: Theme.high-contrast ? Theme.window-bg.to-hsv().value < 0.5 : Theme.dark;
+    out property <[image]> wings: Art.dark ? root.wings-dark : root.wings-light;
+    out property <[image]> resting: Art.dark
         ? [@image-url("wing/porcelain-dark-off.png"), @image-url("wing/glass-dark-off.png"), @image-url("wing/paper-dark-off.png"), @image-url("wing/ink-dark-off.png"), @image-url("wing/wool-dark-off.png"), @image-url("wing/lacquer-dark-off.png"), @image-url("wing/cinder-dark-off.png")]
         : [@image-url("wing/porcelain-light-off.png"), @image-url("wing/glass-light-off.png"), @image-url("wing/paper-light-off.png"), @image-url("wing/ink-light-off.png"), @image-url("wing/wool-light-off.png"), @image-url("wing/lacquer-light-off.png"), @image-url("wing/cinder-light-off.png")];
     in-out property <[image]> small-wings-dark: [@image-url("wing/porcelain-dark-24.png"), @image-url("wing/glass-dark-24.png"), @image-url("wing/paper-dark-24.png"), @image-url("wing/ink-dark-24.png"), @image-url("wing/wool-dark-24.png"), @image-url("wing/lacquer-dark-24.png"), @image-url("wing/cinder-dark-24.png")];
     in-out property <[image]> small-wings-light: [@image-url("wing/porcelain-light-24.png"), @image-url("wing/glass-light-24.png"), @image-url("wing/paper-light-24.png"), @image-url("wing/ink-light-24.png"), @image-url("wing/wool-light-24.png"), @image-url("wing/lacquer-light-24.png"), @image-url("wing/cinder-light-24.png")];
-    out property <[image]> small-wings: Theme.dark ? root.small-wings-dark : root.small-wings-light;
+    out property <[image]> small-wings: Art.dark ? root.small-wings-dark : root.small-wings-light;
 }
 
 // The wing at 32px and larger, or the flat drawing for smaller sizes.
@@ -31,8 +33,16 @@ export component Wing inherits Image {
 
 // The drawings of the road, made by src/road.rs for one material and scale.
 export global RouteArt {
-    // Material, dark, scale -> ground, lanes, page, wall, gate, signpost, PC.
+    // Material, dark, scale -> ground, lanes, page, wall, PC.
     pure callback draw(int, bool, float) -> [image];
+    // The same for the signpost, with the server that answers (an index of the
+    // DNS page, -1 for none it knows a logo of).
+    pure callback sign(int, bool, float, int) -> image;
+    // And for the gate, with its level.
+    pure callback gate(int, bool, float, int) -> image;
+    // Material, a place on the map in its own pixels, and how close is close
+    // enough -> the station drawn there (as `RouteMap.at`), -1 for the ground.
+    pure callback under(int, float, float, float) -> int;
 }
 
 // One object of the road. It answers the pointer the way its material would.
@@ -45,12 +55,18 @@ component Thing inherits Rectangle {
     in property <length> top;
     in property <length> wide;
     in property <length> high;
+    // Lines on the ground instead of a body: they take the colour in full.
+    in property <bool> thin;
     property <float> up: root.hot && !root.down ? 1 : 0;
     property <float> press: root.down ? 1 : 0;
     // Glaze and ink do not lift: one is heavy, the other lies in the sheet.
     property <length> rise: Material.paper ? 6px : Material.christmas ? 4px : Material.glass ? 3px : 0px;
     // Lacquer is a board and ink a stain: neither gives way.
     property <float> squash: Material.christmas ? 0.10 : Material.paper ? 0.05 : Material.tet || Material.ink-kind ? 0 : Material.porcelain ? 0.02 : 0.015;
+    // A large thing needs less to be seen.
+    property <float> tint: (root.down ? 1.5 : root.hot ? 1 : 0) * (root.wide > 300px ? 0.6 : 1)
+        * (root.thin ? 0.9 : Material.paper || Material.christmas ? 0.10 : Material.cinder ? 0.34 : Material.ink-kind ? 0.20 : 0.24);
+    animate tint { duration: Motion.reduced ? 0ms : root.hot ? 140ms : Material.cinder ? Material.wet-time : 200ms; easing: ease-out; }
     animate up { duration: Motion.reduced ? 0ms : Material.christmas || Material.paper ? 300ms : 160ms; easing: Material.christmas || Material.paper ? ease-out-back : ease-out; }
     animate press { duration: Material.press-time; easing: ease-out; }
     x: root.left;
@@ -65,51 +81,41 @@ component Thing inherits Rectangle {
         image-fit: fill;
         source: root.art;
     }
-    // Ink gets wetter under the finger.
-    if Material.ink-kind && root.press > 0: Image { width: 100%; height: 100%; image-fit: fill; source: root.art; opacity: root.press; }
-}
-
-// A part of the map that answers for an object.
-struct Pad { x: length, y: length, w: length, h: length }
-
-component Spot inherits TouchArea {
-    in property <Pad> pad;
-    callback picked();
-    callback touched(length, length);
-    x: root.pad.x;
-    y: root.pad.y;
-    width: root.pad.w;
-    height: root.pad.h;
-    mouse-cursor: pointer;
-    pointer-event(e) => {
-        if (e.kind == PointerEventKind.down) { InputModality.pointer(); root.touched(self.x + self.mouse-x, self.y + self.mouse-y); }
+    // What does not lift takes on colour instead: cobalt comes up in the glaze, ink
+    // gets wetter, gold shines in the lacquer, coal warms and cools slowly.
+    if root.tint > 0.004: Image {
+        y: parent.height * root.squash * root.press;
+        width: parent.width;
+        height: parent.height * (1 - root.squash * root.press);
+        image-fit: fill;
+        source: root.art;
+        colorize: Material.tet ? #ffcf6b : Material.glass ? (Art.dark ? #bfe0ff : #3f8cff) : Material.cinder ? Material.middle : Material.words;
+        opacity: min(1, root.tint);
     }
-    clicked => { root.picked(); }
 }
 
 // The name of an object and what it is set to, tied to it by a thin line.
 component Station inherits Rectangle {
     in property <string> name;
     in property <string> value;
+    // What it has done so far.
+    in property <string> count;
     in property <bool> open;
     in property <bool> flip: false;     // text ends at `label-x` instead of starting there
     in property <length> label-x;
     in property <length> label-y;
     in property <length> most: 240px;   // room for the text
-    // Where it answers: the object, a second part of it, and along the tie.
-    // Kept to what is drawn, so that neighbours do not take each other's clicks.
-    in property <Pad> thing;
-    in property <Pad> more;
-    in property <Pad> way;
+    // The pointer is on the object, or presses it.
+    in property <bool> near;
+    in property <bool> held;
     // From the object to the label.
     in property <string> tie;
-    out property <bool> hot: on-thing.has-hover || on-more.has-hover || on-way.has-hover || on-label.has-hover || (fs.has-focus && InputModality.keyboard);
-    out property <bool> down: on-thing.pressed || on-more.pressed || on-way.pressed || on-label.pressed;
+    out property <bool> hot: root.near || on-label.has-hover || (fs.has-focus && InputModality.keyboard);
+    out property <bool> down: root.held || on-label.pressed;
     callback picked();
-    callback touched(length, length);
     accessible-role: button;
     accessible-label: root.name;
-    accessible-description: root.value;
+    accessible-description: root.value + (root.count != "" ? ". " + root.count : "");
     accessible-action-default => { root.picked(); }
     Path {
         x: 0px;
@@ -122,13 +128,10 @@ component Station inherits Rectangle {
         stroke: root.hot || root.open ? Material.words : Material.ink2.with-alpha(0.55);
         stroke-width: root.hot || root.open ? 1.6px : 1px;
     }
-    on-way := Spot { pad: root.way; picked => { root.picked(); } touched(x, y) => { root.touched(x, y); } }
-    on-more := Spot { pad: root.more; picked => { root.picked(); } touched(x, y) => { root.touched(x, y); } }
-    on-thing := Spot { pad: root.thing; picked => { root.picked(); } touched(x, y) => { root.touched(x, y); } }
     tag := Rectangle {
         x: root.flip ? root.label-x - self.width : root.label-x;
         y: root.label-y;
-        width: min(words.preferred-width, root.most);
+        width: root.count != "" && Theme.line-grow > 0px ? root.most : min(words.preferred-width, root.most);
         height: words.preferred-height;
         words := VerticalLayout {
             width: 100%;
@@ -147,8 +150,10 @@ component Station inherits Rectangle {
                 font-size: Theme.fs-sub;
                 color: Material.ink2;
                 overflow: elide;
+                wrap: Theme.line-grow > 0px ? word-wrap : no-wrap;
                 horizontal-alignment: root.flip ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
             }
+            if root.count != "": Text { text: root.count; font-size: Theme.fs-sub; font-weight: 500; color: Material.words; wrap: word-wrap; }
         }
         fs := FocusScope {
             key-pressed(event) => {
@@ -197,7 +202,7 @@ component Snow inherits Rectangle {
         border-radius: self.height / 2;
         // Apricot from the south, peach from the north.
         background: !root.petals ? #ffffff : Math.mod(f.x / 1px, 5) < 3 ? #f7c02f : #ee7f93;
-        opacity: root.petals ? 1 : Theme.dark ? 0.75 : 0.95;
+        opacity: root.petals ? 1 : Art.dark ? 0.75 : 0.95;
     }
 }
 
@@ -227,7 +232,13 @@ export component RouteMap inherits Rectangle {
     callback open(int);
     clip: true;
 
-    property <[image]> layers: RouteArt.draw(Art.at, Theme.dark, 1px / 1phx);
+    property <[image]> layers: RouteArt.draw(Art.at, Art.dark, 1px / 1phx);
+    // Whose logo the signpost carries.
+    in property <int> answers: -1;
+    // 0 with the gate open, 1 to 5 the closer its bars.
+    in property <int> gate-level;
+    in property <string> kept;
+    in property <string> stopped;
 
     // 0 this PC, 1 DNS, 2 ad blocking, 3 TCP, 4 the engine, 5 the page.
     property <int> at: [-1, 0, 4, 3, 1, 0, 0, 2, 5][root.page];
@@ -265,9 +276,18 @@ export component RouteMap inherits Rectangle {
     }
     rest := Timer { interval: root.ring-time + 30ms; running: false; triggered => { self.running = false; root.ringing = false; } }
 
+    // One area for the whole map. It asks what is drawn under the pointer, so an
+    // object answers all over its own shape and nowhere else, also while it moves.
     ground := TouchArea {
+        mouse-cursor: map.over >= 0 ? MouseCursor.pointer : MouseCursor.default;
         pointer-event(event) => {
-            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) { root.answer(self.mouse-x - root.pan-x, self.mouse-y - root.pan-y); }
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                InputModality.pointer();
+                if (map.over == 6) { root.answer(map.wing-x, map.wing-y); } else { root.answer(self.mouse-x - root.pan-x, self.mouse-y - root.pan-y); }
+            }
+        }
+        clicked => {
+            if (map.over == 6) { root.flip(); } else if (map.over >= 0) { root.open([1, 4, 7, 3, 2, 8][map.over]); }
         }
     }
 
@@ -277,9 +297,37 @@ export component RouteMap inherits Rectangle {
         width: 880px;
         height: 580px;
 
-        property <bool> near: ground.has-hover || s0.hot || s1.hot || s2.hot || s3.hot || s4.hot || s5.hot || wing-touch.has-hover;
-        property <length> eye-x: wing-touch.has-hover ? wing.x + wing-touch.mouse-x : ground.mouse-x - root.pan-x;
-        property <length> eye-y: wing-touch.has-hover ? wing.y + wing-touch.mouse-y : ground.mouse-y - root.pan-y;
+        property <bool> near: ground.has-hover;
+        property <length> eye-x: ground.mouse-x - root.pan-x;
+        property <length> eye-y: ground.mouse-y - root.pan-y;
+        // The wing lies along the rising diagonal of its square.
+        property <float> wing-u: (self.eye-x - self.wing-x + 62px) / 124px;
+        property <float> wing-v: 1 - (self.eye-y - self.wing-y + 62px) / 124px;
+        property <bool> on-wing: self.wing-u > 0.04 && self.wing-u < 1 && self.wing-v > 0.04 && self.wing-v < 1 && abs(self.wing-u - self.wing-v) < 0.42;
+        // As `root.at`, 6 for the wing. First what is drawn there, then the line to
+        // its name, then what lies close by.
+        property <int> over: !ground.has-hover ? -1 : self.on-wing ? 6 : self.found(self.eye-x / 1px, self.eye-y / 1px);
+        pure function tied(x: float, y: float) -> int {
+            // Boxes around the ties, in the order of the stations.
+            return x > 188 && x < 232 && y > 413 && y < 437 ? 0
+                : x > 140 && x < 262 && y > 210 && y < 316 && abs(y - max(222, x + 50)) < 12 ? 1
+                : x > 360 && x < 466 && y > 396 && y < 462 && abs(y - min(max(860 - x, 440), 462)) < 14 ? 2
+                : x > 522 && x < 558 && y > 304 && y < 434 ? 3
+                : x > 700 && x < 742 && y > 300 && y < 352 ? 4
+                : x > 752 && x < 788 && y > 218 && y < 248 ? 5 : -1;
+        }
+        pure function found(x: float, y: float) -> int {
+            let exact = RouteArt.under(Art.at, x, y, 0);
+            if (exact >= 0 && exact != 4) { return exact; }
+            let line = self.tied(x, y);
+            if (line >= 0) { return line; }
+            // The lanes are thin arrows on open ground: all the ground between the
+            // gate, the houses and the name is theirs.
+            if (exact < 0 && ((x > 500 && x < 600 && y > 266 && y < 440) || (x > 488 && x < 572 && y >= 440 && y < 492))) { return 3; }
+            // Small things in front of the wall come before the wall.
+            let close = RouteArt.under(Art.at, x, y, 7);
+            return close >= 0 ? close : exact;
+        }
 
         if Material.ink-kind && root.ringing: Image {
             width: 40px + 300px * root.ring;
@@ -305,7 +353,7 @@ export component RouteMap inherits Rectangle {
             stroke-width: 1.6px;
             opacity: 0.8 * (1 - root.gone * root.gone);
         }
-        Thing { art: root.layers[1]; left: 470px; top: 262px; wide: 100px; high: 60px; hot: s3.hot; down: s3.down; }
+        Thing { art: root.layers[1]; left: 470px; top: 262px; wide: 100px; high: 60px; thin: true; hot: s3.hot; down: s3.down; }
         // Dots up to the closed gate.
         Path {
             width: 880px;
@@ -365,9 +413,9 @@ export component RouteMap inherits Rectangle {
                 opacity: parent.seen;
             }
         }
-        Thing { art: root.layers[4]; left: 355px; top: 230px; wide: 185px; high: 215px; hot: s2.hot; down: s2.down; }
-        Thing { art: root.layers[5]; left: 235px; top: 262px; wide: 110px; high: 150px; hot: s1.hot; down: s1.down; }
-        Thing { art: root.layers[6]; left: 190px; top: 345px; wide: 135px; high: 165px; hot: s0.hot; down: s0.down; }
+        Thing { art: RouteArt.gate(Art.at, Art.dark, 1px / 1phx, root.gate-level); left: 355px; top: 230px; wide: 185px; high: 215px; hot: s2.hot; down: s2.down; }
+        Thing { art: RouteArt.sign(Art.at, Art.dark, 1px / 1phx, root.answers); left: 235px; top: 262px; wide: 110px; high: 150px; hot: s1.hot; down: s1.down; }
+        Thing { art: root.layers[4]; left: 190px; top: 345px; wide: 135px; high: 165px; hot: s0.hot; down: s0.down; }
 
         if Material.christmas: Image {
             // Father Christmas flies on ahead when Yeager is switched on.
@@ -392,13 +440,13 @@ export component RouteMap inherits Rectangle {
             // One smooth field that follows slowly and cools: no spot, no edge.
             property <length> px: map.eye-x;
             property <length> py: map.eye-y;
-            property <color> hot: Theme.dark ? Material.middle : Material.fill;
-            property <float> deep: Theme.dark ? 0.42 : 0.20;
+            property <color> hot: Art.dark ? Material.middle : Material.fill;
+            property <float> deep: Art.dark ? 0.42 : 0.20;
             x: self.px - self.width / 2;
             y: self.py - self.height / 2;
             width: 300px;
             height: 300px;
-            opacity: !map.near ? 0 : ground.pressed || wing-touch.pressed || s0.down || s1.down || s2.down || s3.down || s4.down || s5.down ? 1 : 0.6;
+            opacity: !map.near ? 0 : ground.pressed || s0.down || s1.down || s2.down || s3.down || s4.down || s5.down ? 1 : 0.6;
             background: @radial-gradient(circle, self.hot.with-alpha(self.deep) 0%, self.hot.with-alpha(self.deep * 0.74) 22%, self.hot.with-alpha(self.deep * 0.33) 45%, self.hot.with-alpha(self.deep * 0.08) 70%, self.hot.with-alpha(0) 100%);
             animate px, py { duration: Motion.reduced ? 0ms : 180ms; easing: ease-out; }
             animate opacity { duration: Motion.reduced ? 0ms : map.near ? 260ms : Material.wet-time; easing: ease-out; }
@@ -423,13 +471,15 @@ export component RouteMap inherits Rectangle {
             width: 100%; height: 100%;
             name: "Engine";
             value: root.wall-value;
+            count: Theme.text-scale > 1.4 ? "" : root.stopped;
             open: root.at == 4;
-            thing: { x: 237px, y: 70px, w: 480px, h: 175px };
-            more: { x: 560px, y: 245px, w: 140px, h: 262px };
-            way: { x: 700px, y: 300px, w: 40px, h: 50px };
-            label-x: 738px; label-y: 322px;
-            tie: "M 712 300 L 726 340 L 738 340";
-            touched(x, y) => { root.answer(x, y); }
+            near: map.over == 4;
+            held: map.over == 4 && ground.pressed;
+            // Larger text needs more room above it.
+            property <length> low: 322px + Theme.line-grow * 3.5;
+            most: min(240px, root.full - root.pan-x - 742px);
+            label-x: 738px; label-y: self.low;
+            tie: "M 712 300 L 726 " + (self.low / 1px + 18) + " L 738 " + (self.low / 1px + 18);
             picked => { root.open(2); }
         }
         s0 := Station {
@@ -437,12 +487,11 @@ export component RouteMap inherits Rectangle {
             name: Lang.t("Máy này", "This PC");
             value: root.pc-value;
             open: root.at == 0;
-            thing: { x: 225px, y: 360px, w: 85px, h: 95px };
-            way: { x: 188px, y: 413px, w: 40px, h: 24px };
+            near: map.over == 0;
+            held: map.over == 0 && ground.pressed;
             flip: true;
             label-x: 190px; label-y: 408px;
             tie: "M 238 425 L 190 425";
-            touched(x, y) => { root.answer(x, y); }
             picked => { root.open(1); }
         }
         s1 := Station {
@@ -450,13 +499,11 @@ export component RouteMap inherits Rectangle {
             name: "DNS";
             value: root.dns-value;
             open: root.at == 1;
-            thing: { x: 255px, y: 275px, w: 80px, h: 100px };
-            more: { x: 212px, y: 262px, w: 45px, h: 45px };
-            way: { x: 144px, y: 212px, w: 70px, h: 50px };
+            near: map.over == 1;
+            held: map.over == 1 && ground.pressed;
             flip: true;
             label-x: 140px; label-y: 204px; most: 136px;
             tie: "M 262 312 L 172 222 L 140 222";
-            touched(x, y) => { root.answer(x, y); }
             picked => { root.open(4); }
         }
         s2 := Station {
@@ -464,12 +511,10 @@ export component RouteMap inherits Rectangle {
             name: Lang.t("Chặn quảng cáo", "Ad blocking");
             value: root.gate-value;
             open: root.at == 2;
-            thing: { x: 368px, y: 240px, w: 118px, h: 132px };
-            more: { x: 456px, y: 372px, w: 64px, h: 58px };
-            way: { x: 360px, y: 428px, w: 70px, h: 32px };
+            near: map.over == 2;
+            held: map.over == 2 && ground.pressed;
             label-x: 300px; label-y: 458px;
             tie: "M 462 398 L 420 440 L 372 440 L 372 460";
-            touched(x, y) => { root.answer(x, y); }
             picked => { root.open(7); }
         }
         s3 := Station {
@@ -477,11 +522,10 @@ export component RouteMap inherits Rectangle {
             name: "TCP";
             value: root.lanes-value;
             open: root.at == 3;
-            thing: { x: 486px, y: 262px, w: 90px, h: 64px };
-            way: { x: 520px, y: 326px, w: 40px, h: 108px };
+            near: map.over == 3;
+            held: map.over == 3 && ground.pressed;
             label-x: 480px; label-y: 430px;
             tie: "M 524 304 L 540 330 L 540 432";
-            touched(x, y) => { root.answer(x, y); }
             picked => { root.open(3); }
         }
         s5 := Station {
@@ -489,11 +533,12 @@ export component RouteMap inherits Rectangle {
             name: Lang.t("Trang web", "Web page");
             value: Lang.t("Không vào được?", "Won't open?");
             open: root.at == 5;
-            thing: { x: 700px, y: 70px, w: 130px, h: 150px };
-            way: { x: 752px, y: 218px, w: 36px, h: 24px };
+            near: map.over == 5;
+            held: map.over == 5 && ground.pressed;
+            count: Theme.text-scale > 1.4 ? "" : root.kept;
+            most: min(240px, root.full - root.pan-x - 742px);
             label-x: 738px; label-y: 244px;
             tie: "M 770 226 L 770 246";
-            touched(x, y) => { root.answer(x, y); }
             picked => { root.open(8); }
         }
 
@@ -503,7 +548,7 @@ export component RouteMap inherits Rectangle {
         property <float> r: 1 - self.t;
         property <length> wing-x: (534.0 * self.r * self.r * self.r + 1641.0 * self.r * self.r * self.t + 1635.0 * self.r * self.t * self.t + 607.0 * self.t * self.t * self.t) * 1px;
         property <length> wing-y: (250.0 * self.r * self.r * self.r + 645.0 * self.r * self.r * self.t + 330.0 * self.r * self.t * self.t + 72.0 * self.t * self.t * self.t) * 1px;
-        property <float> grip: wing-touch.pressed ? 1 : 0;
+        property <float> grip: map.over == 6 && ground.pressed ? 1 : 0;
         animate grip { duration: Material.press-time; easing: ease-out; }
         // Soft things lean to the pointer; glaze, glass and ink do not.
         property <angle> lean: Motion.reduced || !ground.has-hover ? 0deg
@@ -523,17 +568,9 @@ export component RouteMap inherits Rectangle {
             transform-rotation: map.lean + 14deg * (1 - root.up);
             Image { width: 100%; height: 100%; image-fit: fill; source: Art.resting[Art.at]; opacity: root.up < 0.5 ? 1 : 2 - 2 * root.up; }
             Wing { width: 100%; height: 100%; image-fit: fill; opacity: min(1, root.up * 2); }
-            wing-touch := TouchArea {
-                x: 14px;
-                y: 14px;
-                width: parent.width - 28px;
-                height: parent.height - 28px;
-                mouse-cursor: pointer;
-                pointer-event(e) => {
-                    if (e.kind == PointerEventKind.down) { root.answer(map.wing-x, map.wing-y); }
-                }
-                clicked => { root.flip(); }
-            }
+            property <float> warm: map.over == 6 ? 0.22 : 0;
+            animate warm { duration: map.over == 6 ? 140ms : Material.cinder ? Material.wet-time : 200ms; easing: ease-out; }
+            if wing.warm > 0.004: Image { width: 100%; height: 100%; image-fit: fill; source: root.up < 0.5 ? Art.resting[Art.at] : (Art.dark ? Art.wings-dark : Art.wings-light)[Art.at]; colorize: Art.dark ? white : Material.words; opacity: wing.warm; }
         }
         if Material.tet && root.ringing: Rectangle {
             width: 40px + 380px * root.ring;
@@ -549,7 +586,7 @@ export component RouteMap inherits Rectangle {
             x: root.hit-x - self.width / 2;
             y: root.hit-y - self.height / 2;
             opacity: 1 - root.ring;
-            background: @radial-gradient(circle, #ffffff00 0%, #ffffff00 40%, #ffffff.with-alpha(0.55) 56%, (Theme.dark ? #7fd4ff : #58a8ff).with-alpha(0.35) 63%, #ffffff00 70%);
+            background: @radial-gradient(circle, #ffffff00 0%, #ffffff00 40%, #ffffff.with-alpha(0.55) 56%, (Art.dark ? #7fd4ff : #58a8ff).with-alpha(0.35) 63%, #ffffff00 70%);
         }
     }
 

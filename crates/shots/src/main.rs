@@ -2,7 +2,7 @@
 //! page: every screen in light/dark x vi/en, drawn by Slint's software
 //! renderer through `cino_ui::render` (no window, no display, runs on Linux).
 //!
-//! `yeager-shots <dir> [--screens dns,home] [--material porcelain|glass|paper|ink|wool|lacquer|cinder]
+//! `yeager-shots <dir> [--hover X,Y] [--screens dns,home] [--material porcelain|glass|paper|ink|wool|lacquer|cinder]
 //!  [--size 920x640] [--scale 1.5]` writes
 //! `<screen>-<light|dark>-<vi|en>.png` plus a `<png>.json` sidecar each.
 //! Cinder by default: with no wallpaper behind it, Liquid Glass renders on
@@ -107,6 +107,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             ui.set_engine_active(!args.iter().any(|a| a == "--off"));
             ui.show()?;
+            // `--hover X,Y`: the pointer rests there.
+            if let Some((x, y)) = arg(&args, "--hover").as_deref().and_then(|at| at.split_once(',')) {
+                let position = slint::LogicalPosition::new(x.parse()?, y.parse()?);
+                // The window has its size once it was drawn.
+                cino_ui::render::render(ui.window(), width, height, scale, std::time::Duration::ZERO)?;
+                ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
+            }
             // Switching the language changes `log`, which pops the status
             // toast for 3 s: let it time out and fade before the shot.
             let end = std::time::Instant::now() + std::time::Duration::from_millis(3600);
@@ -199,6 +206,8 @@ fn sample(ui: &MainWindow, page: i32) {
     ui.set_doh_enabled(true);
     ui.set_blocklist_enabled(true);
     ui.set_dns_local(true);
+    let times = [12, 21, 38, 34, 46, 57, -1];
+    ui.set_dns_ms(slint::ModelRc::from(times.as_slice()));
     ui.set_dns_prefer_ipv4(true);
     ui.set_split_lan_badge(if ui.get_english() {
         "Active".into()

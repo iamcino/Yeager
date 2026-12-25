@@ -87,7 +87,12 @@ yeager/
 - **Bố cục**: cửa sổ là con đường kết nối đi qua (`RouteMap`), mỗi vật trên đường
   là lối vào cài đặt của nó. Bản đồ trượt để vật đang mở đứng cạnh tờ cài đặt.
   `road.rs` vẽ các file SVG một lần cho mỗi chất liệu và tỉ lệ màn hình, vì Slint
-  sẽ vẽ lại chúng ở mọi khung hình.
+  sẽ vẽ lại chúng ở mọi khung hình. File này cũng cho biết vật nào nằm dưới con trỏ,
+  nên mỗi vật phản hồi đúng trên hình của nó. Vật mới cần có chỗ trong `PLACES`.
+- **Cách chọn** (`ui/signs.slint`): mỗi trang có cách chọn riêng và vật trong thị
+  trấn đổi theo: máy chủ DNS là bảng trên cột chỉ đường (`tools/boards.py`), mức
+  chặn là song chắn của cổng, thuật toán TCP là làn đường, chế độ engine là đường
+  bay qua tường. Thứ ít dùng thì gập lại.
 - **Hàng tiêu đề**: Windows dùng cả hàng này để kéo cửa sổ, nên nút quay lại nằm
   bên dưới.
 - **Khay hệ thống** (`tray-icon` và `muda`): đóng cửa sổ thì ẩn xuống khay,

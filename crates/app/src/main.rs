@@ -150,7 +150,6 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     ui.set_doh_provider(provider_index(cfg));
     ui.set_doh_http3(cfg.doh_http3);
     ui.set_dns_ecs(cfg.dns_ecs_enabled);
-    ui.set_dns_provider_count(DohProvider::ALL.len() as i32);
     show_custom_dns(ui, cfg);
     ui.set_blocklist_enabled(cfg.blocklist_enabled);
     ui.set_blocklist_tif(cfg.blocklist_tif);
@@ -1956,6 +1955,17 @@ fn show_dns_stats(ui: &MainWindow, live: Option<hange::PoolStatus>, stats: &DnsS
         .collect();
     ui.set_dns_stats(ModelRc::new(VecModel::from(rows)));
 
+    let times: Vec<i32> = DNS_ROWS
+        .iter()
+        .zip(&stats.measured)
+        .map(|(&p, measured)| match (live.filter(|s| s.provider == p).and_then(|s| s.stat).or(measured.flatten()), measured) {
+            (Some(stat), _) => stat.rtt.as_millis().min(9999) as i32,
+            (None, Some(None)) => -2,
+            _ => -1,
+        })
+        .collect();
+    ui.set_dns_ms(ModelRc::new(VecModel::from(times)));
+
     let in_use = live.and_then(|s| Some((s.provider, s.stat?)));
     ui.set_dns_auto_detail(match in_use.filter(|_| ui.get_doh_provider() < 0) {
         Some((p, stat)) => t!("Đang dùng {} · {}", "Using {} · {}", p.label(), route(stat)),
@@ -1972,6 +1982,7 @@ fn show_dns_stats(ui: &MainWindow, live: Option<hange::PoolStatus>, stats: &DnsS
         // Home names the chosen provider, or the one that answers when it
         // differs: Auto, or the backup in use.
         let chosen = usize::try_from(ui.get_doh_provider()).ok().and_then(|i| DNS_ROWS.get(i).copied());
+        ui.set_dns_answers(DNS_ROWS.iter().position(|&q| q == p).map_or(-1, |i| i as i32));
         ui.set_dns_via(if chosen == Some(p) { "" } else { p.label() }.into());
         ui.set_dns_ping(format!("{} ms", stat.rtt.as_millis()).into());
     }
