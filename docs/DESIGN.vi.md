@@ -90,7 +90,7 @@ yeager/
   sẽ vẽ lại chúng ở mọi khung hình. File này cũng cho biết vật nào nằm dưới con trỏ,
   nên mỗi vật phản hồi đúng trên hình của nó. Vật mới cần có chỗ trong `PLACES`.
 - **Cách chọn** (`ui/signs.slint`): mỗi trang có cách chọn riêng và vật trong thị
-  trấn đổi theo: máy chủ DNS là bảng trên cột chỉ đường (`tools/boards.py`), mức
+  trấn đổi theo: máy chủ DNS đang dùng là bảng trên cột chỉ đường (`tools/boards.py`), mức
   chặn là song chắn của cổng, thuật toán TCP là làn đường, chế độ engine là đường
   bay qua tường. Thứ ít dùng thì gập lại.
 - **Hàng tiêu đề**: Windows dùng cả hàng này để kéo cửa sổ, nên nút quay lại nằm
