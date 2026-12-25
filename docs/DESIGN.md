@@ -92,7 +92,7 @@ yeager/
   It also tells which object is drawn under the pointer, so an object answers all
   over its own shape. A new object needs its place in `PLACES`.
 - **Choices** (`ui/signs.slint`): each page has its own way to choose, and the
-  object in the town follows: DNS servers are boards on the signpost
+  object in the town follows: the DNS server in use is a board of the signpost
   (`tools/boards.py`), blocking levels are bars in the gate, TCP algorithms are
   lanes, engine modes are flights over the wall. What is rarely used is folded.
 - **Title row**: Windows drags the window by all of it, so Back sits below it.

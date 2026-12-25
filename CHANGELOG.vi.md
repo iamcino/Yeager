@@ -15,7 +15,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ### Thay đổi
 - Thị trấn được dựng lại theo từng chất liệu: sứ vẽ lam, kính trong, giấy gấp, nét cọ, len đan, sơn mài. Nút, công tắc và danh sách cũng làm bằng chất đó.
-- Mỗi trang có cách chọn riêng: máy chủ DNS là bảng chỉ đường kèm tốc độ, mức chặn quảng cáo là song chắn ở cổng, TCP là các làn đường, engine là đường bay qua tường. Chọn gì thì vật đó trong thị trấn đổi theo. Thứ ít dùng được gập lại.
+- Mỗi trang có cách chọn riêng: máy chủ DNS xếp thành cột kèm tốc độ, máy chủ đang dùng là bảng chỉ đường, mức chặn quảng cáo là song chắn ở cổng, TCP là các làn đường, engine là đường bay qua tường. Chọn gì thì vật đó trong thị trấn đổi theo. Thứ ít dùng được gập lại.
 - Trang chính: số kết nối đã giữ và số lần ngắt đã chặn nằm cạnh trang web và bức tường.
 - Chiếc cánh Noel đội mũ ông già Noel.
 

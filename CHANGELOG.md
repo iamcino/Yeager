@@ -15,7 +15,7 @@ All notable changes to Yeager are documented here. The format follows
 
 ### Changed
 - The town is built anew in each material: painted porcelain, clear glass, folded paper, brush strokes, knitting, polished lacquer. Buttons, switches and lists are made of it too.
-- Each page has its own way to choose: DNS servers are boards on a signpost with their speed, blocking levels are bars in a gate, TCP runs in lanes, engine modes fly over the wall. The object in the town follows your choice. What you rarely need is folded away.
+- Each page has its own way to choose: DNS servers stand in a list with their speed and the one in use is a signpost board, blocking levels are bars in a gate, TCP runs in lanes, engine modes fly over the wall. The object in the town follows your choice. What you rarely need is folded away.
 - Home: the connections kept steady and the resets blocked stand beside the web page and the wall.
 - The Christmas wing wears a Santa hat.
 

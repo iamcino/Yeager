@@ -1,20 +1,16 @@
 // What each page chooses with. A page has one main choice, and it is drawn as the
 // thing in the town it changes.
 //
-// The signpost of the DNS page: every server is a board on one post, and what a
-// signpost tells is how far it is. Here that is the time of an answer.
+// The DNS page: a quiet list, and only the server in use is a board of the
+// signpost, pointing to the town. Names, notes and times stand in columns.
 
 import { Theme, Lang, Material, Motion, InputModality, FocusRing, SmoothRect, Icon, Fluent, MaterialSurface, MaterialPart, KeyFace } from "@cino-ui";
 import { Art } from "home.slint";
 
 global Boards {
     // In the order of `Material.kind`, drawn by tools/boards.py.
-    out property <[image]> plain: Theme.dark ? [@image-url("scene/board-porcelain-dark.svg"), @image-url("scene/board-glass-dark.svg"), @image-url("scene/board-paper-dark.svg"), @image-url("scene/board-ink-dark.svg"), @image-url("scene/board-wool-dark.svg"), @image-url("scene/board-lacquer-dark.svg"), @image-url("scene/board-cinder-dark.svg")]
-        : [@image-url("scene/board-porcelain-light.svg"), @image-url("scene/board-glass-light.svg"), @image-url("scene/board-paper-light.svg"), @image-url("scene/board-ink-light.svg"), @image-url("scene/board-wool-light.svg"), @image-url("scene/board-lacquer-light.svg"), @image-url("scene/board-cinder-light.svg")];
     out property <[image]> chosen: Theme.dark ? [@image-url("scene/board-on-porcelain-dark.svg"), @image-url("scene/board-on-glass-dark.svg"), @image-url("scene/board-on-paper-dark.svg"), @image-url("scene/board-on-ink-dark.svg"), @image-url("scene/board-on-wool-dark.svg"), @image-url("scene/board-on-lacquer-dark.svg"), @image-url("scene/board-on-cinder-dark.svg")]
         : [@image-url("scene/board-on-porcelain-light.svg"), @image-url("scene/board-on-glass-light.svg"), @image-url("scene/board-on-paper-light.svg"), @image-url("scene/board-on-ink-light.svg"), @image-url("scene/board-on-wool-light.svg"), @image-url("scene/board-on-lacquer-light.svg"), @image-url("scene/board-on-cinder-light.svg")];
-    out property <[image]> post: Theme.dark ? [@image-url("scene/post-porcelain-dark.svg"), @image-url("scene/post-glass-dark.svg"), @image-url("scene/post-paper-dark.svg"), @image-url("scene/post-ink-dark.svg"), @image-url("scene/post-wool-dark.svg"), @image-url("scene/post-lacquer-dark.svg"), @image-url("scene/post-cinder-dark.svg")]
-        : [@image-url("scene/post-porcelain-light.svg"), @image-url("scene/post-glass-light.svg"), @image-url("scene/post-paper-light.svg"), @image-url("scene/post-ink-light.svg"), @image-url("scene/post-wool-light.svg"), @image-url("scene/post-lacquer-light.svg"), @image-url("scene/post-cinder-light.svg")];
 }
 
 export struct Server {
@@ -34,13 +30,10 @@ component Board inherits Rectangle {
     property <bool> down: touch.pressed;
     property <float> press: root.down ? 1 : 0;
     animate press { duration: Material.press-time; easing: ease-out; }
-    // Who is chosen points a little further towards the town.
-    property <float> out: root.on ? 1 : 0;
-    animate out { duration: Material.porcelain ? 120ms : Material.on-time; easing: Material.christmas ? ease-out-back : ease-out; }
     property <float> lit: root.on ? 1 : 0;
     animate lit { duration: root.on ? Material.on-time : Material.off-time; easing: ease-out; }
     property <color> text: root.on ? Material.on-fill : Material.ink;
-    height: 40px + Theme.line-grow;
+    height: 38px + Theme.line-grow;
     accessible-role: radio-button;
     accessible-checkable: true;
     accessible-checked: root.on;
@@ -49,13 +42,11 @@ component Board inherits Rectangle {
     accessible-action-default => { root.picked(); }
 
     slab := Rectangle {
-        x: 14px * (1 - root.out);
         // Wool gives way, hard things only touch the post.
         y: root.press * (Material.christmas ? 2px : Material.ink-kind || Material.tet ? 0px : 1px);
-        width: parent.width - 14px;
+        width: parent.width;
         height: parent.height - root.press * (Material.christmas ? 3px : 0px);
-        if Material.drawn: Image { width: 100%; height: 100%; image-fit: fill; source: Boards.plain[Art.at]; }
-        if Material.drawn && touch.has-hover && !root.on: Image { width: 100%; height: 100%; image-fit: fill; source: Boards.chosen[Art.at]; colorize: Material.fill; opacity: root.down ? 0.22 : 0.10; }
+        if Material.drawn && touch.has-hover && !root.on: SmoothRect { x: 26px; width: parent.width - 30px; height: 100%; radius: Theme.r-control; fill: Material.hover; }
         if Material.drawn && root.lit > 0: Image {
             width: 100%;
             height: 100%;
@@ -64,13 +55,13 @@ component Board inherits Rectangle {
             colorize: Material.cinder ? Material.fill : transparent;
             opacity: root.lit;
         }
-        if !Material.drawn: SmoothRect { width: 100%; height: 100%; radius: Theme.r-control; fill: root.on ? Material.fill : touch.has-hover ? Material.hover : transparent; stroke: Material.ink; stroke-width: 1px; }
+        if !Material.drawn: SmoothRect { width: 100%; height: 100%; radius: Theme.r-control; fill: root.on ? Material.fill : touch.has-hover ? Material.hover : transparent; }
         HorizontalLayout {
             // The face of a board is a little higher than its middle: its edge shows below.
-            padding-bottom: 4px;
+            padding-bottom: root.on ? 4px : 0px;
             padding-left: 34px;
-            padding-right: Material.tet ? 24px : 16px;
-            spacing: 9px;
+            padding-right: Material.tet && root.server.ms != -1 ? 24px : 16px;
+            spacing: 10px;
             VerticalLayout {
                 alignment: center;
                 Rectangle {
@@ -83,7 +74,7 @@ component Board inherits Rectangle {
                     if root.server.logo.width == 0: Icon { width: 16px; height: 16px; icon: root.server.id < 0 ? Fluent.flash : Fluent.globe; color: root.text; }
                 }
             }
-            Text { text: root.server.name; color: root.text; font-size: Theme.fs-body; font-weight: 500; vertical-alignment: center; }
+            Text { text: root.server.name; color: root.text; font-size: Theme.fs-body; font-weight: 500; vertical-alignment: center; min-width: 96px + Theme.line-grow * 5; }
             Text {
                 text: root.server.note;
                 color: root.on ? Material.on-fill : Material.ink2;
@@ -93,26 +84,11 @@ component Board inherits Rectangle {
                 horizontal-stretch: 1;
                 min-width: 0px;
             }
-            // The way there, drawn as long as the answer takes.
-            if root.server.ms >= 0: Rectangle {
-                width: 52px;
-                Rectangle {
-                    x: parent.width - self.width;
-                    y: (parent.height - self.height) / 2;
-                    width: clamp(root.server.ms / 80, 0.10, 1) * parent.width;
-                    height: 2px;
-                    border-radius: 1px;
-                    background: root.text;
-                    opacity: 0.55;
-                    animate width { duration: Motion.slow; easing: ease-out; }
-                    Rectangle { x: -2px; y: -2px; width: 6px; height: 6px; border-radius: 3px; background: root.text; }
-                }
-            }
             Text {
                 text: root.server.ms >= 0 ? root.server.ms + " ms" : root.server.ms == -2 ? Lang.t("không trả lời", "no answer") : "";
-                color: root.text;
+                color: root.on ? Material.on-fill : Material.ink2;
                 font-size: Theme.fs-sub;
-                font-weight: 500;
+                font-weight: root.on ? 500 : 400;
                 vertical-alignment: center;
                 horizontal-alignment: right;
                 min-width: root.server.ms >= 0 ? 42px : 0px;
@@ -141,17 +117,9 @@ export component Signpost inherits Rectangle {
         root.at = i;
         root.selected(root.servers[i].id);
     }
-    height: root.servers.length * (43px + Theme.line-grow) + 7px;
+    height: root.servers.length * (38px + Theme.line-grow) + 4px;
     accessible-role: radio-group;
     accessible-label: root.label;
-    if Material.drawn: Image {
-        x: parent.width * 0.66;
-        width: 16px;
-        height: parent.height;
-        image-fit: cover;
-        vertical-alignment: top;
-        source: Boards.post[Art.at];
-    }
     fs := FocusScope {
         width: 100%;
         height: 100%;
@@ -167,7 +135,7 @@ export component Signpost inherits Rectangle {
     }
     for s[i] in root.servers: Board {
         property <bool> mine: self.on;
-        y: 5px + i * (43px + Theme.line-grow);
+        y: 2px + i * (38px + Theme.line-grow);
         width: root.width;
         server: s;
         on: s.id == root.current;
