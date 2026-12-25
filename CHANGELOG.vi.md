@@ -8,6 +8,11 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-25
+
+### Sửa lỗi
+- Máy dùng đồ họa AMD Radeon 740M, 760M hoặc 780M (như Ryzen 7 7840HS) có thể mở Yeager mà chỉ thấy cửa sổ trống. Nay cửa sổ trên các máy này do CPU vẽ.
+
 ## [1.9.1] - 2026-12-24
 
 ### Thêm mới
@@ -501,7 +506,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.9.2...HEAD
+[1.9.2]: https://github.com/iamcino/Yeager/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/iamcino/Yeager/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/iamcino/Yeager/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/iamcino/Yeager/compare/v1.7.1...v1.8.0

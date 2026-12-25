@@ -5,7 +5,7 @@
 How Yeager is put together and the rules its code follows. For using the app,
 see the [Guide](guide.md); for building it, [Build and release](BUILD.md).
 
-> Written for version 1.9.1 · Windows 11 x64 · Rust, Slint and WinDivert
+> Written for version 1.9.2 · Windows 11 x64 · Rust, Slint and WinDivert
 
 ## 1. Principles
 

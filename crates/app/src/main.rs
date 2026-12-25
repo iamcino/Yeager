@@ -241,7 +241,7 @@ fn main() -> Result<(), slint::PlatformError> {
     };
 
     #[cfg(windows)]
-    cino_ui::windows::select_backend();
+    platform::select_backend();
     let ui = MainWindow::new()?;
     // Cino-UI wiring shared with the other apps on the kit: loads and saves
     // the Appearance choices and follows Windows' transparency, contrast

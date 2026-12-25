@@ -628,6 +628,47 @@ pub fn watch_show_requests(ui: &MainWindow, guard: &SingleInstanceGuard) {
     });
 }
 
+/// Picks what draws the window: the graphics card, or the CPU on the AMD
+/// graphics whose driver leaves such a window empty and reports no error
+/// (Radeon 740M, 760M and 780M, seen on a Ryzen 7 7840HS). Call before the
+/// first window.
+pub fn select_backend() {
+    const CHOICE: &str = "SLINT_BACKEND";
+    let cpu = std::env::var_os(CHOICE).is_none() && draws_nothing();
+    if cpu {
+        // SAFETY: Windows guards its environment block itself; only Unix
+        // needs a single thread here.
+        unsafe { std::env::set_var(CHOICE, "winit-software") };
+    }
+    cino_ui::windows::select_backend();
+    if cpu {
+        // An update starts the next Yeager, which decides for itself.
+        // SAFETY: as above.
+        unsafe { std::env::remove_var(CHOICE) };
+    }
+}
+
+/// Whether a screen of this PC runs on such graphics.
+fn draws_nothing() -> bool {
+    use windows_sys::Win32::Graphics::Gdi::{DISPLAY_DEVICE_ATTACHED_TO_DESKTOP, DISPLAY_DEVICEW, EnumDisplayDevicesW};
+    (0..)
+        .map_while(|index| {
+            let mut device = DISPLAY_DEVICEW { cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
+            // SAFETY: `device` is a local whose size is set.
+            let found = unsafe { EnumDisplayDevicesW(std::ptr::null(), index, &mut device, 0) };
+            (found != 0).then_some(device)
+        })
+        .filter(|device| device.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP != 0)
+        .any(|device| leaves_windows_empty(&String::from_utf16_lossy(&device.DeviceID)))
+}
+
+/// Phoenix and Hawk Point by PCI id; some drivers name them all "AMD Radeon(TM)
+/// Graphics".
+fn leaves_windows_empty(device: &str) -> bool {
+    let id = device.to_ascii_uppercase();
+    id.contains("VEN_1002") && ["DEV_15BF", "DEV_15C8", "DEV_1900", "DEV_1901"].iter().any(|chip| id.contains(chip))
+}
+
 /// Queries the Windows build number (e.g. 22000 for Win11 RTM, 22631 for Win11 23H2, 19045 for Win10 22H2).
 /// Returns 0 if unable to query.
 pub fn get_windows_build() -> u32 {
@@ -689,6 +730,15 @@ pub fn show_unsupported_os_dialog(build: u32) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_amd_graphics_that_draw_nothing_use_the_cpu() {
+        assert!(super::leaves_windows_empty(r"PCI\VEN_1002&DEV_15BF&SUBSYS_00000000&REV_C1"));
+        assert!(super::leaves_windows_empty(r"pci\ven_1002&dev_1900"));
+        // A Radeon 890M draws, and so does another maker's chip of that number.
+        assert!(!super::leaves_windows_empty(r"PCI\VEN_1002&DEV_150E&SUBSYS_00000000"));
+        assert!(!super::leaves_windows_empty(r"PCI\VEN_10DE&DEV_15BF"));
+    }
+
     #[test]
     fn chrome_fails_open_without_a_live_hwnd() {
         // Missing HWND (early call) and a bogus HWND (forced DWM rejection)
