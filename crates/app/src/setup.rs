@@ -359,7 +359,7 @@ mod app {
         ui.global::<Theme>().set_frosted(false);
         ui.global::<Theme>().set_compact(false);
 
-        let fresh = !config::path().exists();
+        let known = config::path().exists();
         let cfg = config::load();
         let (kind, season) = look::worn(&cfg);
         ui.set_season(season);
@@ -369,6 +369,8 @@ mod app {
         ui.global::<Material>().set_kind(kind);
         let update = !job.remove && installed().is_some();
         ui.set_keeps(update);
+        // Settings kept from an earlier install answer for their owner.
+        ui.set_start_with_windows(!known || cfg.launch_at_login);
         ui.set_version(updater::current().into());
         ui.set_remove_data(job.delete_settings);
         ui.set_state(if job.remove { SetupState::Remove } else if update { SetupState::Upgrade } else { SetupState::Start });
@@ -408,8 +410,8 @@ mod app {
                         ui.set_progress(0.0);
                         ui.set_state(if job.remove { SetupState::Removing } else { SetupState::Working });
                         let wishes = Wishes {
-                            // A first install only: later these are Yeager's own settings.
-                            first: fresh.then(|| (ui.global::<Material>().get_kind(), ui.get_start_with_windows())),
+                            // An update asks for neither: these are Yeager's own settings.
+                            first: (!job.remove && !update).then(|| (ui.global::<Material>().get_kind(), ui.get_start_with_windows())),
                             season,
                             delete_settings: ui.get_remove_data(),
                         };
