@@ -12,7 +12,6 @@ on:
   pull_request:
     paths:
       - "installer/**"
-      - "Cargo.toml"
       - ".github/workflows/installer-upgrade.yml"
   workflow_dispatch:
     inputs:
@@ -25,8 +24,25 @@ permissions:
   contents: read
 
 jobs:
+  # A new version number in setup.iss is no reason to try the installer again.
+  scope:
+    name: Did the installer change?
+    runs-on: ubuntu-latest
+    outputs:
+      installer: ${{ steps.scope.outputs.installer }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: scope
+        run: |
+          set -euo pipefail
+          python3 tools/ci_scope.py ${{ github.event_name == 'pull_request' && 'HEAD^1 HEAD' || '--all' }} | tee -a "$GITHUB_OUTPUT"
+
   upgrade:
     name: Install old, upgrade, uninstall
+    needs: scope
+    if: needs.scope.outputs.installer == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     env:

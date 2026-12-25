@@ -54,7 +54,9 @@ trong `Cargo.lock` (xem [Dung lượng](DESIGN.vi.md#4-dung-lượng)).
 2. Trong `CHANGELOG.md` và `CHANGELOG.vi.md`, chuyển phần *Unreleased* xuống dưới
    `## [x.y.z] - YYYY-MM-DD` và sửa các link so sánh. Ghi chú phát hành lấy từ hai
    mục này.
-3. Merge vào `master` và chờ `CI` đạt.
+3. Merge vào `master` khi `CI` của pull request đã đạt.
+   CI chỉ thử phần mà thay đổi có thể ảnh hưởng (`tools/ci_scope.py`). Muốn thử tất cả và
+   lấy một bản `yeager.exe` thì chạy tay ở trang Actions.
 4. Đẩy tag `v<phiên bản>`. `release.yml` sẽ build, ký và đăng. Chạy tay với
    `dry_run` để build và đóng gói mà không đăng.
 5. Chép sang GitLab: `python tools\mirror-to-gitlab.py -Push`.

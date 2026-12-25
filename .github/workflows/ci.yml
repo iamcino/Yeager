@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request makes the run before it pointless.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   # --------------------------------------------------------------- junk guard
   # Generated mass, scratch and agent handoff files must never be tracked
@@ -18,11 +23,56 @@ jobs:
   # root-level *-spec.md/*-census.md/*-notes.md/*-scratch.md/*-tmp.md
   # outside docs/) and fails on any match. Cheap: no toolchain, just
   # checkout + Python.
+  #
+  # It also works out which of the other checks the change needs. That is a
+  # step here and not a job of its own because this job is required: were it
+  # to fail elsewhere, the checks after it would be skipped, and GitHub takes
+  # a skipped check for a passed one.
   junk-guard:
     name: Junk guard
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      tests: ${{ steps.scope.outputs.tests }}
+      dns: ${{ steps.scope.outputs.dns }}
+      audit: ${{ steps.scope.outputs.audit }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: Scope fixture tests
+        run: python3 tools/test_ci_scope.py
+      - name: Which checks does this change need?
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request) args="HEAD^1 HEAD" ;;   # the merge with its base
+            push)
+              # Merging a pull request that was tested on this very tree
+              # brings nothing new.
+              tested=""
+              for head in $(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at) | .head.sha' || true); do
+                tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$head" --jq .tree.sha || true)
+                if [ "$tree" = "$(git rev-parse 'HEAD^{tree}')" ]; then tested="$head"; fi
+              done
+              if [ -n "$tested" ]; then
+                echo "Already tested as $tested"
+                args="--none"
+              elif git fetch -q --depth=1 origin "$BEFORE"; then
+                args="$BEFORE HEAD"
+              else
+                args="--all"
+              fi ;;
+            *) args="--all" ;;
+          esac
+          python3 tools/ci_scope.py $args | tee -a "$GITHUB_OUTPUT"
       - name: No tracked junk files
         run: python3 tools/junk-guard.py
       - name: Junk guard fixture tests
@@ -43,6 +93,8 @@ jobs:
         run: python3 tools/test_deps_automerge.py
       - name: Deps updater selftest
         run: python3 tools/deps_update.py --selftest
+      - name: Author guard fixture tests
+        run: python3 tools/test_assert_main_authors.py
 
   # --------------------------------------------------------------- author guard
   # Master pushes only: Agent-branch pipelines must never run this job.
@@ -68,10 +120,18 @@ jobs:
         run: python3 tools/assert_main_authors.py "${{ github.event.before }}..${{ github.event.after }}"
 
   # --------------------------------------------------------------- check
-  # Build + test equivalent of the GitLab check job.
+  # Tests the crates that changed and those built on them. The exe itself is
+  # built only when Windows has to resolve through it; release.yml builds the
+  # one that ships.
   check:
     name: Check
+    needs: junk-guard
+    if: needs.junk-guard.outputs.tests != '' || needs.junk-guard.outputs.dns == 'true'
     runs-on: windows-latest
+    env:
+      CARGO_INCREMENTAL: 0
+      # No one debugs these binaries, and the symbols take long to write.
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@v7
 
@@ -100,24 +160,26 @@ jobs:
           rustc --version
           cargo --version
 
-      - name: Author guard fixture tests
-        run: python3 tools/test_assert_main_authors.py
       - name: The build leaves out the unused word lists
         run: python3 tools/trim_icu_data.py --check
       - name: Test
-        shell: powershell
-        run: cargo test --locked --workspace
+        if: needs.junk-guard.outputs.tests != ''
+        shell: bash
+        run: cargo test --locked ${{ needs.junk-guard.outputs.tests }}
 
       - name: Build
+        if: needs.junk-guard.outputs.dns == 'true'
         shell: powershell
         run: cargo build --locked --release -p yeager
 
       - name: Windows resolves through Yeager
+        if: needs.junk-guard.outputs.dns == 'true'
         shell: powershell
         timeout-minutes: 5
         run: ./tools/check-windows-dns.ps1 -Exe target/release/yeager.exe
 
       - name: Upload yeager.exe
+        if: needs.junk-guard.outputs.dns == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: yeager-${{ github.sha }}
@@ -127,9 +189,12 @@ jobs:
   # --------------------------------------------------------------- audit
   # RustSec advisories against Cargo.lock (Cino 2026-12-16). Fails on known
   # vulnerabilities; unmaintained, unsound and yanked notices stay warnings
-  # because they sit in Slint's own tree. Runs on the daily deps PR too.
+  # because they sit in Slint's own tree. Runs when Cargo.lock changes, so on
+  # the daily deps PR.
   audit:
     name: RustSec audit
+    needs: junk-guard
+    if: needs.junk-guard.outputs.audit == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

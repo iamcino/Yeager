@@ -53,7 +53,9 @@ version in `Cargo.lock` (see [Size](DESIGN.md#4-size)).
 2. In `CHANGELOG.md` and `CHANGELOG.vi.md`, move *Unreleased* under
    `## [x.y.z] - YYYY-MM-DD` and update the compare links. The release notes come
    from these two sections.
-3. Merge to `master` and wait for `CI` to pass.
+3. Merge to `master` once `CI` has passed on the pull request.
+   CI tests only what a change can affect (`tools/ci_scope.py`); start it by
+   hand from the Actions page to test everything and get a `yeager.exe`.
 4. Push the tag `v<version>`. `release.yml` builds, signs and publishes. Run it by
    hand with `dry_run` to build and package without publishing.
 5. Mirror to GitLab: `python tools\mirror-to-gitlab.py -Push`.
