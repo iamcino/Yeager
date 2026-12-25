@@ -197,7 +197,7 @@ class WorkflowContractTests(unittest.TestCase):
 
     def test_permalink_is_signed_before_copy(self):
         """The copy must happen after signing, never from an unsigned build."""
-        sign = self.text.index("Build and sign installer")
+        sign = self.text.index("Sign release exe")
         copy = self.text.index("yeager-setup.exe", sign)
         publish = self.text.index("Publish GitHub release")
         self.assertLess(copy, publish)

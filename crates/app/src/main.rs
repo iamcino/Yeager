@@ -20,6 +20,8 @@ mod road;
 mod platform;
 #[cfg(windows)]
 mod shortcuts;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod setup;
 mod split_dns;
 mod unzip;
 mod updater;
@@ -194,15 +196,20 @@ fn load_config() -> Config {
 /// Where `bootstrap!` keeps the Appearance choices: `%APPDATA%\Yeager\appearance.ini`.
 const APP_ID: &str = "Yeager";
 
+/// Gives Windows back what Yeager changed: TCP, DNS and the logon task.
+fn put_windows_back() {
+    load_config(); // so the user's own DNS server is recognised
+    let _ = erwin::restore();
+    let _ = erwin::latency::restore();
+    hange::clean_up_leftovers();
+    let _ = erwin::set_launch_at_login(false, &Default::default());
+}
+
 fn main() -> Result<(), slint::PlatformError> {
-    // Run by the uninstaller after it has closed the app: put back what Yeager
+    // Run by an uninstaller from before 2.0 after it has closed the app: put back what Yeager
     // changed in Windows (TCP, DNS, the logon task) and exit without a window.
     if std::env::args().any(|a| a == "--cleanup") {
-        load_config(); // so the user's own DNS server is recognised
-        let _ = erwin::restore();
-        let _ = erwin::latency::restore();
-        hange::clean_up_leftovers();
-        let _ = erwin::set_launch_at_login(false, &Default::default());
+        put_windows_back();
         return Ok(());
     }
 
@@ -220,14 +227,19 @@ fn main() -> Result<(), slint::PlatformError> {
         if build > 0 && build < 20348 {
             // Safety: if the user upgraded to a version requiring Win11 while having
             // active configurations or backups from a previous Yeager run, restore them cleanly.
-            load_config();
-            let _ = erwin::restore();
-            let _ = erwin::latency::restore();
-            hange::clean_up_leftovers();
-            let _ = erwin::set_launch_at_login(false, &Default::default());
-
+            put_windows_back();
             platform::show_unsupported_os_dialog(build);
             return Ok(());
+        }
+    }
+
+    // The setup and the uninstaller are this exe too.
+    #[cfg(windows)]
+    {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        let name = std::env::current_exe().ok().and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned()));
+        if let Some(job) = setup::asked(&name.unwrap_or_default(), &args) {
+            std::process::exit(setup::run(job));
         }
     }
 
@@ -253,7 +265,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let cfg = Rc::new(RefCell::new(load_config()));
     UI_CFG.with(|c| *c.borrow_mut() = Some(cfg.clone()));
     look::bind(&ui, &cfg);
-    road::bind(&ui);
+    road::bind(&ui.global::<RouteArt>());
     let _drops = cino_ui::bind_drops!(ui, Drops);
     let size = cfg.borrow().window_size;
     if let Some([width, height]) = size {
@@ -276,6 +288,8 @@ fn main() -> Result<(), slint::PlatformError> {
     let tray = platform::setup(&ui);
     #[cfg(windows)]
     platform::watch_show_requests(&ui, &instance_guard);
+    #[cfg(windows)]
+    platform::watch_quit_requests();
     #[cfg(windows)]
     let has_tray = tray.is_some();
     #[cfg(not(windows))]
@@ -1394,11 +1408,24 @@ fn main() -> Result<(), slint::PlatformError> {
             if version.is_empty() {
                 return;
             }
+            ui.set_update_progress(0.0);
+            ui.set_update_size("".into());
             ui.set_update_dialog(2);
             ui.set_update_busy(true);
             ui.set_log(t!("Đang tải Yeager {version}…", "Downloading Yeager {version}…").into());
             let restart = restart.clone();
-            spawn(w.clone(), move || updater::download_and_install(&version), move |ui, res| {
+            let told = w.clone();
+            let on = move |done: usize, all: usize| {
+                let _ = told.upgrade_in_event_loop(move |ui| {
+                    let mb = |bytes: usize| {
+                        let text = format!("{:.1}", bytes as f64 / 1e6);
+                        if ui.get_english() { text } else { text.replace('.', ",") }
+                    };
+                    ui.set_update_progress(done as f32 / all.max(1) as f32);
+                    ui.set_update_size(format!("{} / {} MB", mb(done), mb(all)).into());
+                });
+            };
+            spawn(w.clone(), move || updater::download_and_install(&version, &on), move |ui, res| {
                 ui.set_update_busy(false);
                 match res {
                     Ok(path) => {

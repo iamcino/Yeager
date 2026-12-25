@@ -1,0 +1,416 @@
+// Installing, updating and removing, told on Home's own map. The wing carries
+// the connection along the road: where it has passed, the signpost, the gate and
+// the lanes stand up, and at the end it waits at the wall, ready to fly. An
+// update sends it down the same road again while the town stays; removing sends
+// it back, and everything it brought goes with it.
+
+import { Theme, Lang, AppearanceEvents, Material, MaterialGround, MaterialChoice, FocusRing, InputModality, Motion, Curves, PillButton, Checkbox, LinkText, TitleBar, WindowShell, WindowFrame, SetupState } from "@cino-ui";
+import { Art, RouteArt, Wing, Snow } from "home.slint";
+export { SetupState }
+
+// Something the wing brings: it comes to its place the way its material would.
+component Brought inherits Rectangle {
+    in property <image> art;
+    in property <bool> here;
+    in property <length> left;
+    in property <length> top;
+    in property <length> wide;
+    in property <length> high;
+    property <float> t: root.here ? 1 : 0;
+    // Paper unfolds and wool springs up from the foot; what is hard is set down.
+    property <bool> grows: Material.paper || Material.christmas;
+    property <bool> stays: Material.ink-kind || Material.glass;
+    animate t {
+        duration: Motion.reduced ? 0ms : Material.ink-kind ? 620ms : root.grows ? 460ms : 300ms;
+        easing: root.grows && root.here ? ease-out-back : Curves.decelerate;
+    }
+    x: root.left;
+    y: root.top;
+    width: root.wide;
+    height: root.high;
+    visible: root.t > 0.001;
+    Image {
+        x: 0px;
+        y: root.grows ? parent.height * (1 - root.t) : root.stays ? 0px : -22px * (1 - root.t);
+        width: parent.width;
+        height: root.grows ? parent.height * root.t : parent.height;
+        image-fit: fill;
+        source: root.art;
+        opacity: clamp(root.t * 1.6, 0, 1);
+    }
+}
+
+// The map with nothing to click.
+export component Journey inherits Rectangle {
+    in property <SetupState> state;
+    // 0 to 1, the real share of the work.
+    in property <float> progress;
+    // The app is here already: the town stays while the wing flies again.
+    in property <bool> keeps;
+    // How far the wing is; the words wait for it.
+    out property <float> way: root.goal;
+    property <float> goal: root.state == SetupState.start ? 0
+        : root.state == SetupState.upgrade || root.state == SetupState.done || root.state == SetupState.remove ? 1
+        : root.state == SetupState.working ? root.progress
+        : root.state == SetupState.removing ? 1 - root.progress
+        : root.state == SetupState.failed && root.keeps ? 1 : 0;
+    // The setup works faster than the eye follows; a download does not.
+    in property <duration> pace: 420ms;
+    animate way { duration: Motion.reduced ? 0ms : root.pace; easing: ease-out; }
+    property <bool> travels: root.state != SetupState.start && root.state != SetupState.removed && !(root.state == SetupState.failed && !root.keeps);
+    property <[image]> layers: RouteArt.draw(Art.at, Art.dark, 1px / 1phx);
+    // The road runs straight from the PC to the closed gate of the wall.
+    property <length> tip-x: 280.7px + 302.8px * root.way;
+    property <length> tip-y: 434.9px - 174.8px * root.way;
+    accessible-role: none;
+
+    Image { x: 0px; y: 0px; width: 880px; height: 620px; source: root.layers[0]; }
+    Brought { art: root.layers[1]; left: 470px; top: 262px; wide: 100px; high: 60px; here: root.keeps || root.way > 0.72; }
+    Path {
+        width: 880px;
+        height: 580px;
+        viewbox-width: 880;
+        viewbox-height: 580;
+        commands: "M 280.7 434.9 l 0.1 0 M 288.3 430.5 l 0.1 0 M 295.8 426.2 l 0.1 0 M 303.4 421.8 l 0.1 0 M 311.0 417.4 l 0.1 0 M 318.6 413.0 l 0.1 0 M 326.1 408.7 l 0.1 0 M 333.7 404.3 l 0.1 0 M 341.3 399.9 l 0.1 0 M 348.8 395.6 l 0.1 0 M 356.4 391.2 l 0.1 0 M 364.0 386.8 l 0.1 0 M 371.5 382.5 l 0.1 0 M 379.1 378.1 l 0.1 0 M 386.7 373.7 l 0.1 0 M 394.2 369.4 l 0.1 0 M 401.8 365.0 l 0.1 0 M 409.4 360.6 l 0.1 0 M 417.0 356.2 l 0.1 0 M 424.5 351.9 l 0.1 0 M 432.1 347.5 l 0.1 0 M 439.7 343.1 l 0.1 0 M 447.2 338.8 l 0.1 0 M 454.8 334.4 l 0.1 0 M 462.4 330.0 l 0.1 0 M 469.9 325.6 l 0.1 0 M 477.5 321.3 l 0.1 0 M 485.1 316.9 l 0.1 0 M 492.7 312.5 l 0.1 0 M 500.2 308.2 l 0.1 0 M 507.8 303.8 l 0.1 0 M 515.4 299.4 l 0.1 0 M 522.9 295.1 l 0.1 0 M 530.5 290.7 l 0.1 0 M 538.1 286.3 l 0.1 0 M 545.6 282.0 l 0.1 0 M 553.2 277.6 l 0.1 0 M 560.8 273.2 l 0.1 0 M 568.4 268.8 l 0.1 0 M 575.9 264.5 l 0.1 0 M 583.5 260.1 l 0.1 0";
+        stroke: Material.ink2;
+        stroke-width: 3.6px;
+        stroke-line-cap: round;
+    }
+    Image { x: 690px; y: 60px; width: 130px; height: 165px; source: root.layers[2]; }
+    Image { x: 195px; y: 5px; width: 535px; height: 510px; source: root.layers[3]; }
+    if root.travels && root.way > 0.004: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.tip-x;
+        height: 580px;
+        clip: true;
+        Path {
+            x: 0px;
+            y: 0px;
+            width: 880px;
+            height: 580px;
+            viewbox-width: 880;
+            viewbox-height: 580;
+            commands: "M 280.7 434.9 L 583.5 260.1";
+            stroke: Material.words;
+            stroke-width: 3.6px;
+            stroke-line-cap: round;
+        }
+    }
+    Brought { art: RouteArt.gate(Art.at, Art.dark, 1px / 1phx, 4); left: 355px; top: 230px; wide: 185px; high: 215px; here: root.keeps || root.way > 0.42; }
+    Brought { art: RouteArt.sign(Art.at, Art.dark, 1px / 1phx, -1); left: 235px; top: 262px; wide: 110px; high: 150px; here: root.keeps || root.way > 0.12; }
+    Image { x: 190px; y: 345px; width: 135px; height: 165px; source: root.layers[4]; }
+    if Material.christmas: Image { x: 262px; y: 4px; width: 140px; height: 62px; source: @image-url("scene/sleigh.svg"); }
+    if Material.tet: Image { x: 366px; y: 4px; width: 140px; height: 62px; source: @image-url("scene/swallows.svg"); }
+    if Material.christmas || Material.tet: Snow { petals: Material.tet; x: 0px; y: 0px; width: 880px; height: 580px; on: root.state == SetupState.done; }
+    // It hangs over the road, its shadow of ink or glaze left to the materials.
+    wing := Rectangle {
+        property <float> seen: root.travels ? 1 : 0;
+        animate seen { duration: Motion.reduced ? 0ms : 260ms; }
+        width: 124px;
+        height: 124px;
+        // At the end it stands where Home keeps it.
+        x: root.tip-x - 62px - 49.5px * root.way;
+        y: root.tip-y - 62px - 44px + 33.9px * root.way;
+        opacity: self.seen;
+        visible: self.seen > 0.001;
+        transform-rotation: 14deg;
+        Wing { width: 100%; height: 100%; image-fit: fill; }
+    }
+}
+
+// The looks in one short row, clear of the map, with the name of the one worn.
+component Looks inherits Rectangle {
+    in property <[MaterialChoice]> choices;
+    in property <int> current;
+    callback chosen(int);
+    function pick(i: int) {
+        if (i < 0 || i >= root.choices.length || i == root.current) { return; }
+        root.chosen(i);
+        Material.touched(4);
+    }
+    width: root.choices.length * 34px;
+    height: name.preferred-height + 38px;
+    accessible-role: radio-group;
+    accessible-label: Lang.t("Chất liệu", "Material");
+    name := Text {
+        x: 0px;
+        y: 0px;
+        text: root.choices[root.current].name;
+        font-size: Theme.fs-sub;
+        font-weight: 500;
+        color: Material.ink2;
+    }
+    fs := FocusScope {
+        x: 0px;
+        y: root.height - 34px;
+        width: parent.width;
+        height: 34px;
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow || event.text == Key.UpArrow) { InputModality.tab(); root.pick(root.current - 1); return accept; }
+            if (event.text == Key.RightArrow || event.text == Key.DownArrow) { InputModality.tab(); root.pick(root.current + 1); return accept; }
+            reject
+        }
+        focus-gained(reason) => { if (reason == FocusReason.tab-navigation) { InputModality.tab(); } }
+    }
+    for c[i] in root.choices: Rectangle {
+        property <bool> on: i == root.current;
+        x: i * 34px - 3px;
+        y: root.height - 34px;
+        width: 34px;
+        height: 34px;
+        accessible-role: radio-button;
+        accessible-label: c.name;
+        accessible-checked: self.on;
+        accessible-action-default => { root.pick(i); }
+        Image {
+            property <length> side: self.parent-on ? 28px : over.has-hover ? 26px : 22px;
+            property <bool> parent-on: i == root.current;
+            animate side { duration: Motion.base; easing: Curves.decelerate; }
+            width: self.side;
+            height: self.side;
+            source: c.art;
+            opacity: self.parent-on || over.has-hover ? 1 : 0.7;
+        }
+        // Which one is worn is told by a mark as well, not by size alone.
+        if i == root.current: Rectangle { y: parent.height - 2px; width: 14px; height: 2px; border-radius: 1px; background: Material.words; }
+        over := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { InputModality.pointer(); fs.focus(); root.pick(i); }
+        }
+    }
+    FocusRing { focused: fs.has-focus && InputModality.keyboard; radius: Material.r-small; x: -5px; y: root.height - 36px; width: parent.width + 4px; height: 40px; }
+}
+
+// What is said beside it, and the one button.
+export component SetupView inherits Rectangle {
+    in property <SetupState> state;
+    in property <float> progress;
+    in property <bool> keeps;
+    in property <string> version;
+    // The size of a download, or why it failed.
+    in property <string> note;
+    in property <string> error;
+    in-out property <bool> option-on: true;
+    in-out property <bool> remove-data: false;
+    in property <[MaterialChoice]> choices;
+    in-out property <int> choice;
+    // In Yeager itself an update can wait.
+    in property <bool> inside: false;
+    callback chosen(int);
+    callback go();
+    callback leave();
+    callback read-notes();
+    callback read-license();
+    callback open-downloads();
+
+    property <bool> arrived: root.state != SetupState.done || trip.way > 0.995;
+    property <bool> gone: root.state != SetupState.removed || trip.way < 0.005;
+    property <SetupState> said: !root.arrived ? SetupState.working : !root.gone ? SetupState.removing : root.state;
+    property <bool> busy: root.said == SetupState.working || root.said == SetupState.removing;
+    property <float> em: Theme.fs-body / 14px;
+    property <string> title: root.said == SetupState.start ? "Yeager"
+        : root.said == SetupState.upgrade ? Lang.t("Bản ", "Version ") + root.version
+        : root.said == SetupState.working ? (root.keeps ? Lang.t("Đang cập nhật", "Updating") : Lang.t("Đang cài", "Installing"))
+        : root.said == SetupState.done ? (root.keeps ? Lang.t("Đã lên ", "Now on ") + root.version : Lang.t("Sẵn sàng", "Ready"))
+        : root.said == SetupState.failed ? (root.keeps ? Lang.t("Chưa cập nhật được", "Not updated") : Lang.t("Chưa cài được", "Not installed"))
+        : root.said == SetupState.remove ? Lang.t("Gỡ Yeager?", "Remove Yeager?")
+        : root.said == SetupState.removing ? Lang.t("Đang gỡ", "Removing") : Lang.t("Đã gỡ", "Removed");
+    property <string> detail: root.said == SetupState.start ? Lang.t("Internet mượt và thoáng hơn trên Windows 11", "A smoother, more open Internet on Windows 11")
+        : root.said == SetupState.upgrade ? (root.inside ? Lang.t("Yeager khởi động lại khi xong. Cài đặt giữ nguyên.", "Yeager restarts when it is done. Your settings stay.") : Lang.t("Cài đặt của bạn giữ nguyên", "Your settings stay as they are"))
+        : root.busy ? (root.note != "" ? root.note : round((root.said == SetupState.removing ? 1 - trip.way : trip.way) * 100) + "%")
+        : root.said == SetupState.done ? (root.keeps ? "" : Lang.t("Mở lên là kết nối bay qua chỗ mạng chen vào", "Open it and connections fly over network interference"))
+        : root.said == SetupState.failed ? root.error
+        : Lang.t("Mạng của Windows trở lại như trước khi cài", "Windows' network goes back to how it was before");
+    property <string> action: root.said == SetupState.start ? Lang.t("Cài đặt", "Install")
+        : root.said == SetupState.upgrade ? Lang.t("Cập nhật", "Update")
+        : root.said == SetupState.done ? Lang.t("Mở Yeager", "Open Yeager")
+        : root.said == SetupState.failed ? Lang.t("Thử lại", "Try again")
+        : root.said == SetupState.remove ? Lang.t("Gỡ", "Remove")
+        : root.said == SetupState.removed ? Lang.t("Đóng", "Close") : "";
+
+    trip := Journey {
+        // As Home places it, so that Yeager opens on the same picture.
+        x: max(min(root.width - 880px, 40px), (root.width - 880px) * 0.5);
+        y: max(min(root.height - 580px, 20px), (root.height - 580px) * 0.6, -10px) - 10px;
+        width: 880px;
+        height: 580px;
+        state: root.state;
+        progress: root.progress;
+        keeps: root.keeps;
+        pace: root.inside ? 420ms : 1600ms;
+    }
+    VerticalLayout {
+        x: 28px;
+        y: 14px;
+        width: 205px * root.em;
+        height: self.preferred-height;
+        spacing: 6px;
+        Text {
+            text: root.title;
+            font-size: (self.text.character-count > 9 ? 28px : 40px) * root.em;
+            font-weight: 500;
+            letter-spacing: -0.03 * self.font-size;
+            color: Material.ink;
+            wrap: word-wrap;
+            accessible-role: text;
+            accessible-label: self.text + ". " + root.detail;
+            accessible-live-region: polite;
+        }
+        if root.detail != "": Text {
+            text: root.detail;
+            font-size: Theme.fs-body;
+            line-height-factor: Theme.lh-body;
+            color: Material.ink2;
+            wrap: word-wrap;
+        }
+        if root.said == SetupState.start: Checkbox {
+            text: Lang.t("Chạy cùng Windows", "Start with Windows");
+            checked <=> root.option-on;
+        }
+        if root.said == SetupState.remove: Checkbox {
+            text: Lang.t("Xoá cả cài đặt", "Delete my settings too");
+            checked <=> root.remove-data;
+        }
+        if root.action != "": Rectangle { height: 2px; }
+        if root.action != "": HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            PillButton {
+                text: root.action;
+                primary: true;
+                init => { self.take-focus(); }
+                clicked => { root.go(); }
+            }
+            if root.inside && !root.busy: PillButton {
+                text: Lang.t("Để sau", "Later");
+                clicked => { root.leave(); }
+            }
+        }
+        if root.said == SetupState.start || root.said == SetupState.upgrade || (root.inside && root.said == SetupState.failed): HorizontalLayout {
+            alignment: start;
+            padding-top: 4px;
+            spacing: 14px;
+            LinkText {
+                text: root.said == SetupState.start ? Lang.t("Giấy phép", "License") : root.said == SetupState.failed ? Lang.t("Trang tải về", "Download page") : Lang.t("Có gì mới", "What's new");
+                font-size: Theme.fs-sub;
+                clicked => { if (root.said == SetupState.start) { root.read-license(); } else if (root.said == SetupState.failed) { root.open-downloads(); } else { root.read-notes(); } }
+            }
+            // Yeager itself has this on its Appearance page.
+            if !root.inside && root.said == SetupState.start: LinkText {
+                text: Lang.t("English", "Tiếng Việt");
+                font-size: Theme.fs-sub;
+                clicked => {
+                    AppearanceEvents.auto-language = false;
+                    Lang.english = !Lang.english;
+                    AppearanceEvents.changed();
+                }
+            }
+        }
+    }
+    // Which look Yeager opens with.
+    if root.choices.length > 0 && root.said == SetupState.start: Looks {
+        x: 28px;
+        y: parent.height - self.height - 14px;
+        choices: root.choices;
+        current: root.choice;
+        chosen(i) => { root.chosen(i); }
+    }
+}
+
+export component SetupWindow inherits Window {
+    title: Lang.t("Cài đặt Yeager", "Yeager Setup");
+    icon: @image-url("../../../assets/icons/yeager.png");
+    no-frame: true;
+    default-font-family: Theme.font;
+    background: transparent;
+    width: 920px;
+    height: 640px;
+    in property <WindowFrame> frame: {
+        active: true, resizable: false, minimize: true, maximize: false,
+        radius: Theme.r-window, caption-height: 40px, button-width: 46px, button-height: 40px,
+    };
+    in property <SetupState> state;
+    in property <float> progress;
+    in property <bool> keeps;
+    in property <string> version;
+    in property <string> error;
+    in-out property <bool> start-with-windows: true;
+    in-out property <bool> remove-data: false;
+    // The material of the season on offer, 4 Christmas or 5 Tết, or 0.
+    in property <int> season;
+    callback pick(int);
+    callback go();
+    // The code the program ends with.
+    callback told(int);
+    callback language-changed();
+    property <bool> english: Lang.english;
+    changed english => { root.language-changed(); }
+    callback close-window();
+    callback minimize-window();
+    callback drag-window();
+    callback read-notes();
+    callback read-license();
+    property <bool> busy: root.state == SetupState.working || root.state == SetupState.removing;
+    property <[MaterialChoice]> lasting: [{ name: Material.names[0], art: Art.wings[0] }, { name: Material.names[1], art: Art.wings[1] }, { name: Material.names[2], art: Art.wings[2] }, { name: Material.names[3], art: Art.wings[3] }, { name: Material.cinder-name, art: Art.wings[6] }];
+
+    WindowShell {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        frame: root.frame;
+        MaterialGround { width: 100%; height: 100%; foot: 0px; }
+        if Material.tet && Theme.dark: Rectangle { width: 100%; height: 100%; background: #0a0504.with-alpha(0.62); }
+        FocusScope {
+            y: root.frame.caption-height;
+            width: parent.width;
+            height: parent.height - root.frame.caption-height;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            key-pressed(event) => {
+                if (event.text == Key.Escape && !root.busy) { root.close-window(); return accept; }
+                reject
+            }
+            SetupView {
+                width: 100%;
+                height: 100%;
+                state: root.state;
+                progress: root.progress;
+                keeps: root.keeps;
+                version: root.version;
+                error: root.error;
+                option-on <=> root.start-with-windows;
+                remove-data <=> root.remove-data;
+                choices: root.season > 3 ? [root.lasting[0], root.lasting[1], root.lasting[2], root.lasting[3], root.lasting[4], { name: Material.season-name, art: Art.wings[root.season] }] : root.lasting;
+                choice: Material.kind == 6 ? 4 : Material.kind > 3 ? 5 : Material.kind;
+                chosen(i) => { root.pick(i == 5 ? root.season : i == 4 ? 6 : i); }
+                go => { root.go(); }
+                read-notes => { root.read-notes(); }
+                read-license => { root.read-license(); }
+            }
+        }
+        TitleBar {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            frame: root.frame;
+            show-maximize: false;
+            title: "";
+            close => { root.close-window(); }
+            minimize => { root.minimize-window(); }
+            drag => { root.drag-window(); }
+        }
+        Wing { small: true; x: Theme.sp-6; y: (root.frame.caption-height - self.height) / 2; width: 20px; height: 20px; }
+        Text {
+            x: Theme.sp-6 + 28px;
+            y: 0px;
+            height: root.frame.caption-height;
+            text: "Yeager";
+            font-size: Theme.fs-body;
+            font-weight: 600;
+            color: root.frame.active ? Material.ink : Material.ink2;
+            vertical-alignment: center;
+        }
+    }
+}

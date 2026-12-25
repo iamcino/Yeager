@@ -13,8 +13,8 @@ nguyên: `rc.exe` của Windows SDK, hoặc `windres` nếu dùng toolchain GNU.
 ```powershell
 python build.py                  # build và chép ứng dụng ra dist\yeager.exe
 cargo test --workspace           # cần cửa sổ dòng lệnh có quyền quản trị
+copy dist\yeager.exe dist\yeager-setup.exe   # mang tên này thì là bộ cài
 cargo build --release -p levi    # levi.exe, engine không cần giao diện
-iscc installer\setup.iss         # dist\Yeager-Setup-<phiên bản>.exe, cần Inno Setup 6
 ```
 
 Trên Linux, `cargo check --target x86_64-pc-windows-gnu` kiểm tra kiểu cho bản
@@ -50,8 +50,8 @@ trong `Cargo.lock` (xem [Dung lượng](DESIGN.vi.md#4-dung-lượng)).
 
 ## Phát hành
 
-1. Đặt phiên bản trong `Cargo.toml` (`[workspace.package]`) và
-   `installer/setup.iss` (`AppVersion`), rồi cập nhật `Cargo.lock`.
+1. Đặt phiên bản trong `Cargo.toml` (`[workspace.package]`) rồi cập
+   nhật `Cargo.lock`.
 2. Trong `CHANGELOG.md` và `CHANGELOG.vi.md`, chuyển phần *Unreleased* xuống dưới
    `## [x.y.z] - YYYY-MM-DD` và sửa các link so sánh. Ghi chú phát hành lấy từ hai
    mục này.
@@ -66,7 +66,7 @@ Mỗi bản phát hành có các file sau:
 
 | File | Dùng để |
 |---|---|
-| `Yeager-Setup-<phiên bản>.exe` | Bộ cài |
+| `Yeager-Setup-<phiên bản>.exe` | Bộ cài: chính là file `yeager.exe`, mang tên này thì nó tự cài |
 | `yeager-setup.exe` | Chính bộ cài đó dưới một tên không đổi, cho các link tới bản mới nhất |
 | `Yeager-<phiên bản>-portable-x64.zip` | Chạy không cần cài |
 | `yeager.exe` | Trình cập nhật trong ứng dụng |

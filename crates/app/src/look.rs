@@ -37,9 +37,16 @@ fn kind(cfg: &Config, season: i32) -> i32 {
     if wanted { season } else { cfg.material.map(i32::from).filter(|m| lasting(*m)).unwrap_or(0) }
 }
 
+/// The material for these settings and the season on offer today, or 0.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn worn(cfg: &Config) -> (i32, i32) {
+    let season = season(today());
+    (kind(cfg, season), season)
+}
+
 /// Records a pick from the Appearance page. It says nothing about the other
 /// season, and one made out of season nothing about either.
-fn pick(cfg: &mut Config, picked: i32, season: i32) {
+pub fn pick(cfg: &mut Config, picked: i32, season: i32) {
     match season {
         CHRISTMAS => cfg.festive = picked == CHRISTMAS,
         TET => cfg.tet = picked == TET,

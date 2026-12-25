@@ -2,10 +2,10 @@
 //! Slint the drawings would be drawn again on every frame that moves them
 //! (its cache is smaller than one of them), which is slow without a GPU.
 
-use crate::{MainWindow, RouteArt};
+use crate::RouteArt;
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg;
-use slint::{Global, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer};
+use slint::{Image, ModelRc, Rgba8Pixel, SharedPixelBuffer};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -116,11 +116,11 @@ fn outlines(kind: usize) -> Vec<Shape> {
 
 /// Draws the layers for whoever asks through `RouteArt.draw`. Call once, before
 /// the window shows.
-pub fn bind(ui: &MainWindow) {
+pub fn bind(art: &RouteArt) {
     let last = RefCell::new(None);
     let shapes: Rc<RefCell<Vec<Shape>>> = Rc::default();
     let drawn_shapes = shapes.clone();
-    RouteArt::get(ui).on_draw(move |kind, dark, scale| {
+    art.on_draw(move |kind, dark, scale| {
         let key = (kind.clamp(0, 6) as usize, dark, scale.clamp(0.5, 4.0));
         let mut last = last.borrow_mut();
         if let Some((_, layers)) = last.as_ref().filter(|(k, _)| *k == key) {
@@ -137,12 +137,12 @@ pub fn bind(ui: &MainWindow) {
         *last = Some((key, ModelRc::clone(&layers)));
         layers
     });
-    RouteArt::get(ui).on_under(move |_, x, y, slack| {
+    art.on_under(move |_, x, y, slack| {
         let shapes = shapes.borrow();
         shapes.iter().find(|s| s.covers(x, y, slack)).map_or(-1, |s| s.station)
     });
-    RouteArt::get(ui).on_sign(one_of(SIGN, |svg, server, dark| logo(server, dark).map_or_else(|| svg.into(), |l| signed(svg, l))));
-    RouteArt::get(ui).on_gate(one_of(GATE, |svg, level, _| barred(svg, level)));
+    art.on_sign(one_of(SIGN, |svg, server, dark| logo(server, dark).map_or_else(|| svg.into(), |l| signed(svg, l))));
+    art.on_gate(one_of(GATE, |svg, level, _| barred(svg, level)));
 }
 
 /// Draws a layer that changes with a setting, and keeps the last one.

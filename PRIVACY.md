@@ -19,7 +19,9 @@ There is no account, telemetry, analytics, crash reporting or advertising.
 | Unpacked network driver | Windows temporary folder |
 | Launch-at-login task (if enabled) | Windows Task Scheduler, task `Yeager` |
 
-Uninstalling Yeager removes all of these.
+Uninstalling Yeager puts Windows' TCP and DNS settings back and removes the
+launch-at-login task. Your settings stay for a later install, unless you tick
+"Delete my settings too" while uninstalling.
 
 ## Connections Yeager makes
 
@@ -110,7 +112,9 @@ cáo lỗi tự động và không quảng cáo.
 | Driver mạng đã giải nén | Thư mục tạm của Windows |
 | Tác vụ khởi động cùng Windows (nếu bật) | Task Scheduler, tác vụ `Yeager` |
 
-Gỡ cài đặt Yeager sẽ xoá toàn bộ những mục trên.
+Khi gỡ, Yeager trả lại thiết lập TCP và DNS cho Windows và xoá tác vụ khởi động
+cùng Windows. Cài đặt của bạn được giữ cho lần cài sau, trừ khi bạn đánh dấu ô
+xoá cài đặt lúc gỡ.
 
 ### Các kết nối Yeager tạo ra
 

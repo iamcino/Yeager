@@ -8,7 +8,7 @@
   tests      flags for `cargo test`: the changed crates and those built on them
   dns        true: build the exe and let Windows resolve through it
   audit      true: the locked dependencies changed
-  installer  true: the installer script changed
+  installer  true: what installs, updates or removes Yeager changed
 
 A new version number alone needs none of them. A new library needs the crates
 that have it in them: Cino-UI and Slint are the window's alone. Anything this file
@@ -31,16 +31,16 @@ BUILT_ON = {
 EVERYTHING = re.compile(r"(Cargo\.(toml|lock)|rust-toolchain\.toml|\.cargo/.*|crates/icu-segmenter-data/.*"
                         r"|tools/(trim_icu_data|ci_scope)\.py|\.github/workflows/ci\.yml)")
 # Built into the program from outside its crate.
-EMBEDDED = {"LICENSE": "app", "assets/icons/": "app", "assets/dns/": "app", "assets/links/": "app", "assets/engine/": "levi"}
+EMBEDDED = {"LICENSE": "app", "THIRD-PARTY-NOTICES.md": "app", "licenses/": "app", "assets/icons/": "app", "assets/dns/": "app", "assets/links/": "app", "assets/engine/": "levi"}
 # Never compiled. The scripts in tools/ have their own tests, which always run.
-INERT = re.compile(r"(.*\.md|docs/.*|licenses/.*|assets/(screenshots|logo)/.*|tools/.*|installer/.*|build\.py"
+INERT = re.compile(r"(.*\.md|docs/.*|assets/(screenshots|logo)/.*|tools/.*|build\.py"
                    r"|\.git(ignore|hooks/.*|lab-ci\.yml)|\.github/.*)")
 # The parts of the app that have no say in how names are resolved.
-NO_DNS = re.compile(r"crates/(app/(ui/.*|tests/.*|Cargo\.toml|build\.rs|src/(look|road|shortcuts|license)\.rs)|levi/.*|shots/.*)|LICENSE|assets/.*")
+NO_DNS = re.compile(r"crates/(app/(ui/.*|tests/.*|Cargo\.toml|build\.rs|src/(look|road|setup|shortcuts|license)\.rs)|levi/.*|shots/.*)|LICENSE|THIRD-PARTY-NOTICES\.md|licenses/.*|assets/.*")
 # The crates that do the resolving, by package.
 RESOLVES = {"common", "erwin", "hange"}
 DNS_CHECK = "tools/check-windows-dns.ps1"
-INSTALLER = re.compile(r"installer/.*|\.github/workflows/installer-upgrade\.yml")
+INSTALLER = re.compile(r"crates/app/src/(setup|shortcuts|updater)\.rs|tools/check-windows-setup\.ps1|\.github/workflows/installer-upgrade\.yml")
 
 
 def without_version(path, text):
@@ -52,8 +52,6 @@ def without_version(path, text):
     if path == "Cargo.lock":   # the workspace's own crates have no source
         return "[[package]]".join(part if "\nsource = " in part else re.sub(r'(?m)^version = "[^"]*"', "", part)
                                   for part in text.split("[[package]]"))
-    if path == "installer/setup.iss":
-        return re.sub(r'(?m)(/DAppVersion=|#define AppVersion ")[0-9][^\s"]*', r"\1", text)
     return text
 
 
@@ -128,7 +126,7 @@ def changed(base, head):
     paths = [p for p in git("diff", "--name-only", "--no-renames", "-z", base, head).split("\0") if p]
 
     def same(path):
-        if path not in ("Cargo.toml", "Cargo.lock", "installer/setup.iss"):
+        if path not in ("Cargo.toml", "Cargo.lock"):
             return False
         try:
             old, new = (git("show", f"{rev}:{path}") for rev in (base, head))

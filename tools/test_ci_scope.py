@@ -64,20 +64,20 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual((need(path)["tests"], need(path)["dns"]), ("--workspace", True), path)
 
     def test_the_installer(self):
-        self.assertEqual(need("installer/setup.iss"), {"tests": "", "dns": False, "audit": False, "installer": True})
+        self.assertEqual(need("tools/check-windows-setup.ps1"), {"tests": "", "dns": False, "audit": False, "installer": True})
+        self.assertEqual(need("crates/app/src/setup.rs"), {"tests": "-p yeager -p yeager-shots", "dns": False, "audit": False, "installer": True})
 
     def test_a_version_number_is_no_change(self):
         for path, line in (
             ("Cargo.toml", '[workspace.package]\nversion = "{}"\nedition = "2024"\n\n[workspace.dependencies]\nserde = {{ version = "1.0" }}\n'),
             ("Cargo.lock", 'version = 4\n\n[[package]]\nname = "yeager"\nversion = "{}"\n\n[[package]]\nname = "zip"\nversion = "2.0"\nsource = "registry"\n'),
-            ("installer/setup.iss", ';   iscc /DAppVersion={0} installer\\setup.iss\n  #define AppVersion "{0}"\nAppId=1\n'),
         ):
             one, two = (ci_scope.without_version(path, line.format(v)) for v in ("1.9.1", "1.10.0"))
             self.assertEqual(one, two, path)
         for path, old, new in (
-            ("Cargo.toml", "features = []", 'features = ["std"]'), ("Cargo.lock", 'version = "2.0"', 'version = "2.1"'), ("installer/setup.iss", "AppId=1", "AppId=2")):
+            ("Cargo.toml", "features = []", 'features = ["std"]'), ("Cargo.lock", 'version = "2.0"', 'version = "2.1"')):
             text = {"Cargo.toml": '[workspace.package]\nversion = "1.9.1"\n[workspace.dependencies]\nserde = { version = "1.0", features = [] }\n',
-                    "Cargo.lock": '[[package]]\nname = "zip"\nversion = "2.0"\nsource = "registry"\n', "installer/setup.iss": "AppId=1\n"}[path]
+                    "Cargo.lock": '[[package]]\nname = "zip"\nversion = "2.0"\nsource = "registry"\n'}[path]
             self.assertNotEqual(ci_scope.without_version(path, text), ci_scope.without_version(path, text.replace(old, new)), path)
 
     def test_what_is_built_in_from_outside_is_known(self):

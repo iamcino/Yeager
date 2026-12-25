@@ -124,49 +124,19 @@ jobs:
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "ZIPNAME=$zipName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      # The installer wraps the signed yeager.exe from dist\, is signed with
-      # the same certificate (sign.py checks the pinned thumbprint), and
-      # SHA256SUMS.txt is written again so it lists the installer too.
+      # The setup is the signed yeager.exe under another name: it installs
+      # itself. `yeager-setup.exe` is the same once more under a name that never
+      # changes, so releases/latest/download/yeager-setup.exe keeps working.
       # The updater takes yeager.exe out of the zip and checks it by the yeager.exe line.
-      - name: Build and sign installer
+      - name: Name the setup
         shell: powershell
-        env:
-          CODESIGN_PFX_BASE64: ${{ secrets.CODESIGN_PFX_BASE64 }}
-          CODESIGN_PFX_PASSWORD: ${{ secrets.CODESIGN_PFX_PASSWORD }}
         run: |
-          $ErrorActionPreference = 'Continue'
+          $ErrorActionPreference = 'Stop'
           $setup = "Yeager-Setup-$env:VERSION.exe"
-          $numeric = ($env:VERSION -replace '-.*$', '') + '.0'
-          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path $iscc)) {
-            choco install innosetup --no-progress -y
-            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup install failed' }
-          }
-          & $iscc "/DAppVersion=$env:VERSION" "/DNumericVersion=$numeric" installer\setup.iss
-          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
-          if (-not (Test-Path "dist/$setup")) { throw "dist/$setup missing after ISCC" }
-          $pfx = Join-Path $env:RUNNER_TEMP "yeager-setup-$env:GITHUB_RUN_ID.pfx"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CODESIGN_PFX_BASE64))
-          try {
-            $env:CODESIGN_PROJECT_NAME = 'Yeager'
-            python tools/signing/sign.py -Path "dist/$setup" -PfxPath $pfx
-            if ($LASTEXITCODE -ne 0) { throw "sign.py failed on the installer with exit code $LASTEXITCODE" }
-          } finally {
-            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
-          }
-          $lines = @()
-          foreach ($name in @('yeager.exe', $env:ZIPNAME, $setup)) {
-            $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLower()
-            $lines += "$hash  $name"
-          }
-          ($lines -join "`n") + "`n" | Set-Content -Path dist/SHA256SUMS.txt -NoNewline
-          # The stable permalink asset: the signed installer under one name
-          # that never changes, so releases/latest/download/yeager-setup.exe
-          # keeps working. Copied after signing, so the permalink can never
-          # point at an unsigned or a stale build; same bytes, so its hash is
-          # the Yeager-Setup-<version>.exe line of SHA256SUMS.txt.
-          Copy-Item "dist/$setup" dist/yeager-setup.exe -Force
-          if (-not (Test-Path dist/yeager-setup.exe)) { throw 'dist/yeager-setup.exe missing after copy' }
+          Copy-Item dist/yeager.exe "dist/$setup"
+          Copy-Item dist/yeager.exe dist/yeager-setup.exe
+          $hash = (Get-FileHash "dist/$setup" -Algorithm SHA256).Hash.ToLower()
+          Add-Content -Path dist/SHA256SUMS.txt -Value "$hash  $setup`n" -NoNewline
           "SETUPNAME=$setup" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # Prevention, not detection: the release body is generated from the

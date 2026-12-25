@@ -11,10 +11,9 @@ Writes, per material:
   assets/icons/yeager-*.ico   the icon, drawn anew for every size
   assets/icons/yeager.png     the icon of this release (`RELEASE`), for the README
 
-The release's icon is also what the exe and the installer carry: change
-`RELEASE` here, in crates/app/build.rs, crates/levi/build.rs and
-installer/setup.iss together. The wing's outline is that of
-`assets/logo/yeager.svg`. Needs numpy, scipy and Pillow.
+The release's icon is also what the exe carries: change `RELEASE` here, in
+crates/app/build.rs and crates/levi/build.rs together. The wing's outline is
+that of `assets/logo/yeager.svg`. Needs numpy, scipy and Pillow.
 """
 import sys
 from multiprocessing import Pool

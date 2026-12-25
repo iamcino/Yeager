@@ -39,7 +39,6 @@ yeager/
 │   ├── shots/               vẽ ảnh README từ chính giao diện của ứng dụng
 │   └── icu-segmenter-data/  bảng ngắt dòng đã bỏ từ điển (xem Dung lượng)
 ├── assets/                  file driver, icon, ảnh chụp
-├── installer/               script Inno Setup
 ├── tools/                   phát hành, ký số, các bước kiểm tra của CI
 └── docs/
 ```

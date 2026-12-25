@@ -13,8 +13,8 @@ compiler: `rc.exe` from the Windows SDK, or `windres` with the GNU toolchain.
 ```powershell
 python build.py                  # builds and copies the app to dist\yeager.exe
 cargo test --workspace           # needs an administrator shell
+copy dist\yeager.exe dist\yeager-setup.exe   # under this name it is the installer
 cargo build --release -p levi    # levi.exe, the engine without the interface
-iscc installer\setup.iss         # dist\Yeager-Setup-<version>.exe, needs Inno Setup 6
 ```
 
 From Linux, `cargo check --target x86_64-pc-windows-gnu` type-checks the Windows
@@ -49,8 +49,8 @@ version in `Cargo.lock` (see [Size](DESIGN.md#4-size)).
 
 ## Make a release
 
-1. Set the version in `Cargo.toml` (`[workspace.package]`) and
-   `installer/setup.iss` (`AppVersion`), and refresh `Cargo.lock`.
+1. Set the version in `Cargo.toml` (`[workspace.package]`) and refresh
+   `Cargo.lock`.
 2. In `CHANGELOG.md` and `CHANGELOG.vi.md`, move *Unreleased* under
    `## [x.y.z] - YYYY-MM-DD` and update the compare links. The release notes come
    from these two sections.
@@ -65,7 +65,7 @@ Each release has these files:
 
 | File | For |
 |---|---|
-| `Yeager-Setup-<version>.exe` | The installer |
+| `Yeager-Setup-<version>.exe` | The installer: the same file as `yeager.exe`, which installs itself under this name |
 | `yeager-setup.exe` | The same installer under a name that never changes, for links to the newest version |
 | `Yeager-<version>-portable-x64.zip` | Running without installing |
 | `yeager.exe` | The in-app updater |

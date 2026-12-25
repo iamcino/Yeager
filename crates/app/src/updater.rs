@@ -85,8 +85,8 @@ pub fn releases_page() -> &'static str {
 }
 
 const EXE_NAME: &str = "yeager.exe";
-const OLD_EXE: &str = "yeager.old.exe";
-const NEW_EXE: &str = "yeager.new.exe";
+pub const OLD_EXE: &str = "yeager.old.exe";
+pub const NEW_EXE: &str = "yeager.new.exe";
 const MAX_DOWNLOAD: usize = 64 * 1024 * 1024;
 
 /// Passed to the new exe after an update; `--connect` is added when the engine
@@ -198,17 +198,17 @@ impl Failure {
     pub fn message(&self) -> String {
         match self {
             Failure::Download(e) => t!(
-                "Không tải được bản mới ({e}). Mở trang tải về để tải thủ công?",
-                "Could not download the update ({e}). Open the download page to get it yourself?"
+                "Không tải được bản mới ({e}).",
+                "Could not download the update ({e})."
             ),
             Failure::Mismatch => tr(
-                "File tải về không khớp mã kiểm tra nên chưa được cài. Mở trang tải về?",
-                "The download did not match its checksum, so it was not installed. Open the download page?",
+                "File tải về không khớp mã kiểm tra nên chưa được cài.",
+                "The download did not match its checksum, so it was not installed.",
             )
             .into(),
             Failure::Install(e) => t!(
-                "Không ghi được vào thư mục của Yeager ({e}). Mở trang tải về để tải thủ công?",
-                "Could not write to the Yeager folder ({e}). Open the download page to get it yourself?"
+                "Không ghi được vào thư mục của Yeager ({e}).",
+                "Could not write to the Yeager folder ({e})."
             ),
         }
     }
@@ -221,27 +221,28 @@ fn zip_name(version: &str) -> String {
 
 /// Downloads `version` from `source` and checks it against that release's
 /// checksum list.
-fn download(source: Source, version: &str) -> std::result::Result<Vec<u8>, Failure> {
+fn download(source: Source, version: &str, on: &dyn Fn(usize, usize)) -> std::result::Result<Vec<u8>, Failure> {
     let base = source.download_base(version);
-    let sums = http::get(&format!("{base}SHA256SUMS.txt"), 64 * 1024).map_err(Failure::Download)?;
+    let sums = http::get(&format!("{base}SHA256SUMS.txt"), 64 * 1024, &|_, _| ()).map_err(Failure::Download)?;
     let expected = checksum_for(&String::from_utf8_lossy(&sums), EXE_NAME).ok_or(Failure::Mismatch)?;
     let good = |exe: &Vec<u8>| exe.starts_with(b"MZ") && sha256_hex(exe) == expected;
-    let packed = http::get(&format!("{base}{}", zip_name(version)), MAX_DOWNLOAD).ok();
+    let packed = http::get(&format!("{base}{}", zip_name(version)), MAX_DOWNLOAD, on).ok();
     if let Some(exe) = packed.and_then(|zip| crate::unzip::entry(&zip, EXE_NAME, MAX_DOWNLOAD)).filter(good) {
         return Ok(exe);
     }
-    let exe = http::get(&format!("{base}{EXE_NAME}"), MAX_DOWNLOAD).map_err(Failure::Download)?;
+    let exe = http::get(&format!("{base}{EXE_NAME}"), MAX_DOWNLOAD, on).map_err(Failure::Download)?;
     if good(&exe) { Ok(exe) } else { Err(Failure::Mismatch) }
 }
 
 /// Downloads `version`, checks it and puts it in place of the running exe,
 /// from the site the check found it on, or the other one if that fails.
-/// Returns the path to start. Blocking; run it off the UI thread.
-pub fn download_and_install(version: &str) -> std::result::Result<PathBuf, Failure> {
+/// Returns the path to start. `on` hears the bytes that came and their whole
+/// number. Blocking; run it off the UI thread.
+pub fn download_and_install(version: &str, on: &dyn Fn(usize, usize)) -> std::result::Result<PathBuf, Failure> {
     let mut failure = None;
     let mut exe = None;
     for source in sources() {
-        match download(source, version) {
+        match download(source, version, on) {
             Ok(bytes) => {
                 set_preferred(source);
                 exe = Some(bytes);
@@ -263,7 +264,7 @@ pub fn download_and_install(version: &str) -> std::result::Result<PathBuf, Failu
 
 /// Windows lets a running exe be renamed but not overwritten, so the old one
 /// steps aside first, and comes back if the new one cannot take its place.
-fn install(exe: &[u8], path: &Path) -> std::io::Result<()> {
+pub fn install(exe: &[u8], path: &Path) -> std::io::Result<()> {
     let folder = path.parent().unwrap_or(Path::new("."));
     let (new, old) = (folder.join(NEW_EXE), folder.join(OLD_EXE));
     if let Err(e) = std::fs::write(&new, exe) {
@@ -434,11 +435,18 @@ mod http {
 
     /// The body of `url`, following redirects (release files live on another
     /// host), as long as it fits in `max` bytes.
-    pub fn get(url: &str, max: usize) -> Result<Vec<u8>> {
+    pub fn get(url: &str, max: usize, on: &dyn Fn(usize, usize)) -> Result<Vec<u8>> {
         let res = send(url, true)?;
         if res.status != 200 {
             return Err(Error::new(format!("HTTP {}", res.status)));
         }
+        let mut all: u32 = 0;
+        let mut size = 4u32;
+        // SAFETY: `all` is as large as `size` says. Left at 0 without the header.
+        unsafe {
+            WinHttpQueryHeaders(res.request.0, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, null(), &mut all as *mut u32 as *mut c_void, &mut size, null_mut());
+        }
+        let mut told = std::time::Instant::now();
         let mut body = Vec::new();
         let mut buf = vec![0u8; 64 * 1024];
         loop {
@@ -454,6 +462,11 @@ mod http {
             body.extend_from_slice(&buf[..read as usize]);
             if body.len() > max {
                 return Err(Error::new(tr("file quá lớn", "file too large")));
+            }
+            // Ten times a second is as smooth as it needs to be.
+            if all != 0 && (body.len() == all as usize || told.elapsed().as_millis() >= 100) {
+                told = std::time::Instant::now();
+                on(body.len(), all as usize);
             }
         }
     }
@@ -489,7 +502,7 @@ mod http {
                     dir.to_string_lossy().trim_end_matches('\\').eq_ignore_ascii_case(location.trim_end_matches('\\'))
                 });
             if installed {
-                for (name, value) in [("DisplayVersion", version.to_string()), ("DisplayName", format!("Yeager {version}"))] {
+                for (name, value) in [("DisplayVersion", version.to_string()), ("DisplayName", "Yeager".to_string())] {
                     let (name, value) = (wide(name), wide(&value));
                     RegSetKeyValueW(hkey, null(), name.as_ptr(), REG_SZ, value.as_ptr() as *const c_void, (value.len() * 2) as u32);
                 }
@@ -508,7 +521,7 @@ mod http {
         Err(Error::new("Windows only"))
     }
 
-    pub fn get(_url: &str, _max: usize) -> Result<Vec<u8>> {
+    pub fn get(_url: &str, _max: usize, _on: &dyn Fn(usize, usize)) -> Result<Vec<u8>> {
         Err(Error::new("Windows only"))
     }
 }

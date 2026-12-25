@@ -529,9 +529,11 @@ pub fn chrome_error_probe() {
 }
 
 /// Marks a running Yeager in this logon session.
-const INSTANCE_MUTEX: &str = "Local\\Yeager_SingleInstance_Mutex";
+pub const INSTANCE_MUTEX: &str = "Local\\Yeager_SingleInstance_Mutex";
 /// Set by a second launch to ask the running Yeager to show its window.
 const SHOW_EVENT: &str = "Local\\Yeager_Show";
+/// Set by the setup to have the running Yeager put Windows back and close.
+pub const QUIT_EVENT: &str = "Local\\Yeager_Quit";
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -630,6 +632,43 @@ pub fn watch_show_requests(ui: &MainWindow, guard: &SingleInstanceGuard) {
             }
         }
     });
+}
+
+/// Closes Yeager when the setup asks for it, the way the tray's Exit does.
+pub fn watch_quit_requests() {
+    use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+    use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
+    let name = wide(QUIT_EVENT);
+    // SAFETY: a NUL-terminated name; the event lives as long as the program.
+    let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, name.as_ptr()) } as usize;
+    if event != 0 {
+        std::thread::spawn(move || {
+            // SAFETY: the handle is never closed.
+            if unsafe { WaitForSingleObject(event as _, INFINITE) } == WAIT_OBJECT_0 {
+                let _ = slint::invoke_from_event_loop(|| {
+                    let _ = slint::quit_event_loop();
+                });
+            }
+        });
+    }
+}
+
+/// Has the CPU draw the windows of this process. Some drivers draw nothing and
+/// report no error, and the setup has to show on every PC.
+pub fn draw_on_cpu() {
+    const CHOICE: &str = "SLINT_BACKEND";
+    let free = std::env::var_os(CHOICE).is_none();
+    if free {
+        // SAFETY: Windows guards its environment itself; only Unix needs a
+        // single thread here.
+        unsafe { std::env::set_var(CHOICE, "winit-software") };
+    }
+    cino_ui::windows::select_backend();
+    if free {
+        // The Yeager started from here chooses for itself.
+        // SAFETY: as above.
+        unsafe { std::env::remove_var(CHOICE) };
+    }
 }
 
 /// Queries the Windows build number (e.g. 22000 for Win11 RTM, 22631 for Win11 23H2, 19045 for Win10 22H2).

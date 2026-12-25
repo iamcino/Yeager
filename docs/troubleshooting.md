@@ -62,7 +62,7 @@ Yeager asks both GitHub and GitLab, so one of them is enough. If neither can be 
 
 ## Remove Yeager
 
-Quit Yeager, then **Settings › Apps › Installed apps › Yeager › Uninstall**. This also removes its sign-in task and settings. For the portable version, quit and delete its folder, `%LOCALAPPDATA%\Yeager` and `%APPDATA%\Yeager`.
+Open **Settings › Apps › Installed apps › Yeager › Uninstall**. This also puts Windows' settings back and removes the sign-in task. Your own settings stay unless you tick the box to delete them. For the portable version, quit and delete its folder, `%LOCALAPPDATA%\Yeager` and `%APPDATA%\Yeager`.
 
 ## Still stuck?
 

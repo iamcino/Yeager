@@ -181,9 +181,9 @@ component Station inherits Rectangle {
 
 // Snow over the town, or petals at Tết: it falls for a while when the window opens and when Yeager
 // is switched on, then every flake rests where it started, clear of the texts.
-struct Flake { x: length, y: length, size: length, laps: int }
+export struct Flake { x: length, y: length, size: length, laps: int }
 
-component Snow inherits Rectangle {
+export component Snow inherits Rectangle {
     in property <bool> on;
     in property <bool> petals;
     // Whole falls so far; a flake goes round `laps` times in each.

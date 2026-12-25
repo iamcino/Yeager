@@ -72,17 +72,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ..Default::default()
     };
     for screen in screens.split(',') {
-        let Some(&(_, page)) = SCREENS.iter().find(|(n, _)| *n == screen) else {
+        if screen != "setup" && !SCREENS.iter().any(|(n, _)| *n == screen) {
             return Err(format!("unknown screen {screen}").into());
-        };
+        }
+        let page = SCREENS.iter().find(|(n, _)| *n == screen).map_or(0, |(_, p)| *p);
         for v in cino_ui::render::VARIANTS {
             if arg(&args, "--only").is_some_and(|o| !v.file_name("").contains(&o)) {
+                continue;
+            }
+            if screen == "setup" {
+                setup(&args, &dir, v, material, scale)?;
                 continue;
             }
             let ui = MainWindow::new()?;
             let theme = ui.global::<Theme>();
             cino_ui::bind_materials!(ui.global::<Material>());
-            road::bind(&ui);
+            road::bind(&ui.global::<RouteArt>());
             // A still shows where things end: no snow caught halfway.
             ui.global::<Motion>()
                 .set_reduced(arg(&args, "--film").is_none());
@@ -97,7 +102,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             match arg(&args, "--state").as_deref() {
                 Some("update") => {
                     ui.set_update_version("9.9.9".into());
-                    ui.set_update_dialog(1);
+                    ui.set_update_dialog(arg(&args, "--step").and_then(|s| s.parse().ok()).unwrap_or(1));
+                    ui.set_update_progress(0.55);
+                    ui.set_update_size("3,9 / 7,1 MB".into());
+                    ui.set_update_error(if v.english { "The download page did not answer." } else { "Trang tải về không trả lời." }.into());
                 }
                 Some("portal") => ui.set_portal_dialog(true),
                 Some("domains") => ui.set_domain_sheet(1),
@@ -135,6 +143,72 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ui.hide()?;
         }
     }
+    Ok(())
+}
+
+/// The setup window. `--step start|upgrade|working|updating|done|updated|failed|remove|removing|removed`,
+/// with `--progress 0.5` for the two that work.
+fn setup(args: &[String], dir: &Path, v: cino_ui::render::Variant, material: i32, scale: f32) -> Result<(), Box<dyn std::error::Error>> {
+    let ui = SetupWindow::new()?;
+    cino_ui::bind_materials!(ui.global::<Material>());
+    road::bind(&ui.global::<RouteArt>());
+    ui.global::<Motion>().set_reduced(true);
+    ui.global::<Material>().set_kind(material);
+    if material == 4 || material == 5 {
+        ui.set_season(material);
+        ui.global::<Material>().set_season(material);
+    }
+    let theme = ui.global::<Theme>();
+    theme.set_dark(v.dark);
+    match arg(args, "--state").as_deref() {
+        Some("large") => theme.set_text_scale(1.5),
+        Some("contrast") => theme.set_high_contrast(true),
+        _ => {}
+    }
+    ui.global::<Lang>().set_english(v.english);
+    let step = arg(args, "--step").unwrap_or_else(|| "start".into());
+    ui.set_keeps(matches!(step.as_str(), "upgrade" | "updating" | "updated"));
+    ui.set_version("9.9.9".into());
+    ui.set_error(if v.english { "Files could not be written. Check disk space and antivirus software." } else { "Chưa ghi được tệp. Hãy kiểm tra dung lượng ổ đĩa và phần mềm diệt virus." }.into());
+    ui.set_progress(arg(args, "--progress").and_then(|p| p.parse().ok()).unwrap_or(0.5));
+    ui.set_state(match step.as_str() {
+        "upgrade" => SetupState::Upgrade,
+        "working" | "updating" => SetupState::Working,
+        "done" | "updated" => SetupState::Done,
+        "failed" => SetupState::Failed,
+        "remove" => SetupState::Remove,
+        "removing" => SetupState::Removing,
+        "removed" => SetupState::Removed,
+        _ => SetupState::Start,
+    });
+    ui.show()?;
+    // `--reel`: the whole way, 25 pictures a second.
+    if args.iter().any(|a| a == "--reel") {
+        use std::time::{Duration, Instant};
+        ui.global::<Motion>().set_reduced(false);
+        let start = Instant::now();
+        let mut frames = Vec::new();
+        let mut clicked = false;
+        while start.elapsed() < Duration::from_millis(6200) {
+            let t = start.elapsed().as_secs_f32() - 0.9;
+            if t >= 0.0 && !clicked {
+                ui.set_progress(0.0);
+                ui.set_state(if step == "remove" { SetupState::Removing } else { SetupState::Working });
+                clicked = true;
+            }
+            if clicked { ui.set_progress((t / 2.8).min(1.0)); }
+            if t > 3.0 { ui.set_state(if step == "remove" { SetupState::Removed } else { SetupState::Done }); }
+            frames.push((start.elapsed().as_millis(), cino_ui::render::render(ui.window(), 920, 640, scale, Duration::ZERO)?));
+            std::thread::sleep(Duration::from_millis(12));
+        }
+        for (ms, buf) in frames {
+            std::fs::write(dir.join(format!("{ms:05}.png")), cino_ui::render::encode_png(&buf))?;
+        }
+        return Ok(());
+    }
+    let buf = cino_ui::render::render(ui.window(), 920, 640, scale, std::time::Duration::from_millis(400))?;
+    std::fs::write(dir.join(v.file_name(&format!("setup-{step}"))), cino_ui::render::encode_png(&buf))?;
+    ui.hide()?;
     Ok(())
 }
 

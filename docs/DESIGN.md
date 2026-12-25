@@ -38,7 +38,6 @@ yeager/
 │   ├── shots/               draws the README pictures from the app's own UI
 │   └── icu-segmenter-data/  line-breaking tables without the word lists (see Size)
 ├── assets/                  driver files, icons, screenshots
-├── installer/               Inno Setup script
 ├── tools/                   release, signing, CI guards
 └── docs/
 ```

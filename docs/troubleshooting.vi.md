@@ -62,7 +62,7 @@ Yeager hỏi cả GitHub và GitLab nên chỉ cần vào được một nơi. N
 
 ## Gỡ Yeager
 
-Thoát Yeager, rồi vào **Cài đặt › Ứng dụng › Ứng dụng đã cài đặt › Yeager › Gỡ cài đặt**. Tác vụ khởi động và thiết lập cũng được xóa. Với bản portable, thoát rồi xóa thư mục của nó cùng `%LOCALAPPDATA%\Yeager` và `%APPDATA%\Yeager`.
+Vào **Cài đặt › Ứng dụng › Ứng dụng đã cài đặt › Yeager › Gỡ cài đặt**. Thiết lập của Windows được trả lại và tác vụ khởi động được xóa. Cài đặt của riêng bạn được giữ, trừ khi bạn đánh dấu ô xóa. Với bản portable, thoát rồi xóa thư mục của nó cùng `%LOCALAPPDATA%\Yeager` và `%APPDATA%\Yeager`.
 
 ## Vẫn chưa được?
 

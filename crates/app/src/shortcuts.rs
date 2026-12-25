@@ -12,7 +12,7 @@ use windows_sys::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize,
 };
 use windows_sys::Win32::UI::Shell::{
-    FOLDERID_CommonPrograms, FOLDERID_Desktop, FOLDERID_Programs, FOLDERID_PublicDesktop, FOLDERID_UserPinned,
+    FOLDERID_CommonPrograms, FOLDERID_Desktop, FOLDERID_ProgramFiles, FOLDERID_Programs, FOLDERID_PublicDesktop, FOLDERID_UserPinned,
     SHCNE_UPDATEITEM, SHCNF_PATHW, SHChangeNotify, SHGetKnownFolderPath, ShellLink,
 };
 use windows_sys::core::{GUID, HRESULT};
@@ -63,6 +63,81 @@ fn places() -> Vec<PathBuf> {
     .filter_map(|(folder, name)| Some(known_folder(&folder)?.join(name)))
     .filter(|link| link.is_file())
     .collect()
+}
+
+/// The folder for programs, which only administrators can change.
+pub fn program_files() -> Option<PathBuf> {
+    known_folder(&FOLDERID_ProgramFiles)
+}
+
+/// Runs `work` with COM, for a thread that has none yet.
+fn with_com(work: impl FnOnce()) {
+    // SAFETY: paired with CoUninitialize on this thread; `work` releases every
+    // COM object it makes.
+    unsafe {
+        if CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0 {
+            work();
+            CoUninitialize();
+        }
+    }
+}
+
+/// Puts Yeager in the Start menu, unless it is there. The setup calls this.
+pub fn offer(exe: &Path) {
+    let Some(menu) = known_folder(&FOLDERID_CommonPrograms) else { return };
+    // Older installers put a folder there, with a way to uninstall in it. A
+    // pinned tile hangs on the shortcut to Yeager, so that one stays.
+    let _ = std::fs::remove_file(menu.join("Yeager\\Uninstall Yeager.lnk"));
+    if !menu.join("Yeager\\Yeager.lnk").is_file() {
+        with_com(|| {
+            shortcut(&menu.join("Yeager.lnk"), exe, None);
+        });
+    }
+}
+
+/// Takes away every shortcut to `exe`.
+pub fn withdraw(exe: &Path) {
+    with_com(|| {
+        for link in places() {
+            if target(&link).is_some_and(|to| same(&to, exe)) {
+                let _ = std::fs::remove_file(link);
+            }
+        }
+    });
+    for folder in [FOLDERID_CommonPrograms, FOLDERID_Programs].iter().filter_map(known_folder) {
+        let _ = std::fs::remove_file(folder.join("Yeager\\Uninstall Yeager.lnk"));
+        // Only when nothing else is in it.
+        let _ = std::fs::remove_dir(folder.join("Yeager"));
+    }
+}
+
+/// Writes a shortcut to `target`, with an icon if one is given.
+fn shortcut(at: &Path, target: &Path, icon: Option<(&Path, i32)>) -> bool {
+    let Some(shell) = Com::create(&ShellLink, &IID_SHELL_LINK) else { return false };
+    let Some(file) = shell.query(&IID_PERSIST_FILE) else { return false };
+    // SAFETY: as in `dress`.
+    unsafe {
+        let set_path: unsafe extern "system" fn(*mut c_void, *const u16) -> HRESULT = shell.method(20);
+        let set_icon: unsafe extern "system" fn(*mut c_void, *const u16, i32) -> HRESULT = shell.method(17);
+        let save: unsafe extern "system" fn(*mut c_void, *const u16, i32) -> HRESULT = file.method(6);
+        set_path(shell.0, wide(target.as_os_str()).as_ptr()) >= 0
+            && icon.is_none_or(|(from, index)| set_icon(shell.0, wide(from.as_os_str()).as_ptr(), index) >= 0)
+            && save(file.0, wide(at.as_os_str()).as_ptr(), 1) >= 0
+    }
+}
+
+/// What a shortcut opens.
+fn target(link: &Path) -> Option<OsString> {
+    let shell = Com::create(&ShellLink, &IID_SHELL_LINK)?;
+    let file = shell.query(&IID_PERSIST_FILE)?;
+    let mut buffer = [0u16; PATH_ROOM];
+    // SAFETY: as in `dress`.
+    unsafe {
+        let load: unsafe extern "system" fn(*mut c_void, *const u16, u32) -> HRESULT = file.method(5);
+        let get_path: unsafe extern "system" fn(*mut c_void, *mut u16, i32, *mut c_void, u32) -> HRESULT = shell.method(3);
+        (load(file.0, wide(link.as_os_str()).as_ptr(), 0) >= 0 && get_path(shell.0, buffer.as_mut_ptr(), PATH_ROOM as i32, null_mut(), 0) >= 0)
+            .then(|| text(&buffer))
+    }
 }
 
 fn known_folder(id: &GUID) -> Option<PathBuf> {
@@ -183,22 +258,6 @@ impl Drop for Com {
 mod tests {
     use super::*;
 
-    /// Writes a shortcut, with an icon if one is given.
-    fn shortcut(at: &Path, target: &Path, icon: Option<(&Path, i32)>) {
-        let shell = Com::create(&ShellLink, &IID_SHELL_LINK).unwrap();
-        let file = shell.query(&IID_PERSIST_FILE).unwrap();
-        unsafe {
-            let set_path: unsafe extern "system" fn(*mut c_void, *const u16) -> HRESULT = shell.method(20);
-            assert!(set_path(shell.0, wide(target.as_os_str()).as_ptr()) >= 0);
-            if let Some((from, index)) = icon {
-                let set_icon: unsafe extern "system" fn(*mut c_void, *const u16, i32) -> HRESULT = shell.method(17);
-                assert!(set_icon(shell.0, wide(from.as_os_str()).as_ptr(), index) >= 0);
-            }
-            let save: unsafe extern "system" fn(*mut c_void, *const u16, i32) -> HRESULT = file.method(6);
-            assert!(save(file.0, wide(at.as_os_str()).as_ptr(), 1) >= 0);
-        }
-    }
-
     #[test]
     fn a_shortcut_follows_the_look_and_others_are_left_alone() {
         assert!(unsafe { CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) } >= 0);
@@ -208,17 +267,17 @@ mod tests {
         let other = known_folder(&FOLDERID_Programs).unwrap();
 
         let ours = dir.join("Yeager.lnk");
-        shortcut(&ours, &exe, None);
+        assert!(shortcut(&ours, &exe, None));
         assert!(dress(&ours, &exe, 11), "a plain shortcut gets the wing");
         assert!(!dress(&ours, &exe, 11), "and is not written again");
         assert!(dress(&ours, &exe, 1), "until the look changes");
 
         let own_icon = dir.join("own.lnk");
-        shortcut(&own_icon, &exe, Some((Path::new("C:\\Windows\\explorer.exe"), 0)));
+        assert!(shortcut(&own_icon, &exe, Some((Path::new("C:\\Windows\\explorer.exe"), 0))));
         assert!(!dress(&own_icon, &exe, 11), "an icon the person chose stays");
 
         let foreign = dir.join("foreign.lnk");
-        shortcut(&foreign, &other, None);
+        assert!(shortcut(&foreign, &other, None));
         assert!(!dress(&foreign, &exe, 11), "a shortcut to something else stays");
 
         std::fs::remove_dir_all(&dir).unwrap();

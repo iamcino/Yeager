@@ -15,6 +15,8 @@ All notable changes to Yeager are documented here. The format follows
 - Glass: a drop of glass follows the pointer and bends the picture under it, and you choose how clear the window is.
 
 ### Changed
+- Installing, updating and removing Yeager have a window of their own, in Vietnamese and English, with the town in the material you like. The installer is now Yeager itself, so the first download is about 19 MB; updates stay at 7 MB.
+- Removing Yeager keeps your settings unless you tick the box to delete them.
 - The town is built anew in each material: painted porcelain, clear glass, folded paper, brush strokes, knitting, polished lacquer. Buttons, switches and lists are made of it too.
 - Each page has its own way to choose: DNS servers stand in a list with their speed and the one in use is a signpost board, blocking levels are bars in a gate, TCP runs in lanes, engine modes fly over the wall. The object in the town follows your choice. What you rarely need is folded away.
 - Home: the connections kept steady and the resets blocked stand beside the web page and the wall.

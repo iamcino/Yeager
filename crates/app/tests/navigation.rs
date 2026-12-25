@@ -90,7 +90,7 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
     assert_eq!(ui.get_license_label(), "PolyForm Noncommercial 1.0.0");
     assert_eq!(ui.get_license_text(), include_str!("../../../LICENSE"));
     cino_ui::bind_materials!(ui.global::<Material>());
-    road::bind(&ui);
+    road::bind(&ui.global::<RouteArt>());
 
     let switched = Rc::new(RefCell::new(Vec::new()));
     let (heard, weak) = (switched.clone(), ui.as_weak());

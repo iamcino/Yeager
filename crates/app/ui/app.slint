@@ -5,7 +5,8 @@ import { Dialog, LinkRow, Icon, IconData, FocusRing, FocusReturn, InputModality,
 import { GroupBox, Tag } from "surfaces.slint";
 import { Signpost, AdGate, Flights, Lanes, Fold } from "signs.slint";
 import { Art, RouteArt, Wing, RouteMap } from "home.slint";
-export { Art, RouteArt }
+import { SetupView, SetupWindow, SetupState } from "setup.slint";
+export { Art, RouteArt, SetupWindow, SetupState }
 // `cino_ui::bootstrap!` in main.rs needs the first three globals, `bind_materials!` the fourth and
 // `bind_drops!` the last. The pictures (crates/shots) set Motion.
 export { Theme, Lang, AppearanceEvents, Material, Motion, Drops } from "@cino-ui";
@@ -325,6 +326,9 @@ export component MainWindow inherits Window {
     callback portal-sign-in();
     in-out property <int> update-dialog: 0;
     in property <string> update-error;
+    // Of the download, 0 to 1, and in words.
+    in property <float> update-progress;
+    in property <string> update-size;
 
     // --- Actions to Rust ---
     callback toggle-engine(bool);
@@ -1656,6 +1660,39 @@ export component MainWindow inherits Window {
                 kind: NoticeKind.info;
             }
 
+            // An update takes over Home's map: same picture, now the wing travels.
+            if root.update-dialog != 0: Rectangle {
+                y: root.frame.caption-height;
+                width: parent.width;
+                height: parent.height - root.frame.caption-height;
+                MaterialGround { x: 0px; y: -root.frame.caption-height; width: 100%; height: parent.height + root.frame.caption-height; foot: 0px; }
+                if Material.tet && Theme.dark: Rectangle { width: 100%; height: 100%; background: #0a0504.with-alpha(0.62); }
+                TouchArea { }
+                FocusScope {
+                    focus-on-click: false;
+                    focus-on-tab-navigation: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape && root.update-dialog != 2) { root.update-dialog = 0; return accept; }
+                        reject
+                    }
+                    SetupView {
+                        width: 100%;
+                        height: 100%;
+                        inside: true;
+                        keeps: true;
+                        state: root.update-dialog == 1 ? SetupState.upgrade : root.update-dialog == 2 ? SetupState.working : SetupState.failed;
+                        version: root.update-version;
+                        progress: root.update-progress;
+                        note: root.update-size;
+                        error: root.update-error;
+                        go => { root.install-update(); }
+                        leave => { root.update-dialog = 0; }
+                        read-notes => { root.open-release-notes(); }
+                        open-downloads => { root.open-download-page(); }
+                    }
+                }
+            }
+
             TitleBar {
                 x: 0px;
                 y: 0px;
@@ -1741,31 +1778,6 @@ export component MainWindow inherits Window {
             answered(i) => {
                 root.portal-dialog = false;
                 if (i == 1) { root.portal-sign-in(); }
-            }
-        }
-        if root.update-dialog != 0: Dialog {
-            heading: root.update-dialog == 3
-                ? Lang.t("Chưa cập nhật được", "The update did not finish")
-                : Lang.t("Đã có Yeager ", "Yeager ") + root.update-version + Lang.t("", " is available");
-            body: root.update-dialog == 3 ? root.update-error
-                : root.update-dialog == 2 ? Lang.t("Đang tải bản mới… Yeager sẽ tự khởi động lại khi xong.", "Downloading… Yeager restarts by itself when it is done.")
-                : Lang.t("Cập nhật ngay? Yeager sẽ tự tải về, thay file và khởi động lại. TCP và DNS được trả về như cũ trong lúc khởi động lại.",
-                    "Update now? Yeager downloads it, replaces itself and restarts. TCP and DNS are put back while it restarts.");
-            link: root.update-dialog == 1 ? Lang.t("Xem có gì mới", "See what's new") : "";
-            buttons: root.update-dialog == 3
-                ? [Lang.t("Đóng", "Close"), Lang.t("Mở trang tải về", "Open download page")]
-                : [Lang.t("Để sau", "Later"), Lang.t("Cập nhật", "Update")];
-            busy: root.update-dialog == 2;
-            link-clicked => { root.open-release-notes(); }
-            answered(i) => {
-                if (i == 0) {
-                    root.update-dialog = 0;
-                } else if (root.update-dialog == 3) {
-                    root.open-download-page();
-                    root.update-dialog = 0;
-                } else {
-                    root.install-update();
-                }
             }
         }
     }
