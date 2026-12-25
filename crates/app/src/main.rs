@@ -1337,13 +1337,10 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let w = ui.as_weak();
         let isp_before = isp_before.clone();
-        let was_active = Rc::new(std::cell::Cell::new(false));
-        let timer = Box::leak(Box::new(slint::Timer::default()));
-        timer.start(slint::TimerMode::Repeated, Duration::from_millis(250), move || {
+        ui.on_engine_switched(move |active| {
             let Some(ui) = w.upgrade() else { return };
-            let active = ui.get_engine_active();
             let before = isp_before.lock().unwrap().clone();
-            if was_active.replace(active) && !active && !before.is_empty() {
+            if !active && !before.is_empty() {
                 ui.set_isp(before.into());
             }
         });

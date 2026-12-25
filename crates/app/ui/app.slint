@@ -373,6 +373,14 @@ export component MainWindow inherits Window {
         + (Theme.dark ? "d" : "") + (Theme.reduced-transparency ? "r" : "");
     changed backdrop-key => { root.backdrop-changed(); }
     // Picked by the user or, on Auto, changed by Windows.
+    // All that the tray shows, as one text: it is told only when that changes.
+    callback tray-changed();
+    property <string> tray-facts: (root.engine-active ? 1 : 0) + "|" + root.engine-status + "|" + root.scope + "|" + root.hosts.length + "|" + (root.tcp-enabled ? 1 : 0) + "|" + root.congestion
+        + "|" + (root.doh-enabled ? 1 : 0) + "|" + root.dns-status + "|" + root.update-version + "|" + root.paused-left + "|" + (root.blocklist-enabled ? 1 : 0) + "|" + (root.dns-local ? 1 : 0)
+        + "|" + (root.english ? 1 : 0) + "|" + (Theme.dark ? 1 : 0) + "|" + Material.kind;
+    changed tray-facts => { root.tray-changed(); }
+    callback engine-switched(bool);
+    changed engine-active => { root.engine-switched(root.engine-active); }
     changed english => { root.language-changed(root.english); }
     changed min-width-px => { root.min-size-changed(); }
     // The material of the season on offer, 4 Christmas or 5 Tết, or 0.

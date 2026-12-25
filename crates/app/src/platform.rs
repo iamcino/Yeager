@@ -33,13 +33,8 @@ pub struct TrayState {
     /// the taskbar is not up yet (start with Windows), and must then be
     /// retried until it sticks.
     icon: RefCell<Option<TrayLook>>,
-    /// When setting the icon last failed, to retry once a second, not every tick.
+    /// When setting the icon last failed, to retry later, not at every change.
     icon_failed: Cell<Option<Instant>>,
-    /// Whether the taskbar is light (Windows mode under Personalisation >
-    /// Colours), and when that was last read: once every [`TASKBAR_POLL`],
-    /// not every 30 ms tick.
-    taskbar_light: Cell<bool>,
-    taskbar_read: Cell<Instant>,
     /// The material and taskbar the window's own icon was last drawn for.
     window_icon: Cell<Option<(i32, bool)>>,
     /// The material the shortcuts were last given.
@@ -125,88 +120,97 @@ pub fn setup(ui: &MainWindow) -> Option<Rc<TrayState>> {
         shown: RefCell::new(None),
         icon: RefCell::new(None),
         icon_failed: Cell::new(None),
-        taskbar_light: Cell::new(cino_ui::windows::taskbar_prefers_light()),
-        taskbar_read: Cell::new(Instant::now()),
         window_icon: Cell::new(None),
         shortcuts: Cell::new(None),
     });
 
-    // Poll the tray/menu channels on the UI thread.
-    let w = ui.as_weak();
-    let st = state.clone();
+    // Clicks arrive as events, so nothing runs while nobody touches the tray.
+    TRAY.set(Some((ui.as_weak(), state.clone())));
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(|ev: MenuEvent| {
+        let _ = slint::invoke_from_event_loop(move || with_tray(|ui, st| picked(ui, st, &ev)));
+    })));
+    TrayIconEvent::set_event_handler(Some(|ev: TrayIconEvent| {
+        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }
+        | TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } = ev
+        {
+            let _ = slint::invoke_from_event_loop(|| with_tray(|ui, _| show(ui)));
+        }
+    }));
+    ui.on_tray_changed(|| with_tray(refresh));
+    // What sends no event: the taskbar's colour, and an icon Windows refused.
     let timer = Box::leak(Box::new(slint::Timer::default()));
-    timer.start(slint::TimerMode::Repeated, Duration::from_millis(30), move || {
-        pump(&w, &st);
-    });
+    timer.start(slint::TimerMode::Repeated, TASKBAR_POLL, || with_tray(refresh));
+    with_tray(refresh);
 
     Some(state)
 }
 
-fn pump(w: &Weak<MainWindow>, st: &TrayState) {
-    let Some(ui) = w.upgrade() else { return };
+thread_local! {
+    /// The tray belongs to the UI thread; its events find it here.
+    static TRAY: RefCell<Option<(Weak<MainWindow>, Rc<TrayState>)>> = const { RefCell::new(None) };
+}
 
-    // Drain everything queued since the last tick, not just one event.
-    while let Ok(ev) = MenuEvent::receiver().try_recv() {
-        let open_page = |page| {
-            show(&ui);
-            ui.set_page(page);
-        };
-        if ev.id() == st.toggle.id() {
-            let next = !ui.get_engine_active();
-            ui.invoke_toggle_engine(next);
-        } else if ev.id() == st.pause_short.id() {
-            crate::start_pause(&ui, 5);
-        } else if ev.id() == st.pause_long.id() {
-            crate::start_pause(&ui, 60);
-        } else if ev.id() == st.engine.id() {
-            open_page(2);
-        } else if ev.id() == st.tcp.id() {
-            open_page(3);
-        } else if ev.id() == st.dns.id() {
-            open_page(4);
-        } else if ev.id() == st.open.id() {
-            show(&ui);
-        } else if ev.id() == st.update.id() {
-            // Offer the version a check found, or look for one.
-            show(&ui);
-            // From the tray, no button opened the dialog: the kit's focus
-            // return must not pick the last one pressed in the window.
-            ui.invoke_forget_opener();
-            if ui.get_update_version().is_empty() {
-                ui.set_page(1);
-                ui.invoke_check_update();
-            } else {
-                ui.set_update_dialog(1);
-            }
-        } else if ev.id() == st.quit.id() {
-            let _ = slint::quit_event_loop();
-        }
+fn with_tray(act: impl FnOnce(&MainWindow, &TrayState)) {
+    let tray = TRAY.with_borrow(|t| t.as_ref().and_then(|(w, st)| Some((w.upgrade()?, st.clone()))));
+    if let Some((ui, st)) = tray {
+        act(&ui, &st);
     }
-    while let Ok(ev) = TrayIconEvent::receiver().try_recv() {
-        match ev {
-            TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }
-            | TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => show(&ui),
-            _ => {}
-        }
-    }
+}
 
-    // Keep the menu, tooltip and icon in step with the app.
-    let now = shown(&ui);
+/// A menu item was clicked.
+fn picked(ui: &MainWindow, st: &TrayState, ev: &MenuEvent) {
+    let open_page = |page| {
+        show(ui);
+        ui.set_page(page);
+    };
+    if ev.id() == st.toggle.id() {
+        let next = !ui.get_engine_active();
+        ui.invoke_toggle_engine(next);
+    } else if ev.id() == st.pause_short.id() {
+        crate::start_pause(ui, 5);
+    } else if ev.id() == st.pause_long.id() {
+        crate::start_pause(ui, 60);
+    } else if ev.id() == st.engine.id() {
+        open_page(2);
+    } else if ev.id() == st.tcp.id() {
+        open_page(3);
+    } else if ev.id() == st.dns.id() {
+        open_page(4);
+    } else if ev.id() == st.open.id() {
+        show(ui);
+    } else if ev.id() == st.update.id() {
+        // Offer the version a check found, or look for one.
+        show(ui);
+        // From the tray, no button opened the dialog: the kit's focus
+        // return must not pick the last one pressed in the window.
+        ui.invoke_forget_opener();
+        if ui.get_update_version().is_empty() {
+            ui.set_page(1);
+            ui.invoke_check_update();
+        } else {
+            ui.set_update_dialog(1);
+        }
+    } else if ev.id() == st.quit.id() {
+        let _ = slint::quit_event_loop();
+    }
+    // A click flips the check itself, whatever comes of it.
+    refresh(ui, st);
+}
+
+/// Keeps the menu, tooltip and icon in step with the app.
+fn refresh(ui: &MainWindow, st: &TrayState) {
+    let now = shown(ui);
 
     // The wing has the colours of its material while Yeager is on and is grey
     // while it is off; a dot with an arrow shows when an update is out. Only recorded
     // once Windows took it: at logon the taskbar may not exist yet, and the
     // tray re-adds whatever icon it last accepted when the taskbar appears.
-    if st.taskbar_read.get().elapsed() >= TASKBAR_POLL {
-        st.taskbar_light.set(cino_ui::windows::taskbar_prefers_light());
-        st.taskbar_read.set(Instant::now());
-    }
-    let light = st.taskbar_light.get();
+    let light = cino_ui::windows::taskbar_prefers_light();
     let kind = ui.global::<Material>().get_kind();
     let icon = (kind, now.active, now.update, light);
     let retry = st.icon_failed.get().is_none_or(|at| at.elapsed() >= Duration::from_secs(1));
     if *st.icon.borrow() != Some(icon) && retry {
-        let drawn = tray_icon(&ui, now.active, now.update, light);
+        let drawn = tray_icon(ui, now.active, now.update, light);
         if drawn.is_some_and(|i| st.tray.set_icon(Some(i)).is_ok()) {
             *st.icon.borrow_mut() = Some(icon);
             st.icon_failed.set(None);
@@ -215,7 +219,7 @@ fn pump(w: &Weak<MainWindow>, st: &TrayState) {
         }
     }
 
-    if st.window_icon.get() != Some((kind, light)) && set_window_icon(&ui, light) {
+    if st.window_icon.get() != Some((kind, light)) && set_window_icon(ui, light) {
         st.window_icon.set(Some((kind, light)));
     }
     if st.shortcuts.replace(Some(kind)) != Some(kind) {
@@ -610,20 +614,20 @@ pub fn ensure_single_instance(updated: bool) -> SingleInstanceDecision {
 /// Shows the window whenever a second launch asks for it.
 pub fn watch_show_requests(ui: &MainWindow, guard: &SingleInstanceGuard) {
     use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
-    use windows_sys::Win32::System::Threading::WaitForSingleObject;
+    use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 
     if guard.show.is_null() {
         return;
     }
-    // The guard outlives the UI loop, so the handle stays valid for the timer.
+    // The guard outlives the UI loop, and the thread ends with the program.
     let event = guard.show as usize;
     let w = ui.as_weak();
-    let timer = Box::leak(Box::new(slint::Timer::default()));
-    timer.start(slint::TimerMode::Repeated, Duration::from_millis(250), move || {
-        if unsafe { WaitForSingleObject(event as _, 0) } == WAIT_OBJECT_0
-            && let Some(ui) = w.upgrade()
-        {
-            show(&ui);
+    std::thread::spawn(move || {
+        // SAFETY: the handle is open for as long as the guard lives.
+        while unsafe { WaitForSingleObject(event as _, INFINITE) } == WAIT_OBJECT_0 {
+            if w.upgrade_in_event_loop(|ui| show(&ui)).is_err() {
+                break;
+            }
         }
     });
 }
