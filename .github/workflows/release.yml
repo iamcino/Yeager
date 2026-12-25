@@ -127,7 +127,7 @@ jobs:
       # The installer wraps the signed yeager.exe from dist\, is signed with
       # the same certificate (sign.py checks the pinned thumbprint), and
       # SHA256SUMS.txt is written again so it lists the installer too.
-      # The updater reads only the yeager.exe line.
+      # The updater takes yeager.exe out of the zip and checks it by the yeager.exe line.
       - name: Build and sign installer
         shell: powershell
         env:

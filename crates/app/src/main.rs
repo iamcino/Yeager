@@ -19,6 +19,7 @@ mod platform;
 #[cfg(windows)]
 mod shortcuts;
 mod split_dns;
+mod unzip;
 mod updater;
 use common::lang::{self, tr};
 use common::{t, Config, Congestion, DohProvider, Language, Scope, TransportProfile};

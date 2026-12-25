@@ -18,6 +18,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Mỗi trang có cách chọn riêng: máy chủ DNS xếp thành cột kèm tốc độ, máy chủ đang dùng là bảng chỉ đường, mức chặn quảng cáo là song chắn ở cổng, TCP là các làn đường, engine là đường bay qua tường. Chọn gì thì vật đó trong thị trấn đổi theo. Thứ ít dùng được gập lại.
 - Trang chính: số kết nối đã giữ và số lần ngắt đã chặn nằm cạnh trang web và bức tường.
 - Chiếc cánh Noel đội mũ ông già Noel.
+- Mỗi lần cập nhật chỉ tải khoảng 7 MB thay vì 19 MB.
 - Khi nằm ở khay, Yeager chờ Windows gọi thay vì tự thức hơn 30 lần mỗi giây.
 
 ### Sửa lỗi

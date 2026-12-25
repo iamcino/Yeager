@@ -6539,6 +6539,7 @@ dependencies = [
  "erwin",
  "hange",
  "levi",
+ "miniz_oxide 0.8.9",
  "muda 0.22.3",
  "resvg",
  "serde",

@@ -18,6 +18,7 @@ All notable changes to Yeager are documented here. The format follows
 - Each page has its own way to choose: DNS servers stand in a list with their speed and the one in use is a signpost board, blocking levels are bars in a gate, TCP runs in lanes, engine modes fly over the wall. The object in the town follows your choice. What you rarely need is folded away.
 - Home: the connections kept steady and the resets blocked stand beside the web page and the wall.
 - The Christmas wing wears a Santa hat.
+- Updates download about 7 MB instead of 19 MB.
 - In the tray, Yeager waits for Windows to call it instead of waking more than 30 times a second.
 
 ### Fixed

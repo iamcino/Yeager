@@ -5,7 +5,8 @@
 //! the newest version either of them has wins, and if one site cannot be
 //! reached (blocked, down, or the repository unavailable) the other one is
 //! enough. The latest version is the tag each site's "latest release" link
-//! redirects to. The new exe is downloaded over HTTPS (WinHTTP, so the Windows
+//! redirects to. The new exe is downloaded inside the portable zip, a third of
+//! its size, or by itself if that fails. It comes over HTTPS (WinHTTP, so the Windows
 //! proxy and certificate store apply) and checked against the SHA-256 in the
 //! release's `SHA256SUMS.txt`, both from the same site. The running exe is
 //! renamed to `yeager.old.exe`, the new one takes its name and starts once this
@@ -213,17 +214,24 @@ impl Failure {
     }
 }
 
+/// The portable zip of a release, as release.yml names it.
+fn zip_name(version: &str) -> String {
+    format!("Yeager-{version}-portable-x64.zip")
+}
+
 /// Downloads `version` from `source` and checks it against that release's
 /// checksum list.
 fn download(source: Source, version: &str) -> std::result::Result<Vec<u8>, Failure> {
     let base = source.download_base(version);
     let sums = http::get(&format!("{base}SHA256SUMS.txt"), 64 * 1024).map_err(Failure::Download)?;
     let expected = checksum_for(&String::from_utf8_lossy(&sums), EXE_NAME).ok_or(Failure::Mismatch)?;
-    let exe = http::get(&format!("{base}{EXE_NAME}"), MAX_DOWNLOAD).map_err(Failure::Download)?;
-    if !exe.starts_with(b"MZ") || sha256_hex(&exe) != expected {
-        return Err(Failure::Mismatch);
+    let good = |exe: &Vec<u8>| exe.starts_with(b"MZ") && sha256_hex(exe) == expected;
+    let packed = http::get(&format!("{base}{}", zip_name(version)), MAX_DOWNLOAD).ok();
+    if let Some(exe) = packed.and_then(|zip| crate::unzip::entry(&zip, EXE_NAME, MAX_DOWNLOAD)).filter(good) {
+        return Ok(exe);
     }
-    Ok(exe)
+    let exe = http::get(&format!("{base}{EXE_NAME}"), MAX_DOWNLOAD).map_err(Failure::Download)?;
+    if good(&exe) { Ok(exe) } else { Err(Failure::Mismatch) }
 }
 
 /// Downloads `version`, checks it and puts it in place of the running exe,
