@@ -256,7 +256,7 @@ fn main() -> Result<(), slint::PlatformError> {
     };
 
     #[cfg(windows)]
-    platform::select_backend(to_tray);
+    cino_ui::windows::select_backend();
     let ui = MainWindow::new()?;
     // Cino-UI wiring shared with the other apps on the kit: loads and saves
     // the Appearance choices and follows Windows' transparency, contrast
@@ -1537,8 +1537,6 @@ fn main() -> Result<(), slint::PlatformError> {
     #[cfg(windows)]
     drop(tray);
 
-    #[cfg(windows)]
-    let was_on = ui.get_engine_active();
     engine::stop();
     // Do not wait for a running TCP diagnosis to finish before exiting.
     erwin::cancel_diagnose();
@@ -1548,12 +1546,6 @@ fn main() -> Result<(), slint::PlatformError> {
     let restart = restart.lock().unwrap().take();
     if let Some((path, connect)) = restart {
         updater::restart(&path, connect);
-        return Ok(());
-    }
-    // A graphics card that failed only when the window opened: once more, on the CPU.
-    #[cfg(windows)]
-    if (ran.is_err() || platform::window_failed()) && platform::choose_cpu() {
-        updater::restart(&std::env::current_exe().unwrap_or_default(), was_on);
         return Ok(());
     }
     ran

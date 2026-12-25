@@ -25,6 +25,14 @@ function Run($exe, [string[]]$with, $expect = 0) {
     Assert ($p.ExitCode -eq $expect) "$exe $with ended with $($p.ExitCode), expected $expect"
 }
 
+# Yeager's own window. `MainWindowHandle` would take a helper window for it.
+Add-Type -Namespace Native -Name User32 -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+'@
+function Window { [Native.User32]::FindWindow('Window Class', 'Yeager') }
+
 function Shortcuts { @(Get-ChildItem $menu -Recurse -Filter '*Yeager*.lnk') }
 
 function Check-Installed {
@@ -103,13 +111,14 @@ $tray = Start-Process $exe -ArgumentList '--tray' -PassThru
 Start-Sleep -Seconds 10
 $tray.Refresh()
 Assert (-not $tray.HasExited) 'Yeager did not stay in the tray'
-Assert ($tray.MainWindowHandle -eq 0) 'Yeager opened its window at sign-in'
-Write-Host "In the tray: $([int]($tray.PrivateMemorySize64 / 1MB)) MB"
+Assert (-not [Native.User32]::IsWindowVisible((Window))) 'Yeager opened its window at sign-in'
+Write-Host "PASS start in the tray, window hidden, $([int]($tray.PrivateMemorySize64 / 1MB)) MB"
 Start-Process $exe
 Start-Sleep -Seconds 10
-$open = Get-Process yeager | Where-Object MainWindowHandle -ne 0
-Assert $open 'the window did not open from the tray'
-Write-Host "PASS start in the tray, window opened by process $($open.Id) (first was $($tray.Id)), $([int]($open.PrivateMemorySize64 / 1MB)) MB"
+Assert ([Native.User32]::IsWindowVisible((Window))) 'the window did not open from the tray'
+$owner = 0
+$null = [Native.User32]::GetWindowThreadProcessId((Window), [ref]$owner)
+Write-Host "PASS window opened from the tray, by the same process: $($owner -eq $tray.Id), $([int]((Get-Process -Id $owner).PrivateMemorySize64 / 1MB)) MB"
 Uninstall $entry '--delete-settings'
 Assert (-not (Test-Path $mark)) 'the settings are still there'
 Write-Host 'PASS removal of a running Yeager, with its settings'
