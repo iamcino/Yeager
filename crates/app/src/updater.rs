@@ -272,9 +272,12 @@ pub fn install(exe: &[u8], path: &Path) -> std::io::Result<()> {
         return Err(e);
     }
     let _ = std::fs::remove_file(&old);
-    if let Err(e) = std::fs::rename(path, &old) {
-        let _ = std::fs::remove_file(&new);
-        return Err(e);
+    match std::fs::rename(path, &old) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            let _ = std::fs::remove_file(&new);
+            return Err(e);
+        }
+        _ => {} // Stepped aside, or a first install.
     }
     if let Err(e) = std::fs::rename(&new, path) {
         let _ = std::fs::rename(&old, path);
@@ -601,6 +604,10 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"MZnew");
         assert_eq!(std::fs::read(dir.join(OLD_EXE)).unwrap(), b"old");
         assert!(!dir.join(NEW_EXE).exists());
+        // A first install: nothing there to step aside.
+        std::fs::remove_file(&path).unwrap();
+        install(b"MZfirst", &path).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"MZfirst");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
