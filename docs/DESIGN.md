@@ -89,6 +89,12 @@ yeager/
   object on it is the way into its settings. The map slides so that the open
   object stands beside the one sheet with its page. `road.rs` draws the SVGs
   once per material and scale, because Slint would redraw them on every frame.
+  It also tells which object is drawn under the pointer, so an object answers all
+  over its own shape. A new object needs its place in `PLACES`.
+- **Choices** (`ui/signs.slint`): each page has its own way to choose, and the
+  object in the town follows: DNS servers are boards on the signpost
+  (`tools/boards.py`), blocking levels are bars in the gate, TCP algorithms are
+  lanes, engine modes are flights over the wall. What is rarely used is folded.
 - **Title row**: Windows drags the window by all of it, so Back sits below it.
 - **Tray** (`tray-icon` and `muda`): closing the window hides it there, *Quit*
   exits. *Pause* stops the engine and ad blocking for 5 minutes or 1 hour.

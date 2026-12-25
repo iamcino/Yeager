@@ -48,6 +48,10 @@ const STATIONS: [(i32, Spot, Spot); 6] = [
     (1, (305., 470.), (210., 485.)), // this PC: Settings
 ];
 
+/// Thin and hollow parts, which once answered in some places only: a board of
+/// the signpost, the beam and a pile of boxes at the gate, the wall, the screen.
+const PARTS: [(i32, Spot); 6] = [(4, (335., 340.)), (7, (469., 322.)), (7, (530., 430.)), (2, (300., 220.)), (8, (790., 190.)), (1, (270., 450.))];
+
 const TCP: [Spot; 7] = [(545., 345.), (600., 340.), (565., 380.), (580., 420.), (580., 465.), (516., 490.), (575., 510.)];
 
 struct Backend(Rc<MinimalSoftwareWindow>, Rc<Cell<u64>>);
@@ -94,6 +98,8 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
         heard.borrow_mut().push(on);
         weak.unwrap().set_engine_active(on);
     });
+
+    let picked = Rc::new(RefCell::new(Vec::new()));
 
     ui.show().unwrap();
     window.set_size(LogicalSize::new(WIDTH as f32, HEIGHT as f32));
@@ -186,6 +192,14 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
                 }
             }
 
+            // The outlines differ between materials.
+            for (page, (x, y)) in PARTS.into_iter().filter(|_| !dark) {
+                ui.set_page(0);
+                render();
+                click(x, y);
+                assert_eq!(ui.get_page(), page, "part at {x},{y}, {case}");
+            }
+
             // TCP lies close to the gate: its lanes, its line and all around
             // its name must open TCP, never ad blocking.
             // Its lanes are free once the wing has flown.
@@ -214,6 +228,28 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
             assert_eq!(switched.borrow().len(), 2, "{case}");
         }
     }
+
+    // Each page has its own way to choose, and a click on it reaches the app.
+    ui.on_set_doh_provider({
+        let heard = picked.clone();
+        move |i| heard.borrow_mut().push(("dns", i))
+    });
+    ui.on_set_congestion({
+        let heard = picked.clone();
+        move |i| heard.borrow_mut().push(("tcp", i))
+    });
+    ui.on_set_transport_profile({
+        let heard = picked.clone();
+        move |i| heard.borrow_mut().push(("engine", i))
+    });
+    ui.set_tcp_enabled(true);
+    for (page, x, y) in [(4, 600., 198.), (3, 600., 239.), (2, 615., 140.)] {
+        ui.set_page(page);
+        render();
+        click(x, y);
+        render();
+    }
+    assert_eq!(*picked.borrow(), [("dns", 1), ("tcp", 1), ("engine", 1)]);
 
     // The coal of Cinder burns in the flame that was picked, in the tray too.
     let hues = |ui: &MainWindow| {

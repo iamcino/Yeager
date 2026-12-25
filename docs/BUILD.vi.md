@@ -32,7 +32,8 @@ web lấy chính các file này từ `master`, nên hãy giữ nguyên tên.
 
 `--material` là giao diện mà máy cài mới bắt đầu: `wool` trong mùa Noel, còn lại
 là sứ (bỏ tham số này). Dùng `glass`, `paper`, `ink`, `cinder` cũng được.
-`--film X,Y` bấm vào điểm đó và lưu các khung hình tiếp theo.
+`--film X,Y` bấm vào điểm đó và lưu các khung hình tiếp theo,
+`--hover X,Y` để con trỏ đứng ở đó.
 
 `tools/wing.py` vẽ chiếc cánh theo từng chất liệu, cho app và làm icon của file
 exe cùng các shortcut (cần numpy, scipy và Pillow). `RELEASE` trong đó là icon

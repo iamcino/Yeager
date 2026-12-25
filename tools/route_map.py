@@ -8,6 +8,7 @@ web page in the world outside.
 """
 import math
 import sys
+import boards
 import crafts
 import festive
 import scene_blocks as hs
@@ -262,9 +263,13 @@ def lanes(t, y0, y1):
 def gate(t, y):
     """Two posts, a beam and a grille: what is stopped piles up beside it."""
     o = [box(t, -2.15, y, 0, .5, .5, 2.6)]
-    for i in range(1, 7):
-        x = -1.65 + i * .47
-        o.append(line(at(x, y + .25, 2.4), at(x, y + .25, 1.25), t["mark"], 2.6, 'opacity=".55"'))
+    # The stricter the level, the more bars and the lower they come; src/road.rs keeps one.
+    for level, bars in enumerate((3, 5, 7, 9, 12), 1):
+        o.append(f'<g id="level{level}">')
+        for i in range(bars):
+            x = -1.65 + (i + .5) * 3.3 / bars
+            o.append(line(at(x, y + .25, 2.5), at(x, y + .25, 1.75 - .16 * level), t["mark"], 2.6 if bars < 9 else 2, 'opacity=".6"'))
+        o.append("</g>")
     o.append(box(t, 1.65, y, 0, .5, .5, 2.6))
     o.append(box(t, -2.3, y - .08, 2.6, 4.6, .66, .42))
     if t.get("snow"):
@@ -295,24 +300,29 @@ def junk(t, y):
 def signpost(t, y):
     o = [below(t, [at(-2.9, y), at(-1.8, y), at(-1.8, y + 1), at(-2.9, y + 1)], 4, .8),
          box(t, -2.6, y, 0, .26, .26, 3.9)]
-    for z, right in ((2.9, True), (2.05, False)):
+    for z, right, high in ((2.72, True, 1.02), (1.92, False, .64)):
         x = -3.6
         w = 2.5
         tip = .5
-        f = [(x, z), (x + w, z), (x + w + tip, z + .32), (x + w, z + .64), (x, z + .64)] if right else \
-            [(x, z), (x + w, z), (x + w, z + .64), (x, z + .64), (x - tip, z + .32)]
+        f = [(x, z), (x + w, z), (x + w + tip, z + high / 2), (x + w, z + high), (x, z + high)] if right else \
+            [(x, z), (x + w, z), (x + w, z + high), (x, z + high), (x - tip, z + high / 2)]
         back, front = ([at(px, y + d, pz) for px, pz in f] for d in (.26, .42))
         if t.get("make"):
             o.append(crafts.board(t, back, front))
         else:
             o.append(poly(back, f'fill="{t["item"][2]}" stroke="{t["item"][2]}" stroke-width="3" stroke-linejoin="round"'))
             o.append(poly(front, f'fill="{t["item"][0]}" stroke="{t["rim"]}" stroke-width="1" stroke-linejoin="round"'))
-        o.append(line(at(x + .35, y + .42, z + .32), at(x + w - .35, y + .42, z + .32), t["mark"], 3, 'opacity=".7"'))
+        mark = line(at(x + .35, y + .42, z + high / 2), at(x + w - .35, y + .42, z + high / 2), t["mark"], 3, 'opacity=".7"')
+        if right:   # src/road.rs paints the logo of who answers here, on the slant of the board
+            (px, py), k = at(x + w / 2, y + .42, z + high / 2), .92 * hs.UNIT / 96
+            slant = f"{math.cos(math.radians(30)) * k:.4f} {.5 * k:.4f} 0 {k:.4f}"
+            mark = f'<g id="who" transform="matrix({slant} {px:.2f} {py:.2f}) translate(-48 -48)"/><g id="nobody">{mark}</g>'
+        o.append(mark)
     if t.get("snow"):
-        o.append(festive.cap(at(-3.6, y + .2, 3.54), at(-1.1, y + .2, 3.54), at(-1.1, y + .42, 3.54), at(-3.6, y + .42, 3.54), 2.6))
+        o.append(festive.cap(at(-3.6, y + .2, 3.74), at(-1.1, y + .2, 3.74), at(-1.1, y + .42, 3.74), at(-3.6, y + .42, 3.74), 2.6))
         o.append(festive.blob([(p[0] + dx, p[1] + dy) for p in (at(-2.47, y + .13, 3.9),) for dx, dy in ((-7, 3), (-6, -5), (0, -8), (6, -5), (7, 3), (0, 6))], festive.SNOW))
     if t.get("tet"):
-        o.append(tet.flower(at(-3.6, y + .42, 3.52), 7, tet.MAI) + tet.flower(at(-3.15, y + .42, 3.6), 4.8, tet.MAI, .5) + tet.envelope((at(-1.2, y + .42, 2.0)[0], at(-1.2, y + .42, 2.0)[1] + 9), 9, 13))
+        o.append(tet.flower(at(-3.6, y + .42, 3.7), 7, tet.MAI) + tet.flower(at(-3.15, y + .42, 3.78), 4.8, tet.MAI, .5) + tet.envelope((at(-1.2, y + .42, 2.0)[0], at(-1.2, y + .42, 2.0)[1] + 9), 9, 13))
     return "".join(o)
 
 
@@ -375,6 +385,7 @@ def files():
         yield f"ground-{name}.svg", svg(name, grounds(t), (0, 0, W, H + 40))
         for what, (draw, area) in OBJECTS.items():
             yield f"{what}-{name}.svg", svg(name, draw(t), area)
+    yield from boards.files()
     yield "drop.svg", hs.drop()
     yield "sleigh.svg", festive.sleigh()
     yield "swallows.svg", tet.swallows()
