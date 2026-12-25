@@ -320,6 +320,9 @@ export component MainWindow inherits Window {
     in property <string> update-status;
     in property <bool> check-updates: true;
     // The update dialog: 0 hidden, 1 offer, 2 downloading, 3 failed.
+    // This Wi-Fi has a sign-in page that encrypted DNS keeps away.
+    in-out property <bool> portal-dialog: false;
+    callback portal-sign-in();
     in-out property <int> update-dialog: 0;
     in property <string> update-error;
 
@@ -1730,6 +1733,16 @@ export component MainWindow inherits Window {
         }
 
         // Update dialog, over the whole window.
+        if root.portal-dialog && root.update-dialog == 0: Dialog {
+            heading: Lang.t("Wi-Fi này cần đăng nhập", "This Wi-Fi needs a sign-in");
+            body: Lang.t("Trang đăng nhập chỉ mở được khi dùng DNS của Wi-Fi. Yeager tạm nhường, rồi tự bật lại DNS mã hóa khi bạn vào được mạng. Chỉ đồng ý nếu bạn biết Wi-Fi này.",
+                "Its sign-in page only opens with the Wi-Fi's own DNS. Yeager steps aside and turns encrypted DNS back on once you are online. Agree only if you know this Wi-Fi.");
+            buttons: [Lang.t("Để sau", "Later"), Lang.t("Mở trang đăng nhập", "Open sign-in page")];
+            answered(i) => {
+                root.portal-dialog = false;
+                if (i == 1) { root.portal-sign-in(); }
+            }
+        }
         if root.update-dialog != 0: Dialog {
             heading: root.update-dialog == 3
                 ? Lang.t("Chưa cập nhật được", "The update did not finish")

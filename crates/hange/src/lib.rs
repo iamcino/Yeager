@@ -15,6 +15,7 @@
 
 pub mod blocklist;
 pub mod detect;
+pub mod portal;
 pub mod rule;
 pub mod split;
 pub mod system;

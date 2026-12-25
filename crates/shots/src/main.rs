@@ -99,6 +99,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_update_version("9.9.9".into());
                     ui.set_update_dialog(1);
                 }
+                Some("portal") => ui.set_portal_dialog(true),
                 Some("domains") => ui.set_domain_sheet(1),
                 Some("large") => theme.set_text_scale(1.5),
                 Some("contrast") => theme.set_high_contrast(true),

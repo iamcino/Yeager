@@ -8,6 +8,8 @@ slint::include_modules!();
 
 mod backup;
 mod blocklist;
+#[cfg(windows)]
+mod portal;
 mod pause;
 mod site_check;
 mod engine;
@@ -764,6 +766,9 @@ fn main() -> Result<(), slint::PlatformError> {
         // change has settled, also while the window is hidden.
         let mut network_seen = hange::network_generation();
         let mut network_changed_at: Option<Instant> = None;
+        // A Wi-Fi with a sign-in page is looked for sooner: nothing works there.
+        #[cfg(windows)]
+        let mut joined_at = Some(Instant::now());
         dns_stats_timer.start(slint::TimerMode::Repeated, Duration::from_secs(2), move || {
             if let Some(ui) = w.upgrade() {
                 tick_pause(&ui, &cfg.borrow());
@@ -772,6 +777,17 @@ fn main() -> Result<(), slint::PlatformError> {
             if network != network_seen {
                 network_seen = network;
                 network_changed_at = Some(Instant::now());
+                #[cfg(windows)]
+                {
+                    joined_at = network_changed_at;
+                }
+            }
+            #[cfg(windows)]
+            if joined_at.is_some_and(|at| at.elapsed() >= Duration::from_secs(4))
+                && let Some(ui) = w.upgrade()
+            {
+                joined_at = None;
+                portal::look(&ui, &cfg.borrow());
             }
             if network_changed_at.is_some_and(|at| at.elapsed() >= NETWORK_SETTLE) {
                 if let Some(ui) = w.upgrade().filter(|ui| !ui.get_diag_running() && !ui.get_latency_busy()) {
@@ -806,6 +822,15 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let w = ui.as_weak();
         let cfg = cfg.clone();
+        #[cfg(windows)]
+        ui.on_portal_sign_in({
+            let w = w.clone();
+            move || {
+                if let Some(ui) = w.upgrade() {
+                    portal::sign_in(&ui);
+                }
+            }
+        });
         ui.on_reset_tcp(move || {
             let Some(ui) = w.upgrade() else { return };
             set_tcp_enabled(&ui, &cfg, false);

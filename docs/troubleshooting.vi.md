@@ -29,6 +29,10 @@ Bắt đầu với **Trang chính › Trang không vào được?**. Mục này 
 - **Tailscale và NetBird** chạy cùng Yeager được. Tên trong hai mạng đó vẫn hỏi chúng, trang web hỏi Yeager. Máy chủ DNS mà chúng đặt cho mọi tên miền sẽ không được dùng cho trang web khi DNS của Yeager đang bật; muốn dùng thì tắt DNS mã hóa trong Yeager.
 - **VPN khác có DNS riêng** được ưu tiên, để tên nội bộ của nó vẫn mở được. Trong lúc kết nối, có thể sót một số quảng cáo.
 
+## Wi-Fi có trang đăng nhập
+
+Khách sạn, quán cà phê và sân bay chặn DNS mã hóa cho tới khi bạn đăng nhập. Yeager nhận ra và mời bạn *Mở trang đăng nhập*: Yeager dùng DNS của Wi-Fi cho tới khi bạn vào được mạng, lâu nhất 10 phút, rồi bật lại DNS mã hóa. Nếu không thấy gì hiện ra, hãy tắt DNS mã hóa ở trang DNS, đăng nhập, rồi bật lại.
+
 ## Mạng có vẻ chậm hơn
 
 Chạy **TCP › Chẩn đoán** rồi áp dụng đề xuất, hoặc bấm **Khôi phục mặc định Windows**. Khi đang trong VPN, dùng chế độ engine *Tự động* hoặc *Nhanh*.

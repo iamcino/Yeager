@@ -2,7 +2,7 @@
 
 **English** · [Tiếng Việt](#tiếng-việt)
 
-_Last updated: 23 December 2026_
+_Last updated: 25 December 2026_
 
 Yeager does not collect, store or send any personal data to its authors.
 There is no account, telemetry, analytics, crash reporting or advertising.
@@ -60,6 +60,13 @@ Uninstalling Yeager removes all of these.
 - **Site won't open?** (only when you press Check): Yeager opens the site you
   typed once, as a browser would. Its name goes to your DNS server and the site
   itself, nowhere else.
+- **Wi-Fi sign-in** (when DoH is on, after start and when you join a network):
+  one test query to your DNS server. Only if it does not get through, Yeager
+  opens `http://1.1.1.1` to see whether a sign-in page answers instead. If you
+  then choose *Open sign-in page*, your browser opens
+  `www.msftconnecttest.com`, the address Windows uses for this, and your DNS
+  queries go unencrypted to that Wi-Fi's DNS server until you are online, or
+  for 10 minutes at most.
 - **ISP name** (once a few seconds after start, and when you run Diagnose): a
   request to `speed.cloudflare.com/meta`, which answers with the network
   (AS number and its owner) your connection comes from, shown in
@@ -72,7 +79,7 @@ Uninstalling Yeager removes all of these.
 - **Update check** (at start and every few hours, unless you turn it off under
   General → Updates): one request to `github.com` and one to `gitlab.com` to
   read the latest release number. Only when you press **Update** are the new
-  `yeager.exe` and its checksum list downloaded, from whichever of the two has
+  version and its checksum list downloaded, from whichever of the two has
   the newest version. Both see your IP address, as with any visit; see the
   [GitHub privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
   and the [GitLab privacy statement](https://about.gitlab.com/privacy/).
@@ -85,7 +92,7 @@ connections.
 
 ## Tiếng Việt
 
-_Cập nhật lần cuối: 23/12/2026_
+_Cập nhật lần cuối: 25/12/2026_
 
 Yeager không thu thập, lưu trữ hay gửi bất kỳ dữ liệu cá nhân nào cho tác giả.
 Không có tài khoản, không thu thập dữ liệu sử dụng, không phân tích, không báo
@@ -142,6 +149,12 @@ Gỡ cài đặt Yeager sẽ xoá toàn bộ những mục trên.
 - **Trang không vào được?** (chỉ khi bạn bấm Kiểm tra): Yeager mở trang bạn nhập
   đúng một lần như trình duyệt. Tên trang chỉ gửi tới máy chủ DNS của bạn và
   chính trang đó.
+- **Wi-Fi cần đăng nhập** (khi bật DoH, lúc mở Yeager và khi bạn vào một mạng):
+  một truy vấn thử tới máy chủ DNS của bạn. Chỉ khi truy vấn đó không qua được,
+  Yeager mở `http://1.1.1.1` để xem có trang đăng nhập nào trả lời thay không.
+  Nếu bạn chọn *Mở trang đăng nhập*, trình duyệt mở `www.msftconnecttest.com`,
+  địa chỉ Windows dùng cho việc này, và truy vấn DNS của bạn đi không mã hóa tới
+  máy chủ DNS của Wi-Fi đó cho tới khi bạn vào được mạng, lâu nhất 10 phút.
 - **Tên nhà mạng** (một lần vài giây sau khi mở, và khi bạn bấm Chẩn đoán):
   một yêu cầu tới `speed.cloudflare.com/meta`, trả về mạng (số AS và đơn vị sở
   hữu) mà kết nối của bạn đi ra, hiện ở Cài đặt.
@@ -151,7 +164,7 @@ Gỡ cài đặt Yeager sẽ xoá toàn bộ những mục trên.
   cộng của bạn. Địa chỉ nội bộ đọc từ Windows, không gửi gì đi.
 - **Kiểm tra cập nhật** (khi mở và vài giờ một lần, trừ khi bạn tắt ở Chung
   → Cập nhật): một yêu cầu tới `github.com` và một tới `gitlab.com` để đọc số
-  phiên bản mới nhất. Chỉ khi bạn bấm **Cập nhật** thì `yeager.exe` mới và danh
+  phiên bản mới nhất. Chỉ khi bạn bấm **Cập nhật** thì bản mới và danh
   sách mã kiểm tra mới được tải, từ nơi có bản mới nhất. Cả hai thấy địa chỉ IP
   của bạn như mọi lần truy cập; xem
   [tuyên bố quyền riêng tư của GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)

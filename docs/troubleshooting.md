@@ -29,6 +29,10 @@ Start with **Home › Site won't open?**. It finds where the site stops and offe
 - **Tailscale and NetBird** work alongside Yeager. Names inside those networks go to them, websites go to Yeager. A DNS server they set for everything is not used for websites while Yeager's DNS is on; turn off encrypted DNS in Yeager if you want to use theirs.
 - **Another VPN with its own DNS** goes first, so that its internal names keep opening. Ad blocking may miss some ads while it is connected.
 
+## Wi-Fi with a sign-in page
+
+Hotels, cafes and airports block encrypted DNS until you sign in. Yeager notices and offers *Open sign-in page*: it uses the Wi-Fi's own DNS until you are online, 10 minutes at most, then turns encrypted DNS back on. If nothing appears, turn off encrypted DNS on the DNS page, sign in, and turn it on again.
+
 ## The Internet feels slower
 
 Run **TCP › Diagnose** and apply the suggestion, or press **Restore Windows defaults**. Inside a VPN, use the *Auto* or *Fast* engine mode.

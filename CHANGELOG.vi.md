@@ -11,6 +11,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 ### Thêm mới
 - Tết, bằng sơn mài, là mặc định từ hai tuần trước mùng Một đến một tuần sau đó. Thị trấn có cây mai, đèn lồng, cây nêu, bánh chưng, cây quất và trống hội, cánh hoa rơi vài giây khi bạn mở hoặc bật Yeager. Nếu dịp Noel bạn đã chọn chất liệu khác, Tết vẫn đến.
 - Chất liệu thứ năm, Cinder: than trên tro, ấm lên ở chỗ con trỏ dừng. Lửa có màu cam, đỏ, lục, lam hoặc tím.
+- Wi-Fi cần đăng nhập (khách sạn, quán cà phê, sân bay): Yeager nhận ra, mở trang đăng nhập nếu bạn đồng ý, rồi tự bật lại DNS mã hóa khi bạn vào được mạng.
 - Kính: giọt kính đi theo con trỏ và bẻ cong hình bên dưới, và bạn chọn được cửa sổ trong đến đâu.
 
 ### Thay đổi
