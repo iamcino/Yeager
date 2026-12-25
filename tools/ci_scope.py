@@ -10,8 +10,9 @@
   audit      true: the locked dependencies changed
   installer  true: the installer script changed
 
-A new version number alone needs none of them. Anything this file does not know
-needs everything.
+A new version number alone needs none of them. A new library needs the crates
+that have it in them: Cino-UI and Slint are the window's alone. Anything this file
+does not know needs everything.
 """
 import re
 import subprocess
@@ -35,7 +36,9 @@ EMBEDDED = {"LICENSE": "app", "assets/icons/": "app", "assets/dns/": "app", "ass
 INERT = re.compile(r"(.*\.md|docs/.*|licenses/.*|assets/(screenshots|logo)/.*|tools/.*|installer/.*|build\.py"
                    r"|\.git(ignore|hooks/.*|lab-ci\.yml)|\.github/.*)")
 # The parts of the app that have no say in how names are resolved.
-NO_DNS = re.compile(r"crates/(app/(ui/.*|tests/.*|src/(look|road|shortcuts|license)\.rs)|levi/.*|shots/.*)|LICENSE|assets/.*")
+NO_DNS = re.compile(r"crates/(app/(ui/.*|tests/.*|Cargo\.toml|build\.rs|src/(look|road|shortcuts|license)\.rs)|levi/.*|shots/.*)|LICENSE|assets/.*")
+# The crates that do the resolving, by package.
+RESOLVES = {"common", "erwin", "hange"}
 DNS_CHECK = "tools/check-windows-dns.ps1"
 INSTALLER = re.compile(r"installer/.*|\.github/workflows/installer-upgrade\.yml")
 
@@ -43,7 +46,9 @@ INSTALLER = re.compile(r"installer/.*|\.github/workflows/installer-upgrade\.yml"
 def without_version(path, text):
     """The file as it would be if every release had the same number."""
     if path == "Cargo.toml":
-        return re.sub(r'(?ms)(^\[workspace\.package\].*?^version = )"[^"]*"', r'\1""', text, count=1)
+        text = re.sub(r'(?ms)(^\[workspace\.package\].*?^version = )"[^"]*"', r'\1""', text, count=1)
+        # Which version of a library is asked for shows in Cargo.lock too.
+        return re.sub(r'(?ms)^\[workspace\.dependencies\]$.*?(?=^\[|\Z)', lambda m: re.sub(r'(version = |^[\w-]+ = )"[^"]*"', r'\1""', m[0], flags=re.M), text)
     if path == "Cargo.lock":   # the workspace's own crates have no source
         return "[[package]]".join(part if "\nsource = " in part else re.sub(r'(?m)^version = "[^"]*"', "", part)
                                   for part in text.split("[[package]]"))
@@ -52,10 +57,45 @@ def without_version(path, text):
     return text
 
 
-def scope(paths):
+def contents(lock):
+    """By crate of ours: every library that is compiled into it, as in Cargo.lock."""
+    packages, names = {}, {}
+    for part in lock.split("[[package]]")[1:]:
+        name, version = (re.search(rf'(?m)^{key} = "([^"]*)"', part)[1] for key in ("name", "version"))
+        listed = re.search(r"(?ms)^dependencies = \[(.*?)^\]", part)
+        source = re.search(r'(?m)^(?:source|checksum) = .*(?:\n(?:source|checksum) = .*)?', part)
+        packages[name, version] = (source and source[0], re.findall(r'"([^"]+)"', listed[1]) if listed else [])
+        names.setdefault(name, []).append((name, version))
+    found = {}
+    for key, (source, _) in packages.items():
+        if source:
+            continue
+        seen, todo = set(), [key]
+        while todo:
+            at = todo.pop()
+            if at in seen:
+                continue
+            seen.add(at)
+            for used in packages[at][1]:
+                name, *version = used.split(" ")
+                todo.append((name, version[0]) if version else names[name][0])
+        found[key[0]] = {(name, version, packages[name, version][0]) for name, version in seen if packages[name, version][0]}
+    return found
+
+
+def touched(old, new):
+    """Our crates that a change of Cargo.lock reaches."""
+    before, after = contents(old), contents(new)
+    return {name for name in after if after[name] != before.get(name)}
+
+
+def scope(paths, locked=None):
+    """`locked`: the crates a change of Cargo.lock reaches, all if unknown."""
     crates, everything, dns, installer = set(), False, False, False
     for path in paths:
         installer |= bool(INSTALLER.fullmatch(path))
+        if path == "Cargo.lock" and locked is not None:
+            continue
         if EVERYTHING.fullmatch(path):
             everything = True
             continue
@@ -73,7 +113,9 @@ def scope(paths):
     if everything:
         tests = "--workspace"
     else:
-        tests = " ".join(f"-p {name}" for name in sorted({name for c in crates for name in BUILT_ON[c]}))
+        names = {name for c in crates for name in BUILT_ON[c]} | (locked or set())
+        tests = " ".join(f"-p {name}" for name in sorted(names))
+        dns |= bool(RESOLVES & (locked or set()))
     return {"tests": tests, "dns": everything or dns, "audit": "Cargo.lock" in paths, "installer": installer}
 
 
@@ -96,13 +138,27 @@ def changed(base, head):
     return [p for p in paths if not same(p)]
 
 
+def between(base, head):
+    paths = changed(base, head)
+    locked = None
+    if "Cargo.lock" in paths:
+        try:
+            known = {name for names in BUILT_ON.values() for name in names}
+            locked = touched(git("show", f"{base}:Cargo.lock"), git("show", f"{head}:Cargo.lock"))
+            # The trimmed copy of a crate is ours as well, and reaches everything.
+            locked = locked if locked <= known else None
+        except (subprocess.CalledProcessError, KeyError, TypeError):   # not a file as we know it
+            locked = None
+    return scope(paths, locked)
+
+
 def main(args):
     if args == ["--all"]:
         found = {"tests": "--workspace", "dns": True, "audit": True, "installer": True}
     elif args == ["--none"]:
         found = {"tests": "", "dns": False, "audit": False, "installer": False}
     elif len(args) in (1, 2):
-        found = scope(changed(args[0], args[1] if len(args) == 2 else "HEAD"))
+        found = between(args[0], args[1] if len(args) == 2 else "HEAD")
     else:
         sys.exit(__doc__)
     for name, value in found.items():

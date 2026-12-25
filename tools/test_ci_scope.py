@@ -38,6 +38,27 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(need("Cargo.lock"), {"tests": "--workspace", "dns": True, "audit": True, "installer": False})
         self.assertEqual(need("rust-toolchain.toml")["tests"], "--workspace")
 
+    def test_a_library_needs_the_crates_that_have_it(self):
+        lock = "version = 4\n"
+        for name, version, source, uses in (("hange", "1", "", ["dns-lib"]), ("yeager", "1", "", ["hange", "kit"]), ("levi", "1", "", []),
+                                            ("kit", "{kit}", "r", ["draw 2.0"]), ("draw", "1.0", "r", []), ("draw", "2.0", "r", []), ("dns-lib", "{dns}", "r", ["draw 1.0"])):
+            lock += f'\n[[package]]\nname = "{name}"\nversion = "{version}"\n' + (f'source = "{source}"\n' if source else "")
+            lock += "dependencies = [\n" + "".join(f' "{u}",\n' for u in uses) + "]\n" if uses else ""
+        old, kit, dns = (lock.replace("{kit}", k).replace("{dns}", d) for k, d in (("0.17", "3"), ("0.19", "3"), ("0.17", "4")))
+        self.assertEqual(ci_scope.touched(old, old), set())
+        self.assertEqual(ci_scope.touched(old, kit), {"yeager"})
+        self.assertEqual(ci_scope.touched(old, dns), {"hange", "yeager"})
+        self.assertEqual(ci_scope.scope(["Cargo.lock", "crates/app/Cargo.toml"], {"yeager", "yeager-shots"}),
+                         {"tests": "-p yeager -p yeager-shots", "dns": False, "audit": True, "installer": False})
+        self.assertTrue(ci_scope.scope(["Cargo.lock"], {"hange", "yeager"})["dns"])
+
+    def test_cino_ui_is_the_windows_alone(self):
+        with open(os.path.join(HERE, "..", "Cargo.lock"), encoding="utf-8") as f:
+            found = ci_scope.contents(f.read())
+        have = {crate for crate, libraries in found.items() if any(name in ("cino-ui", "slint") for name, _, _ in libraries)}
+        self.assertEqual(have, {"yeager", "yeager-shots"})
+        self.assertIn("hickory-proto", {name for name, _, _ in found["hange"]})
+
     def test_the_unknown_needs_everything(self):
         for path in ("crates/new/src/lib.rs", "assets/new/a.bin", "something", ".github/workflows/ci.yml"):
             self.assertEqual((need(path)["tests"], need(path)["dns"]), ("--workspace", True), path)
@@ -54,8 +75,8 @@ class ScopeTests(unittest.TestCase):
             one, two = (ci_scope.without_version(path, line.format(v)) for v in ("1.9.1", "1.10.0"))
             self.assertEqual(one, two, path)
         for path, old, new in (
-            ("Cargo.toml", 'version = "1.0"', 'version = "1.1"'), ("Cargo.lock", 'version = "2.0"', 'version = "2.1"'), ("installer/setup.iss", "AppId=1", "AppId=2")):
-            text = {"Cargo.toml": '[workspace.package]\nversion = "1.9.1"\n[workspace.dependencies]\nserde = { version = "1.0" }\n',
+            ("Cargo.toml", "features = []", 'features = ["std"]'), ("Cargo.lock", 'version = "2.0"', 'version = "2.1"'), ("installer/setup.iss", "AppId=1", "AppId=2")):
+            text = {"Cargo.toml": '[workspace.package]\nversion = "1.9.1"\n[workspace.dependencies]\nserde = { version = "1.0", features = [] }\n',
                     "Cargo.lock": '[[package]]\nname = "zip"\nversion = "2.0"\nsource = "registry"\n', "installer/setup.iss": "AppId=1\n"}[path]
             self.assertNotEqual(ci_scope.without_version(path, text), ci_scope.without_version(path, text.replace(old, new)), path)
 

@@ -34,6 +34,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     outputs:
       tests: ${{ steps.scope.outputs.tests }}
       dns: ${{ steps.scope.outputs.dns }}
@@ -50,10 +51,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           case "$EVENT" in
-            pull_request) args="HEAD^1 HEAD" ;;   # the merge with its base
+            pull_request)
+              args="HEAD^1 HEAD"   # the merge with its base
+              # What an earlier push of this pull request passed is not tried
+              # again: only what came after it, as long as the base is the same.
+              base=$(git rev-parse HEAD^1)
+              ahead() { [ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$1...$2" --jq .status || true)" = ahead ]; }
+              for head in $(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" -f event=pull_request -f status=success -f branch="$BRANCH" -F per_page=5 \
+                  --jq '.workflow_runs[] | select(.head_repository.full_name == env.GITHUB_REPOSITORY) | .head_sha' || true); do
+                if ahead "$base" "$head" && ahead "$head" "$PR_HEAD" && git fetch -q --depth=1 origin "$head"; then
+                  echo "Already tested up to $head"
+                  args="$head HEAD"
+                  break
+                fi
+              done ;;
             push)
               # Merging a pull request that was tested on this very tree
               # brings nothing new.
