@@ -18,7 +18,7 @@ on:
       from_tag:
         description: "Released versions to update from, with spaces between"
         required: false
-        default: "v1.3.9 v1.9.1"
+        default: "v1.3.9 v1.10.0"
 
 permissions:
   contents: read
@@ -45,7 +45,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     env:
-      FROM_TAGS: ${{ github.event.inputs.from_tag || 'v1.3.9 v1.9.1' }}
+      FROM_TAGS: ${{ github.event.inputs.from_tag || 'v1.3.9 v1.10.0' }}
       GH_TOKEN: ${{ github.token }}
       SIGN_THUMB: 9131F99C0B198E81FBA0F5818D0637B4A14D4CF1
     steps:

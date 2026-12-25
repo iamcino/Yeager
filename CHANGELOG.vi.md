@@ -8,6 +8,17 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thay đổi
+- Cài đặt, cập nhật và gỡ Yeager có cửa sổ riêng, tiếng Việt và tiếng Anh, với thị trấn theo chất liệu bạn thích. Bộ cài nay chính là Yeager nên lần tải đầu khoảng 23 MB; các lần cập nhật khoảng 10 MB.
+- Gỡ Yeager thì giữ lại cài đặt của bạn, trừ khi bạn đánh dấu ô xóa.
+
+### Sửa lỗi
+- Cửa sổ Yeager không còn trống trên một số máy, như máy dùng Ryzen 7 7840HS. Nay cửa sổ vẽ bằng Direct3D 12, hoặc bằng CPU nếu không mở được.
+- Khởi động cùng Windows: Yeager nằm chờ ở khay sau khi đăng nhập, đúng như phần cài đặt nói. Trước đây nó mở cửa sổ.
+- Mục mở ra ở cuối trang tự cuộn vào tầm nhìn.
+
+## [1.10.0] - 2026-12-26
+
 ### Thêm mới
 - Tết, bằng sơn mài, là mặc định từ hai tuần trước mùng Một đến một tuần sau đó. Thị trấn có cây mai, đèn lồng, cây nêu, bánh chưng, cây quất và trống hội, cánh hoa rơi vài giây khi bạn mở hoặc bật Yeager. Nếu dịp Noel bạn đã chọn chất liệu khác, Tết vẫn đến.
 - Chất liệu thứ năm, Cinder: than trên tro, ấm lên ở chỗ con trỏ dừng. Lửa có màu cam, đỏ, lục, lam hoặc tím.
@@ -15,19 +26,14 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Kính: giọt kính đi theo con trỏ và bẻ cong hình bên dưới, và bạn chọn được cửa sổ trong đến đâu.
 
 ### Thay đổi
-- Cài đặt, cập nhật và gỡ Yeager có cửa sổ riêng, tiếng Việt và tiếng Anh, với thị trấn theo chất liệu bạn thích. Bộ cài nay chính là Yeager nên lần tải đầu khoảng 23 MB; các lần cập nhật khoảng 10 MB.
-- Gỡ Yeager thì giữ lại cài đặt của bạn, trừ khi bạn đánh dấu ô xóa.
 - Thị trấn được dựng lại theo từng chất liệu: sứ vẽ lam, kính trong, giấy gấp, nét cọ, len đan, sơn mài. Nút, công tắc và danh sách cũng làm bằng chất đó.
 - Mỗi trang có cách chọn riêng: máy chủ DNS xếp thành cột kèm tốc độ, máy chủ đang dùng là bảng chỉ đường, mức chặn quảng cáo là song chắn ở cổng, TCP là các làn đường, engine là đường bay qua tường. Chọn gì thì vật đó trong thị trấn đổi theo. Thứ ít dùng được gập lại.
 - Trang chính: số kết nối đã giữ và số lần ngắt đã chặn nằm cạnh trang web và bức tường.
 - Chiếc cánh Noel đội mũ ông già Noel.
-- Mỗi lần cập nhật chỉ tải khoảng 10 MB thay vì 19 MB.
+- Mỗi lần cập nhật chỉ tải khoảng 7 MB thay vì 19 MB.
 - Khi nằm ở khay, Yeager chờ Windows gọi thay vì tự thức hơn 30 lần mỗi giây.
 
 ### Sửa lỗi
-- Cửa sổ Yeager không còn trống trên một số máy, như máy dùng Ryzen 7 7840HS. Nay cửa sổ vẽ bằng Direct3D 12, hoặc bằng CPU nếu không mở được.
-- Khởi động cùng Windows: Yeager nằm chờ ở khay sau khi đăng nhập, đúng như phần cài đặt nói. Trước đây nó mở cửa sổ.
-- Mục mở ra ở cuối trang tự cuộn vào tầm nhìn.
 - Trang chính: mọi vật đều phản hồi khi bạn rê chuột, trên toàn bộ hình của nó và ở mọi chất liệu. Trước đây lúc có lúc không.
 - Trang chính: tên các vật đọc được khi Windows bật tương phản cao.
 
@@ -524,7 +530,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/iamcino/Yeager/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/iamcino/Yeager/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/iamcino/Yeager/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/iamcino/Yeager/compare/v1.7.1...v1.8.0

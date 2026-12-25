@@ -8,6 +8,17 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Installing, updating and removing Yeager have a window of their own, in Vietnamese and English, with the town in the material you like. The installer is now Yeager itself, so the first download is about 23 MB; updates are about 10 MB.
+- Removing Yeager keeps your settings unless you tick the box to delete them.
+
+### Fixed
+- Yeager's window no longer stays empty on some PCs, such as those with a Ryzen 7 7840HS. It is drawn with Direct3D 12 now, or by the CPU where that does not start.
+- Start with Windows: Yeager waits in the tray after sign-in, as the setting says. It used to open its window.
+- A section that unfolds at the foot of a page scrolls into view.
+
+## [1.10.0] - 2026-12-26
+
 ### Added
 - Tết, in polished lacquer, is the default from two weeks before the first day of the lunar new year until a week after it. The town gets an apricot tree, lanterns, a New Year's pole, rice cakes, a kumquat and a drum, and petals fall for a few seconds when you open Yeager or turn it on. If you chose another material at Christmas, Tết still comes.
 - A fifth material, Cinder: coal on ash that warms where the pointer rests. It burns in orange, red, green, blue or violet.
@@ -15,19 +26,14 @@ All notable changes to Yeager are documented here. The format follows
 - Glass: a drop of glass follows the pointer and bends the picture under it, and you choose how clear the window is.
 
 ### Changed
-- Installing, updating and removing Yeager have a window of their own, in Vietnamese and English, with the town in the material you like. The installer is now Yeager itself, so the first download is about 23 MB; updates are about 10 MB.
-- Removing Yeager keeps your settings unless you tick the box to delete them.
 - The town is built anew in each material: painted porcelain, clear glass, folded paper, brush strokes, knitting, polished lacquer. Buttons, switches and lists are made of it too.
 - Each page has its own way to choose: DNS servers stand in a list with their speed and the one in use is a signpost board, blocking levels are bars in a gate, TCP runs in lanes, engine modes fly over the wall. The object in the town follows your choice. What you rarely need is folded away.
 - Home: the connections kept steady and the resets blocked stand beside the web page and the wall.
 - The Christmas wing wears a Santa hat.
-- Updates download about 10 MB instead of 19 MB.
+- Updates download about 7 MB instead of 19 MB.
 - In the tray, Yeager waits for Windows to call it instead of waking more than 30 times a second.
 
 ### Fixed
-- Yeager's window no longer stays empty on some PCs, such as those with a Ryzen 7 7840HS. It is drawn with Direct3D 12 now, or by the CPU where that does not start.
-- Start with Windows: Yeager waits in the tray after sign-in, as the setting says. It used to open its window.
-- A section that unfolds at the foot of a page scrolls into view.
 - Home: every object answers when you point at it, all over its shape and in every material. It used to work only some of the time.
 - Home: the names of the objects can be read under a Windows contrast theme.
 
@@ -524,7 +530,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/iamcino/Yeager/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/iamcino/Yeager/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/iamcino/Yeager/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/iamcino/Yeager/compare/v1.7.1...v1.8.0
