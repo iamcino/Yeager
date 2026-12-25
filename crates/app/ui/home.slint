@@ -4,20 +4,21 @@
 // the way into its settings. The pictures come from tools/wing.py and
 // tools/route_map.py.
 
-import { Theme, Lang, IconData, Material, Motion, Curves, FocusRing, InputModality } from "@cino-ui";
+import { Theme, Lang, IconData, Material, Motion, Curves, FocusRing, InputModality, Drops, DropSpot } from "@cino-ui";
 
 export global Art {
     // A circle with a bar, on the 20-unit grid of the kit's Fluent icons.
     out property <IconData> block: { glyph: "M10 2A8 8 0 1 1 10 18A8 8 0 0 1 10 2ZM14.58 4.71A7 7 0 0 0 4.71 14.58ZM5.42 15.29A7 7 0 0 0 15.29 5.42Z" };
-    out property <int> at: clamp(Material.kind, 0, 5);
-    out property <[image]> wings-dark: [@image-url("wing/porcelain-dark.png"), @image-url("wing/glass-dark.png"), @image-url("wing/paper-dark.png"), @image-url("wing/ink-dark.png"), @image-url("wing/wool-dark.png"), @image-url("wing/lacquer-dark.png")];
-    out property <[image]> wings-light: [@image-url("wing/porcelain-light.png"), @image-url("wing/glass-light.png"), @image-url("wing/paper-light.png"), @image-url("wing/ink-light.png"), @image-url("wing/wool-light.png"), @image-url("wing/lacquer-light.png")];
+    // Rust recolours the lit coal for the flame that was picked, see `look::burn`.
+    out property <int> at: clamp(Material.kind, 0, 6);
+    in-out property <[image]> wings-dark: [@image-url("wing/porcelain-dark.png"), @image-url("wing/glass-dark.png"), @image-url("wing/paper-dark.png"), @image-url("wing/ink-dark.png"), @image-url("wing/wool-dark.png"), @image-url("wing/lacquer-dark.png"), @image-url("wing/cinder-dark.png")];
+    in-out property <[image]> wings-light: [@image-url("wing/porcelain-light.png"), @image-url("wing/glass-light.png"), @image-url("wing/paper-light.png"), @image-url("wing/ink-light.png"), @image-url("wing/wool-light.png"), @image-url("wing/lacquer-light.png"), @image-url("wing/cinder-light.png")];
     out property <[image]> wings: Theme.dark ? root.wings-dark : root.wings-light;
     out property <[image]> resting: Theme.dark
-        ? [@image-url("wing/porcelain-dark-off.png"), @image-url("wing/glass-dark-off.png"), @image-url("wing/paper-dark-off.png"), @image-url("wing/ink-dark-off.png"), @image-url("wing/wool-dark-off.png"), @image-url("wing/lacquer-dark-off.png")]
-        : [@image-url("wing/porcelain-light-off.png"), @image-url("wing/glass-light-off.png"), @image-url("wing/paper-light-off.png"), @image-url("wing/ink-light-off.png"), @image-url("wing/wool-light-off.png"), @image-url("wing/lacquer-light-off.png")];
-    out property <[image]> small-wings-dark: [@image-url("wing/porcelain-dark-24.png"), @image-url("wing/glass-dark-24.png"), @image-url("wing/paper-dark-24.png"), @image-url("wing/ink-dark-24.png"), @image-url("wing/wool-dark-24.png"), @image-url("wing/lacquer-dark-24.png")];
-    out property <[image]> small-wings-light: [@image-url("wing/porcelain-light-24.png"), @image-url("wing/glass-light-24.png"), @image-url("wing/paper-light-24.png"), @image-url("wing/ink-light-24.png"), @image-url("wing/wool-light-24.png"), @image-url("wing/lacquer-light-24.png")];
+        ? [@image-url("wing/porcelain-dark-off.png"), @image-url("wing/glass-dark-off.png"), @image-url("wing/paper-dark-off.png"), @image-url("wing/ink-dark-off.png"), @image-url("wing/wool-dark-off.png"), @image-url("wing/lacquer-dark-off.png"), @image-url("wing/cinder-dark-off.png")]
+        : [@image-url("wing/porcelain-light-off.png"), @image-url("wing/glass-light-off.png"), @image-url("wing/paper-light-off.png"), @image-url("wing/ink-light-off.png"), @image-url("wing/wool-light-off.png"), @image-url("wing/lacquer-light-off.png"), @image-url("wing/cinder-light-off.png")];
+    in-out property <[image]> small-wings-dark: [@image-url("wing/porcelain-dark-24.png"), @image-url("wing/glass-dark-24.png"), @image-url("wing/paper-dark-24.png"), @image-url("wing/ink-dark-24.png"), @image-url("wing/wool-dark-24.png"), @image-url("wing/lacquer-dark-24.png"), @image-url("wing/cinder-dark-24.png")];
+    in-out property <[image]> small-wings-light: [@image-url("wing/porcelain-light-24.png"), @image-url("wing/glass-light-24.png"), @image-url("wing/paper-light-24.png"), @image-url("wing/ink-light-24.png"), @image-url("wing/wool-light-24.png"), @image-url("wing/lacquer-light-24.png"), @image-url("wing/cinder-light-24.png")];
     out property <[image]> small-wings: Theme.dark ? root.small-wings-dark : root.small-wings-light;
 }
 
@@ -48,7 +49,8 @@ component Thing inherits Rectangle {
     property <float> press: root.down ? 1 : 0;
     // Glaze and ink do not lift: one is heavy, the other lies in the sheet.
     property <length> rise: Material.paper ? 6px : Material.christmas ? 4px : Material.glass ? 3px : 0px;
-    property <float> squash: Material.christmas ? 0.10 : Material.paper ? 0.05 : Material.porcelain ? 0.02 : 0.015;
+    // Lacquer is a board and ink a stain: neither gives way.
+    property <float> squash: Material.christmas ? 0.10 : Material.paper ? 0.05 : Material.tet || Material.ink-kind ? 0 : Material.porcelain ? 0.02 : 0.015;
     animate up { duration: Motion.reduced ? 0ms : Material.christmas || Material.paper ? 300ms : 160ms; easing: Material.christmas || Material.paper ? ease-out-back : ease-out; }
     animate press { duration: Material.press-time; easing: ease-out; }
     x: root.left;
@@ -63,6 +65,8 @@ component Thing inherits Rectangle {
         image-fit: fill;
         source: root.art;
     }
+    // Ink gets wetter under the finger.
+    if Material.ink-kind && root.press > 0: Image { width: 100%; height: 100%; image-fit: fill; source: root.art; opacity: root.press; }
 }
 
 // A part of the map that answers for an object.
@@ -200,12 +204,13 @@ component Snow inherits Rectangle {
 // 880x580, moved about so that the open object stands in the middle of `room`,
 // the part of the window its settings leave free. A click on the wing switches
 // Yeager, and the ground answers a touch the way its material would:
-//   porcelain is hard: the wing stops dead and a glint runs over the glaze;
-//   glass lets light through: it follows the pointer and flares at a touch;
+//   porcelain is hard: the wing stops dead, a ripple of cobalt runs under the glaze;
+//   glass bends light: a drop of it follows the pointer, and a touch flares;
 //   paper folds: the wing closes and opens as it flies;
 //   ink is wet: the route is brushed on slowly and a drop spreads in the sheet;
 //   wool gives: the wing leans to the pointer, stretches and springs back;
-//   lacquer is polished: a ring of gold leaf comes up where it is touched.
+//   lacquer is polished: a ring of gold leaf comes up where it is touched;
+//   coal takes heat in: it warms where the pointer rests and cools by itself.
 export component RouteMap inherits Rectangle {
     in property <bool> on;
     // Only watching: the route is there, pale, as nothing is changed.
@@ -233,7 +238,7 @@ export component RouteMap inherits Rectangle {
     animate pan-x, pan-y { duration: Motion.reduced ? 0ms : Material.porcelain ? 420ms : Material.christmas ? 620ms : 520ms; easing: Material.christmas ? ease-out-back : Curves.decelerate; }
 
     property <duration> flight: Motion.reduced ? 0ms
-        : Material.porcelain ? 520ms : Material.glass ? 820ms : Material.paper ? 900ms : Material.ink-kind ? 1300ms : Material.christmas ? 1050ms : Material.tet ? 780ms : 520ms;
+        : Material.porcelain ? 520ms : Material.glass ? 820ms : Material.paper ? 900ms : Material.ink-kind ? 1300ms : Material.christmas ? 1050ms : Material.tet ? 780ms : Material.cinder ? 900ms : 520ms;
     property <float> up: root.on ? 1 : 0;
     animate up { duration: root.on ? root.flight : root.flight * 0.6; easing: Material.ink-kind ? ease-out-quad : Material.paper ? ease-in-out : Curves.decelerate; }
 
@@ -245,7 +250,7 @@ export component RouteMap inherits Rectangle {
     // The clock is read only while something moves, so a still window stays idle.
     property <float> gone: root.ringing ? clamp((animation-tick() - root.born) / root.ring-time, 0, 1) : 0;
     property <float> ring: Material.christmas ? root.gone : 1 - (1 - root.gone) * (1 - root.gone);
-    property <duration> ring-time: Material.porcelain ? 760ms : Material.ink-kind ? 1500ms : 900ms;
+    property <duration> ring-time: Material.porcelain ? 480ms : Material.ink-kind ? 1500ms : 900ms;
     function answer(x: length, y: length) {
         if (Motion.reduced || !Material.drawn) { return; }
         root.born = animation-tick();
@@ -253,6 +258,10 @@ export component RouteMap inherits Rectangle {
         root.hit-y = y;
         root.ringing = true;
         rest.restart();
+        if (Material.drops) {
+            Drops.ring((root.absolute-position.x + root.pan-x + x) / 1px, (root.absolute-position.y + root.pan-y + y) / 1px,
+                root.absolute-position.x / 1px, root.absolute-position.y / 1px, root.width / 1px, root.height / 1px);
+        }
     }
     rest := Timer { interval: root.ring-time + 30ms; running: false; triggered => { self.running = false; root.ringing = false; } }
 
@@ -272,16 +281,6 @@ export component RouteMap inherits Rectangle {
         property <length> eye-x: wing-touch.has-hover ? wing.x + wing-touch.mouse-x : ground.mouse-x - root.pan-x;
         property <length> eye-y: wing-touch.has-hover ? wing.y + wing-touch.mouse-y : ground.mouse-y - root.pan-y;
 
-        if Material.glass: Rectangle {
-            property <float> lit: ground.has-hover ? 1 : 0;
-            animate lit { duration: Motion.slow; }
-            x: map.eye-x - self.width / 2;
-            y: map.eye-y - self.height / 2;
-            width: 420px;
-            height: 420px;
-            opacity: self.lit;
-            background: @radial-gradient(circle, (Theme.dark ? #8fd0ff : #3f9dff).with-alpha(Theme.dark ? 0.26 : 0.20) 0%, (Theme.dark ? #7a6bff : #8f7bff).with-alpha(0.09) 38%, #8f7bff00 70%);
-        }
         if Material.ink-kind && root.ringing: Image {
             width: 40px + 300px * root.ring;
             height: self.width;
@@ -294,6 +293,18 @@ export component RouteMap inherits Rectangle {
 
         // Taller than the map, and without a place of its own it would be centred.
         Image { x: 0px; y: 0px; width: 880px; height: 620px; source: root.layers[0]; }
+        if Material.porcelain && root.ringing: Path {
+            width: 24px + 120px * root.ring;
+            height: self.width / 1.732;
+            x: root.hit-x - self.width / 2;
+            y: root.hit-y - self.height / 2;
+            viewbox-width: 200;
+            viewbox-height: 115.5;
+            commands: "M 2 57.7 A 98 56.6 0 1 1 198 57.7 A 98 56.6 0 1 1 2 57.7 M 32 57.7 A 68 39.3 0 1 1 168 57.7 A 68 39.3 0 1 1 32 57.7";
+            stroke: Material.words;
+            stroke-width: 1.6px;
+            opacity: 0.8 * (1 - root.gone * root.gone);
+        }
         Thing { art: root.layers[1]; left: 470px; top: 262px; wide: 100px; high: 60px; hot: s3.hot; down: s3.down; }
         // Dots up to the closed gate.
         Path {
@@ -317,6 +328,20 @@ export component RouteMap inherits Rectangle {
             height: 100%;
             clip: true;
             property <float> seen: min(1, root.up * 4) * (root.watching ? 0.45 : 1);
+            // What burns warms the ash beside it.
+            for w in Material.cinder ? [22, 13, 7] : []: Path {
+                x: 0px;
+                y: 0px;
+                width: 880px;
+                height: 580px;
+                viewbox-width: 880;
+                viewbox-height: 580;
+                commands: "M 280.7 434.9 L 479.9 319.9 C 543.6 283.1 543.6 131.3 607.4 85.3 C 671.1 39.3 738.8 23.2 746.8 102.5";
+                stroke: Material.middle.with-alpha(0.13);
+                stroke-width: w * 1px;
+                stroke-line-cap: round;
+                opacity: parent.seen;
+            }
             Path {
                 x: 0px;
                 y: 0px;
@@ -362,6 +387,37 @@ export component RouteMap inherits Rectangle {
             source: @image-url("scene/swallows.svg");
         }
         if Material.christmas || Material.tet: Snow { petals: Material.tet; x: 0px; y: 0px; width: 880px; height: 580px; on: root.on; }
+
+        if Material.cinder: Rectangle {
+            // One smooth field that follows slowly and cools: no spot, no edge.
+            property <length> px: map.eye-x;
+            property <length> py: map.eye-y;
+            property <color> hot: Theme.dark ? Material.middle : Material.fill;
+            property <float> deep: Theme.dark ? 0.42 : 0.20;
+            x: self.px - self.width / 2;
+            y: self.py - self.height / 2;
+            width: 300px;
+            height: 300px;
+            opacity: !map.near ? 0 : ground.pressed || wing-touch.pressed || s0.down || s1.down || s2.down || s3.down || s4.down || s5.down ? 1 : 0.6;
+            background: @radial-gradient(circle, self.hot.with-alpha(self.deep) 0%, self.hot.with-alpha(self.deep * 0.74) 22%, self.hot.with-alpha(self.deep * 0.33) 45%, self.hot.with-alpha(self.deep * 0.08) 70%, self.hot.with-alpha(0) 100%);
+            animate px, py { duration: Motion.reduced ? 0ms : 180ms; easing: ease-out; }
+            animate opacity { duration: Motion.reduced ? 0ms : map.near ? 260ms : Material.wet-time; easing: ease-out; }
+        }
+        if Material.drops: DropSpot {
+            // Only over the picture; words are never bent.
+            property <bool> over: map.near && root.page == 0;
+            property <length> px: map.eye-x;
+            property <length> py: map.eye-y;
+            changed over => { if (self.over) { self.rise(); } else { self.leave(); } }
+            changed px => { if (self.over) { self.rise(); } }
+            changed py => { if (self.over) { self.rise(); } }
+            x: self.px - self.width / 2;
+            y: self.py - self.height / 2;
+            width: 84px;
+            height: 84px;
+            swell-x: 0px;
+            swell-y: 0px;
+        }
 
         s4 := Station {
             width: 100%; height: 100%;
@@ -487,7 +543,7 @@ export component RouteMap inherits Rectangle {
             opacity: 1 - root.ring;
             background: @radial-gradient(circle, #dda63c00 0%, #dda63c.with-alpha(0.16) 38%, #ffe29a.with-alpha(0.75) 50%, #dda63c.with-alpha(0.5) 55%, #b0251a.with-alpha(0.4) 60%, #b0251a00 68%);
         }
-        if Material.glass && root.ringing: Rectangle {
+        if Material.glass && root.ringing && !Material.drops: Rectangle {
             width: 60px + 620px * root.ring;
             height: self.width;
             x: root.hit-x - self.width / 2;
@@ -497,12 +553,6 @@ export component RouteMap inherits Rectangle {
         }
     }
 
-    if Material.porcelain && root.ringing: Rectangle {
-        x: -420px + (root.width + 420px) * root.ring;
-        width: 420px;
-        height: 100%;
-        background: @linear-gradient(115deg, #ffffff00 34%, Material.fill.with-alpha(0.06) 42%, #ffffff.with-alpha(Theme.dark ? 0.16 : 0.55) 50%, Material.fill.with-alpha(0.06) 58%, #ffffff00 66%);
-    }
     // Switching from anywhere (the button, the tray, a hotkey) rings too.
     changed on => { root.answer(map.wing-x, map.wing-y); }
 }

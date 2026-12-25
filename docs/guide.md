@@ -90,14 +90,15 @@ A browser with its own "secure DNS" turned on goes around Yeager. Turn that off 
 
 ## Appearance
 
-Under **Settings > Appearance**. The window is made of one of four materials, and answers your touch the way that material would:
+Under **Settings > Appearance**. The window is made of one of five materials, and answers your touch the way that material would:
 
 | Material | When you touch it |
 |---|---|
-| **Porcelain** | Hard, stops dead, a glint runs over the glaze |
-| **Glass** | Light follows the pointer, the desktop shows through, blurred |
+| **Porcelain** | Hard, stops dead, a ripple of cobalt runs under the glaze |
+| **Glass** | A drop of glass follows the pointer and bends what is under it; the desktop shows through, blurred |
 | **Paper** | Folds and opens again |
 | **Ink** | The stroke appears slowly, a drop spreads in the sheet |
+| **Cinder** | Coal warms where the pointer rests and cools by itself. It burns in one of five colors |
 
 From 1 December to 6 January **Christmas**, in wool, is the default, and from two weeks before the lunar new year to a week after it **Tết**, in lacquer. You can pick another at any time. After the season the window goes back to the material you chose, or to Porcelain.
 

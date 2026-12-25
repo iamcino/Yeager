@@ -31,13 +31,13 @@ light and dark, Vietnamese and English. It needs no window and runs on Linux. Th
 website reads the same files from `master`, so keep their names.
 
 `--material` is the look a new install starts with: `wool` in the Christmas
-season, porcelain (leave it out) the rest of the year. `glass`, `paper` and `ink`
-work too, and `--film X,Y` presses there and saves the frames of what follows.
+season, porcelain (leave it out) the rest of the year. `glass`, `paper`, `ink`
+and `cinder` work too, and `--film X,Y` presses there and saves the frames of what follows.
 
 `tools/wing.py` paints the wing in each material, for the app and as the icon of
 the exe and its shortcuts (needs numpy, scipy and Pillow). `RELEASE` in it is the
 icon the next release carries. `tools/route_map.py` draws the town on Home,
-and `tools/festive.py` and `tools/tet.py` what Christmas and Tết add to it.
+`tools/crafts.py` says how each material is made, `tools/festive.py` and `tools/tet.py` what Christmas and Tết add to it.
 
 ## Dependencies
 

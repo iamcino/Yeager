@@ -126,7 +126,7 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
     };
 
     let material = ui.global::<Material>();
-    for kind in 0..=look::TET {
+    for kind in 0..=look::CINDER {
         for dark in [false, true] {
             let case = format!("material {kind}, dark {dark}");
             material.set_kind(kind);
@@ -214,6 +214,20 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
             assert_eq!(switched.borrow().len(), 2, "{case}");
         }
     }
+
+    // The coal of Cinder burns in the flame that was picked, in the tray too.
+    let hues = |ui: &MainWindow| {
+        let wing = look::tray_wing(ui, 32, false, true).expect("a wing");
+        let sum = |n: usize| wing.rgba.chunks(4).filter(|p| p[3] > 200).map(|p| p[n] as u32).sum::<u32>();
+        [sum(0), sum(1), sum(2)]
+    };
+    let orange = hues(&ui);
+    assert!(orange[0] > orange[2]);
+    look::burn(&ui.global::<Art>(), 3);
+    let blue = hues(&ui);
+    assert!(blue[2] > blue[0], "{blue:?}");
+    look::burn(&ui.global::<Art>(), 0);
+    assert_eq!(hues(&ui), orange);
 
     // On Windows the whole title row drags the window and swallows clicks, so
     // nothing in it may be needed: a click there changes nothing.

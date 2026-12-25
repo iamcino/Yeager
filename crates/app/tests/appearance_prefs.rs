@@ -22,11 +22,10 @@ fn bootstrap_restores_and_saves_the_appearance() {
     let dir = std::env::temp_dir().join(format!("yeager-appearance-test-{}", std::process::id()));
     let path = dir.join(cino_ui::prefs::FILE_NAME);
     let saved = cino_ui::prefs::Appearance {
-        family: 1,
+        material: Some(1),
         dark: false,
         accent: "#34c759".into(),
-        glass_style: 2,
-        glass_opacity: 0.8,
+        clarity: 0.8,
         frosted: true,
         english: true,
         ..Default::default()
@@ -43,10 +42,10 @@ fn bootstrap_restores_and_saves_the_appearance() {
     let kit = cino_ui::bootstrap!(ui, path: Some(path.clone()));
     let theme = ui.global::<Theme>();
     assert_eq!(kit.appearance, saved);
-    assert_eq!(theme.get_family(), 1);
+    assert_eq!(ui.global::<AppearanceEvents>().get_material(), 1);
     assert!(!ui.get_dark(), "the window's dark mode follows the saved choice");
     assert_eq!(theme.get_accent(), slint::Color::from_rgb_u8(0x34, 0xc7, 0x59));
-    assert_eq!(theme.get_glass_style(), 2);
+    assert_eq!(ui.global::<Material>().get_clarity(), 0.8);
     assert!(theme.get_frosted());
     assert!(ui.get_english(), "the window's language follows the saved choice");
 
@@ -54,7 +53,7 @@ fn bootstrap_restores_and_saves_the_appearance() {
     ui.show().unwrap();
     slint::platform::update_timers_and_animations();
     let before = backdrops.get();
-    theme.set_family(0);
+    theme.set_dark(!theme.get_dark());
     slint::platform::update_timers_and_animations();
     assert!(backdrops.get() > before, "backdrop-changed fires after a theme change");
 
@@ -70,7 +69,7 @@ fn bootstrap_restores_and_saves_the_appearance() {
     theme.set_dark(true);
     ui.global::<AppearanceEvents>().invoke_changed();
     let now = cino_ui::prefs::Appearance::load(&path);
-    assert_eq!(now.family, 0);
+    assert_eq!(now.material, Some(1));
     assert!(now.dark);
 
     // On Auto, a language change in Windows reaches the window and Rust.

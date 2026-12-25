@@ -90,14 +90,15 @@ Trình duyệt bật "DNS bảo mật" riêng sẽ đi vòng qua Yeager. Hãy t�
 
 ## Giao diện
 
-Ở **Cài đặt > Giao diện**. Cửa sổ làm bằng một trong bốn chất liệu, và phản ứng theo chất đó khi bạn chạm vào:
+Ở **Cài đặt > Giao diện**. Cửa sổ làm bằng một trong năm chất liệu, và phản ứng theo chất đó khi bạn chạm vào:
 
 | Chất liệu | Khi chạm vào |
 |---|---|
-| **Sứ** | Cứng, dừng dứt khoát, ánh sáng lướt trên men |
-| **Kính** | Ánh sáng đi theo chuột, nhìn thấy màn hình mờ phía sau |
+| **Sứ** | Cứng, dừng dứt khoát, gợn men lam lan dưới lớp men |
+| **Kính** | Giọt kính đi theo chuột và bẻ cong hình bên dưới, nhìn thấy màn hình mờ phía sau |
 | **Giấy** | Gập lại rồi mở ra |
 | **Mực** | Nét cọ hiện dần, giọt mực loang ra |
+| **Cinder** | Than ấm lên ở chỗ con trỏ dừng rồi tự nguội. Chọn được một trong năm màu lửa |
 
 Từ ngày 1 tháng 12 đến 6 tháng 1 **Noel** bằng len là mặc định, và từ hai tuần trước mùng Một Tết đến một tuần sau đó là **Tết** bằng sơn mài. Bạn đổi sang chất liệu khác lúc nào cũng được. Hết mùa, cửa sổ trở về chất liệu bạn đã chọn, hoặc Sứ nếu chưa chọn.
 

@@ -2,7 +2,7 @@
 """Paints Yeager's wing in each of Cino UI's materials: for the app's window,
 taskbar button and tray, and as the icon of the exe and its shortcuts.
 
-    python3 tools/wing.py
+    python3 tools/wing.py [material ...]
 
 Writes, per material:
   crates/app/ui/wing/     light and dark: the wing (192px), the grey one that
@@ -16,6 +16,7 @@ The release's icon is also what the exe and the installer carry: change
 installer/setup.iss together. The wing's outline is that of
 `assets/logo/yeager.svg`. Needs numpy, scipy and Pillow.
 """
+import sys
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -231,10 +232,11 @@ def ink(dark):
         wash = nd.gaussian_filter(edge, 7 * K)
         cv.over(col, wash * .13)
         cv.over(col, edge * keep * (.97 - .10 * patch))
-    # The last feather is cinnabar, as a seal is.
+    # The last feather is the same ink with more water in it: soot gathers at its edge.
     ms = feathers(7)
-    low = nd.binary_dilation(ms[3] > .5, iterations=int(6 * K)) & ~(ms[2] > .5)
-    cv.c = mix(cv.c, hexc("#ff5a45") if dark else hexc("#cf2a1a"), nd.gaussian_filter(low.astype(float), .6 * K))
+    low = nd.gaussian_filter((nd.binary_dilation(ms[3] > .5, iterations=int(6 * K)) & ~(ms[2] > .5)).astype(float), .6 * K)
+    rim = np.clip(1 - nd.distance_transform_edt(ms[3] > .5) / K / 5, 0, 1)
+    cv.a = cv.a * (1 - low * (1 - (.42 + .4 * rim)))
     return cv
 
 def fill_line(p):
@@ -281,6 +283,49 @@ def wool(dark):
         idx = nd.distance_transform_edt(al < .5, return_distances=False, return_indices=True)
         cv.over(a[..., :3][idx[0], idx[1]] * .46, nd.gaussian_filter(back, .7 * K))
         cv.over(a[..., :3], nd.gaussian_filter(al, .5 * K))
+    return hat(cv)
+
+def hat(cv):
+    """The hat of the season on the foremost feather: felt, a rolled brim and a bobble."""
+    turn = np.radians(-24); ox, oy = 214, 190
+    u = (X - ox) * np.cos(turn) + (Y - oy) * np.sin(turn); v = -(X - ox) * np.sin(turn) + (Y - oy) * np.cos(turn)
+    pts = np.vstack([bez([(-52, 0), (-46, -44), (-22, -86), (22, -98), (52, -104), (84, -84), (96, -52)]), bez([(96, -52), (78, -66), (62, -66), (48, -58), (54, -36), (54, -16), (52, 0)])])
+    back = np.array([[np.cos(turn), -np.sin(turn)], [np.sin(turn), np.cos(turn)]])
+    felt = fill(pts @ back.T + [ox, oy], .5 * K)
+    shade_drop(cv, felt, hexc("#2a0603"), 6, 5, .35)
+    n, _ = pillow(felt, 22); lit = np.clip(.62 - n[..., 0] * .5 - n[..., 1] * .5, 0, 1.1)
+    cv.over(np.clip(hexc("#d8362b")[None, None] * (.62 + .5 * lit[..., None]), 0, 1), felt)
+    rng = np.random.default_rng(5)
+    soft = nd.gaussian_filter(rng.normal(size=(N, N)), 2 * K) * 2 * K * 3.2
+    for cx, cy, a, b in ((0, 4, 62, 15), (98, -42, 19, 19)):
+        d = (1 - np.sqrt(((u - cx) / a) ** 2 + ((v - cy) / b) ** 2)) * min(a, b) + soft
+        m = np.clip(d / 1.6, 0, 1)
+        shade = np.clip(.88 - ((u - cx) / a * .10 + (v - cy) / b * .16) + soft * .03, 0, 1)
+        cv.over(mix(hexc("#cfd9d6"), np.ones(3), np.clip(shade * 2 - .85, 0, 1)), m)
+    return cv
+
+def cinder(dark, lit=True):
+    """Charcoal, matt and split along the grain. Lit, each piece glows evenly right
+    through, hottest at the root where the air comes in; cold, it is only black."""
+    cv = Canvas(); ms = feathers(9); rng = np.random.default_rng(8)
+    L = np.array([-.55, -.70, .46]); L /= np.linalg.norm(L)
+    shade_drop(cv, np.clip(sum(ms), 0, 1), hexc("#1a0c04"), 8, 9, .34 if not dark else .6)
+    for i, m in enumerate(ms):
+        n, d = pillow(m, 9); u, v, _, _ = along(i)
+        grain = np.interp(v * 40, np.arange(48), nd.gaussian_filter1d(rng.random(48), 1.0)) - .5
+        dif = np.clip((n * L).sum(2), 0, 1)
+        coal = mix(hexc("#1b1716" if not dark else "#2b2523"), hexc("#4a423d" if not dark else "#6a5f59"), np.clip(dif * 1.35 - .12 + grain * .20, 0, 1))
+        if lit:
+            heat = np.clip(1.0 - u * .62 + i * .02, 0, 1)
+            stops = [hexc(c) for c in ("#b8380a", "#e2621a", "#f0802a", "#ffb765")]
+            f = np.clip(heat, 0, .999) * 3; k = f.astype(int)
+            hot = np.take(np.array(stops), k, 0) * (1 - (f - k))[..., None] + np.take(np.array(stops), np.minimum(k + 1, 3), 0) * (f - k)[..., None]
+            col = np.clip(hot * (.90 + .14 * dif + grain * .10)[..., None], 0, 1)
+            # The skin is cooler than the heart.
+            col = mix(col, hexc("#7a2407"), np.clip(1 - d / 5.5, 0, 1) * .55)
+        else:
+            col = coal
+        cv.over(col, nd.gaussian_filter(m, .5 * K))
     return cv
 
 def lacquer(dark):
@@ -321,20 +366,20 @@ def lacquer(dark):
 
 FLAT = {  # up to 24px: three feathers, flat, from light to dark
     "porcelain": ("#2f6fe0", "#1f55c0", "#143f96"), "glass": ("#16bfee", "#1f8dff", "#3a55ff"),
-    "paper": ("#e4542a", "#c23a1a", "#93260f"), "ink": ("#101114", "#101114", "#cf2a1a"), "wool": ("#d5352b", "#2c7d57", "#b4231b"),
-    "lacquer": ("#b5251a", "#b07614", "#7c1c10"),
+    "paper": ("#e4542a", "#c23a1a", "#93260f"), "ink": ("#101114", "#101114", "#5d5f66"), "wool": ("#d5352b", "#2c7d57", "#b4231b"),
+    "lacquer": ("#b5251a", "#b07614", "#7c1c10"), "cinder": ("#b8380a", "#cf4c10", "#9c2f0a"),
 }
 FLAT_DARK = {
     "porcelain": ("#7fadff", "#5c93f5", "#3f77dd"), "glass": ("#5fe2ff", "#4bb2ff", "#6d86ff"),
-    "paper": ("#ffc27d", "#f09a55", "#d67a3b"), "ink": ("#f2f2f4", "#f2f2f4", "#ff5a45"), "wool": ("#ff7468", "#6fcf9f", "#e0574b"),
-    "lacquer": ("#f6c463", "#ff7a5e", "#e0a03a"),
+    "paper": ("#ffc27d", "#f09a55", "#d67a3b"), "ink": ("#f2f2f4", "#f2f2f4", "#a2a4ab"), "wool": ("#ff7468", "#6fcf9f", "#e0574b"),
+    "lacquer": ("#f6c463", "#ff7a5e", "#e0a03a"), "cinder": ("#ffb765", "#f0802a", "#e2621a"),
 }
 
 # The icons of the exe and the shortcuts lie on any wallpaper or taskbar.
 FLAT_ICON = {
     "porcelain": ("#4a82e8", "#3f77dd", "#2f66d0"), "glass": ("#16a5dc", "#1f8dff", "#5a6cff"),
     "paper": ("#e4542a", "#d1461f", "#bd3c1a"), "ink": FLAT["ink"], "wool": ("#dd4238", "#2f8a60", "#cf3a30"),
-    "lacquer": ("#d23a26", "#c98d24", "#c2331f"),
+    "lacquer": ("#d23a26", "#c98d24", "#c2331f"), "cinder": ("#ee7a26", "#d9560f", "#c0400c"),
 }
 
 def small(kind, colours, px):
@@ -353,7 +398,7 @@ def small(kind, colours, px):
     return cv
 
 
-MAKE = dict(porcelain=porcelain, glass=glass, paper=paper, ink=ink, wool=wool, lacquer=lacquer)
+MAKE = dict(porcelain=porcelain, glass=glass, paper=paper, ink=ink, wool=wool, lacquer=lacquer, cinder=cinder)
 
 
 # The greys of the resting wing: its darkest and its lightest tone.
@@ -434,14 +479,15 @@ def paint(job):
     name = "dark" if dark else "light"
     wing = faded(MAKE[kind](dark)).out(192)
     palette(wing, 256).save(out / f"{kind}-{name}.png", optimize=True)
-    palette(resting(wing, kind, dark), 64).save(out / f"{kind}-{name}-off.png", optimize=True)
+    cold = faded(cinder(dark, False)).out(192) if kind == "cinder" else resting(wing, kind, dark)
+    palette(cold, 64).save(out / f"{kind}-{name}-off.png", optimize=True)
     small(kind, FLAT_DARK if dark else FLAT, 48).out(48).save(out / f"{kind}-{name}-24.png", optimize=True)
 
 
 def main():
     (ROOT / "crates/app/ui/wing").mkdir(exist_ok=True)
     with Pool() as pool:
-        pool.map(paint, [(kind, dark) for kind in MAKE for dark in (False, True, None)])
+        pool.map(paint, [(kind, dark) for kind in (sys.argv[1:] or MAKE) for dark in (False, True, None)])
 
 
 if __name__ == "__main__":

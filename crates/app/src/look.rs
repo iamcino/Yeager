@@ -12,6 +12,8 @@ use std::time::Duration;
 /// Material numbers of the seasons; 0 to 3 are porcelain, glass, paper and ink.
 pub const CHRISTMAS: i32 = 4;
 pub const TET: i32 = 5;
+/// Coal banked under ash; it belongs to no season.
+pub const CINDER: i32 = 6;
 /// The number of the glass, the only one Windows' blur shows through.
 pub const GLASS: i32 = 1;
 
@@ -24,10 +26,15 @@ fn season((year, month, day): (u16, u16, u16)) -> i32 {
     }
 }
 
+/// Whether a material is there all year.
+fn lasting(kind: i32) -> bool {
+    (0..CHRISTMAS).contains(&kind) || kind == CINDER
+}
+
 /// The material to show. Out of season the one chosen before comes back.
 fn kind(cfg: &Config, season: i32) -> i32 {
     let wanted = (season == CHRISTMAS && cfg.festive) || (season == TET && cfg.tet);
-    if wanted { season } else { cfg.material.map_or(0, |m| i32::from(m.min(3))) }
+    if wanted { season } else { cfg.material.map(i32::from).filter(|m| lasting(*m)).unwrap_or(0) }
 }
 
 /// Records a pick from the Appearance page. It says nothing about the other
@@ -38,7 +45,7 @@ fn pick(cfg: &mut Config, picked: i32, season: i32) {
         TET => cfg.tet = picked == TET,
         _ => {}
     }
-    if (0..CHRISTMAS).contains(&picked) {
+    if lasting(picked) {
         cfg.material = Some(picked as u8);
     }
 }
@@ -66,6 +73,14 @@ fn apply(ui: &MainWindow, cfg: &Config) {
     if season != 0 {
         material.set_season(season);
     }
+    let flame = i32::from(cfg.flame.min(4));
+    if material.get_flame() != flame {
+        material.set_flame(flame);
+        burn(&Art::get(ui), flame as usize);
+        if kind == CINDER {
+            ui.invoke_backdrop_changed();
+        }
+    }
     if material.get_kind() != kind {
         material.set_kind(kind);
         ui.invoke_backdrop_changed();
@@ -82,13 +97,12 @@ pub fn bind(ui: &MainWindow, cfg: &Rc<RefCell<Config>>) {
         if cfg.material.is_none() {
             // The first start of the new look. Who had Liquid Glass gets
             // glass, and the wide window of before is not kept.
-            cfg.material = Some(if theme.get_family() == 1 { GLASS as u8 } else { 0 });
+            cfg.material = Some(if AppearanceEvents::get(ui).get_material() == GLASS { GLASS as u8 } else { 0 });
             cfg.window_size = None;
             config::save(&cfg);
         }
     }
     // The material decides these now; only light or dark is left to choose.
-    theme.set_family(0);
     theme.set_frosted(false);
     AppearanceEvents::get(ui).set_auto_accent(false);
 
@@ -102,12 +116,68 @@ pub fn bind(ui: &MainWindow, cfg: &Rc<RefCell<Config>>) {
             apply(&ui, &cfg.borrow());
         });
     }
+    {
+        let (w, cfg) = (ui.as_weak(), cfg.clone());
+        ui.on_pick_flame(move |flame| {
+            let Some(ui) = w.upgrade() else { return };
+            cfg.borrow_mut().flame = flame.clamp(0, 4) as u8;
+            config::save(&cfg.borrow());
+            apply(&ui, &cfg.borrow());
+        });
+    }
     // Yeager runs for weeks: notice the season come and go.
     let (w, cfg) = (ui.as_weak(), cfg.clone());
     let timer = Box::leak(Box::new(slint::Timer::default()));
     timer.start(slint::TimerMode::Repeated, Duration::from_secs(3600), move || {
         if let Some(ui) = w.upgrade() {
             apply(&ui, &cfg.borrow());
+        }
+    });
+}
+
+/// What the flames look like from the coolest to the hottest part of a coal,
+/// in the order of `Material.flame` (Cino UI's themes/cinder/theme.json).
+const HEAT: [[[u8; 3]; 3]; 5] = [
+    [[0xb8, 0x38, 0x0a], [0xf0, 0x80, 0x2a], [0xff, 0xd8, 0xa0]],
+    [[0xa8, 0x14, 0x1a], [0xef, 0x60, 0x52], [0xff, 0xcb, 0xbb]],
+    [[0x0d, 0x70, 0x48], [0x35, 0xb8, 0x80], [0xc8, 0xf5, 0xda]],
+    [[0x1c, 0x48, 0xb8], [0x64, 0x9d, 0xf6], [0xd6, 0xe7, 0xff]],
+    [[0x6a, 0x35, 0xa8], [0xb5, 0x90, 0xec], [0xee, 0xdf, 0xff]],
+];
+
+/// The colour as hot as `c`, a colour of the orange fire, in another flame.
+fn aflame(c: [u8; 3], flame: usize) -> [u8; 3] {
+    let bright = |c: [u8; 3]| 0.3 * f32::from(c[0]) + 0.59 * f32::from(c[1]) + 0.11 * f32::from(c[2]);
+    let (from, to, at) = (HEAT[0].map(bright), HEAT[flame], bright(c));
+    let (i, k) = if at < from[0] {
+        return to[0].map(|v| (f32::from(v) * at / from[0]) as u8);
+    } else if at < from[1] {
+        (0, (at - from[0]) / (from[1] - from[0]))
+    } else {
+        (1, ((at - from[1]) / (from[2] - from[1])).min(1.0))
+    };
+    std::array::from_fn(|n| (f32::from(to[i][n]) * (1.0 - k) + f32::from(to[i + 1][n]) * k) as u8)
+}
+
+/// Lights the wing of coal in a flame. The files hold the orange one.
+pub fn burn(art: &Art, flame: usize) {
+    thread_local!(static ORANGE: RefCell<Vec<slint::Image>> = const { RefCell::new(Vec::new()) });
+    let sets = [art.get_wings_dark(), art.get_wings_light(), art.get_small_wings_dark(), art.get_small_wings_light()];
+    ORANGE.with_borrow_mut(|orange| {
+        if orange.is_empty() {
+            orange.extend(sets.iter().filter_map(|set| set.row_data(CINDER as usize)));
+        }
+        for (set, wing) in sets.iter().zip(orange.iter()) {
+            let lit = match wing.to_rgba8().filter(|_| flame > 0) {
+                Some(mut px) => {
+                    for p in px.make_mut_slice() {
+                        [p.r, p.g, p.b] = aflame([p.r, p.g, p.b], flame);
+                    }
+                    slint::Image::from_rgba8(px)
+                }
+                None => wing.clone(),
+            };
+            set.set_row_data(CINDER as usize, lit);
         }
     });
 }
@@ -207,6 +277,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_flame_keeps_how_hot_a_coal_is() {
+        assert_eq!(aflame(HEAT[0][1], 3), HEAT[3][1]);
+        assert_eq!(aflame([0; 3], 2), [0; 3]);
+        let blue = aflame([0xd9, 0x56, 0x0f], 3);
+        assert!(blue[2] > blue[0], "{blue:?}");
+    }
+
+    #[test]
     fn a_season_is_the_default_while_it_lasts_and_porcelain_after_it() {
         let cfg = Config::default();
         for (day, shown) in [((2026, 12, 24), CHRISTMAS), ((2027, 1, 7), 0), ((2027, 2, 6), TET), ((2027, 2, 14), 0)] {
@@ -239,8 +317,11 @@ mod tests {
 
     #[test]
     fn an_edited_file_cannot_name_an_unknown_material() {
-        let cfg = Config { material: Some(9), ..Config::default() };
-        assert_eq!(kind(&cfg, 0), 3);
+        // 4 and 5 belong to a season, 9 to nothing.
+        for (written, shown) in [(3, 3), (4, 0), (5, 0), (6, CINDER), (9, 0)] {
+            let cfg = Config { material: Some(written), ..Config::default() };
+            assert_eq!(kind(&cfg, 0), shown);
+        }
     }
 
     #[test]

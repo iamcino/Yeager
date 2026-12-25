@@ -299,9 +299,11 @@ pub struct Config {
     /// Look for a new release at start and every few hours.
     pub check_updates: bool,
     pub transport_profile: TransportProfile,
-    /// The material of the window: 0 porcelain, 1 glass, 2 paper, 3 ink. `None`
+    /// The material of the window: 0 porcelain, 1 glass, 2 paper, 3 ink, 6 cinder. `None`
     /// until the first start with these looks.
     pub material: Option<u8>,
+    /// The colour cinder burns in: 0 orange, 1 red, 2 green, 3 blue, 4 violet.
+    pub flame: u8,
     /// Whether to dress up for Christmas. On until another look is picked in
     /// its season; outside it `material` shows.
     pub festive: bool,
@@ -378,6 +380,7 @@ impl Default for Config {
             check_updates: true,
             transport_profile: TransportProfile::default(),
             material: None,
+            flame: 0,
             festive: true,
             tet: true,
             window_size: None,
