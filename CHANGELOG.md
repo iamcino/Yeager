@@ -8,6 +8,8 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-26
+
 ### Added
 - Tết, in polished lacquer, is the default from two weeks before the first day of the lunar new year until a week after it. The town gets an apricot tree, lanterns, a New Year's pole, rice cakes, a kumquat and a drum, and petals fall for a few seconds when you open Yeager or turn it on. If you chose another material at Christmas, Tết still comes.
 - A fifth material, Cinder: coal on ash that warms where the pointer rests. It burns in orange, red, green, blue or violet.
@@ -519,7 +521,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/iamcino/Yeager/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/iamcino/Yeager/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/iamcino/Yeager/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/iamcino/Yeager/compare/v1.7.1...v1.8.0

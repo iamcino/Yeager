@@ -8,6 +8,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-26
+
 ### Thêm mới
 - Tết, bằng sơn mài, là mặc định từ hai tuần trước mùng Một đến một tuần sau đó. Thị trấn có cây mai, đèn lồng, cây nêu, bánh chưng, cây quất và trống hội, cánh hoa rơi vài giây khi bạn mở hoặc bật Yeager. Nếu dịp Noel bạn đã chọn chất liệu khác, Tết vẫn đến.
 - Chất liệu thứ năm, Cinder: than trên tro, ấm lên ở chỗ con trỏ dừng. Lửa có màu cam, đỏ, lục, lam hoặc tím.
@@ -519,7 +521,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/iamcino/Yeager/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/iamcino/Yeager/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/iamcino/Yeager/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/iamcino/Yeager/compare/v1.7.1...v1.8.0
