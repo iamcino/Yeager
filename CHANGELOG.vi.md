@@ -15,16 +15,19 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 - Kính: giọt kính đi theo con trỏ và bẻ cong hình bên dưới, và bạn chọn được cửa sổ trong đến đâu.
 
 ### Thay đổi
-- Cài đặt, cập nhật và gỡ Yeager có cửa sổ riêng, tiếng Việt và tiếng Anh, với thị trấn theo chất liệu bạn thích. Bộ cài nay chính là Yeager nên lần tải đầu khoảng 19 MB; các lần cập nhật vẫn 7 MB.
+- Cài đặt, cập nhật và gỡ Yeager có cửa sổ riêng, tiếng Việt và tiếng Anh, với thị trấn theo chất liệu bạn thích. Bộ cài nay chính là Yeager nên lần tải đầu khoảng 23 MB; các lần cập nhật khoảng 10 MB.
 - Gỡ Yeager thì giữ lại cài đặt của bạn, trừ khi bạn đánh dấu ô xóa.
 - Thị trấn được dựng lại theo từng chất liệu: sứ vẽ lam, kính trong, giấy gấp, nét cọ, len đan, sơn mài. Nút, công tắc và danh sách cũng làm bằng chất đó.
 - Mỗi trang có cách chọn riêng: máy chủ DNS xếp thành cột kèm tốc độ, máy chủ đang dùng là bảng chỉ đường, mức chặn quảng cáo là song chắn ở cổng, TCP là các làn đường, engine là đường bay qua tường. Chọn gì thì vật đó trong thị trấn đổi theo. Thứ ít dùng được gập lại.
 - Trang chính: số kết nối đã giữ và số lần ngắt đã chặn nằm cạnh trang web và bức tường.
 - Chiếc cánh Noel đội mũ ông già Noel.
-- Mỗi lần cập nhật chỉ tải khoảng 7 MB thay vì 19 MB.
+- Mỗi lần cập nhật chỉ tải khoảng 10 MB thay vì 19 MB.
 - Khi nằm ở khay, Yeager chờ Windows gọi thay vì tự thức hơn 30 lần mỗi giây.
 
 ### Sửa lỗi
+- Cửa sổ Yeager không còn trống trên một số máy, như máy dùng Ryzen 7 7840HS. Nay cửa sổ vẽ bằng Direct3D 12, hoặc bằng CPU nếu không mở được.
+- Khởi động cùng Windows: Yeager nằm chờ ở khay sau khi đăng nhập, đúng như phần cài đặt nói. Trước đây nó mở cửa sổ.
+- Mục mở ra ở cuối trang tự cuộn vào tầm nhìn.
 - Trang chính: mọi vật đều phản hồi khi bạn rê chuột, trên toàn bộ hình của nó và ở mọi chất liệu. Trước đây lúc có lúc không.
 - Trang chính: tên các vật đọc được khi Windows bật tương phản cao.
 

@@ -151,8 +151,13 @@ export component Fold {
     in property <string> title;
     in property <string> value;
     in-out property <bool> open: false;
+    // Opened: where the whole of it lies in the window and how tall it is now.
+    callback unfolded(length, length);
+    changed open => {
+        if (root.open) { root.unfolded(root.absolute-position.y, head.height + body.preferred-height); }
+    }
     VerticalLayout {
-        Rectangle {
+        head := Rectangle {
             height: 42px - Theme.density-cut + Theme.line-grow;
             accessible-role: button;
             accessible-label: root.title;

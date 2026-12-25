@@ -417,10 +417,51 @@ pub fn pick_settings_file(owner: isize, save: bool) -> Option<std::path::PathBuf
     (picked != 0).then(|| std::ffi::OsString::from_wide(&file[..len]).into())
 }
 
+thread_local! {
+    static WINDOW_FAILED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether the window could not be opened from the tray.
+pub fn window_failed() -> bool {
+    WINDOW_FAILED.get()
+}
+
+const RENDERER: &str = "SLINT_BACKEND";
+
+/// Has the next Yeager started from here draw on the CPU. False if a renderer
+/// was named already: then there is nothing left to try.
+pub fn choose_cpu() -> bool {
+    if std::env::var_os(RENDERER).is_some() {
+        return false;
+    }
+    // SAFETY: Windows guards its environment itself; only Unix needs a single
+    // thread here.
+    unsafe { std::env::set_var(RENDERER, "winit-software") };
+    true
+}
+
+/// Chooses what draws the window: Direct3D 12, or the CPU where that does not
+/// start. An open graphics card takes about 90 MB, so a Yeager that starts in
+/// the tray opens it with the window. Whether it works shows only then; see
+/// the end of `main`.
+pub fn select_backend(to_tray: bool) {
+    if to_tray && std::env::var_os(RENDERER).is_none() {
+        let card = cino_ui::windows::graphics_when_shown();
+        if slint::BackendSelector::new().backend_name("winit".into()).require_wgpu_30(card).select().is_ok() {
+            return;
+        }
+    }
+    cino_ui::windows::select_backend();
+}
+
 /// Brings the window back from the tray (or from minimized) to the front.
 /// The retained kit binding owns the native region across show/resize events.
 pub fn show(ui: &MainWindow) {
-    let _ = ui.show();
+    if ui.show().is_err() {
+        WINDOW_FAILED.set(true);
+        let _ = slint::quit_event_loop();
+        return;
+    }
     if let Some(hwnd) = cino_ui::window::win32_handle(ui.window()) {
         restore_and_focus_hwnd(hwnd as windows_sys::Win32::Foundation::HWND);
     }
@@ -650,24 +691,6 @@ pub fn watch_quit_requests() {
                 });
             }
         });
-    }
-}
-
-/// Has the CPU draw the windows of this process. Some drivers draw nothing and
-/// report no error, and the setup has to show on every PC.
-pub fn draw_on_cpu() {
-    const CHOICE: &str = "SLINT_BACKEND";
-    let free = std::env::var_os(CHOICE).is_none();
-    if free {
-        // SAFETY: Windows guards its environment itself; only Unix needs a
-        // single thread here.
-        unsafe { std::env::set_var(CHOICE, "winit-software") };
-    }
-    cino_ui::windows::select_backend();
-    if free {
-        // The Yeager started from here chooses for itself.
-        // SAFETY: as above.
-        unsafe { std::env::remove_var(CHOICE) };
     }
 }
 

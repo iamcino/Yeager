@@ -97,8 +97,19 @@ Run $Setup @('--silent')
 $entry = Check-Installed
 Write-Host 'PASS install over a running Yeager'
 
-Start-Process (Join-Path $entry.InstallLocation 'yeager.exe')
+# As the logon task starts it: in the tray, until a second start asks for the window.
+$exe = Join-Path $entry.InstallLocation 'yeager.exe'
+$tray = Start-Process $exe -ArgumentList '--tray' -PassThru
 Start-Sleep -Seconds 10
+$tray.Refresh()
+Assert (-not $tray.HasExited) 'Yeager did not stay in the tray'
+Assert ($tray.MainWindowHandle -eq 0) 'Yeager opened its window at sign-in'
+Write-Host "In the tray: $([int]($tray.PrivateMemorySize64 / 1MB)) MB"
+Start-Process $exe
+Start-Sleep -Seconds 10
+$open = Get-Process yeager | Where-Object MainWindowHandle -ne 0
+Assert $open 'the window did not open from the tray'
+Write-Host "PASS start in the tray, window opened by process $($open.Id) (first was $($tray.Id)), $([int]($open.PrivateMemorySize64 / 1MB)) MB"
 Uninstall $entry '--delete-settings'
 Assert (-not (Test-Path $mark)) 'the settings are still there'
 Write-Host 'PASS removal of a running Yeager, with its settings'

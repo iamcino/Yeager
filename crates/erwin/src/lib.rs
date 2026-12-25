@@ -606,6 +606,8 @@ fn read_snapshot(path: &Path) -> Option<Snapshot> {
 }
 
 const TASK_NAME: &str = "Yeager";
+/// Given by the logon task: Yeager starts in the tray, without its window.
+pub const TRAY_ARG: &str = "--tray";
 
 /// Registers or removes a logon scheduled task so the elevated app can start at
 /// login (a plain Run key cannot elevate at boot).
@@ -630,7 +632,7 @@ pub fn set_launch_at_login(enabled: bool, exe: &PathBuf) -> Result<()> {
     let exe = exe.to_string_lossy();
     process::run(
         &schtasks,
-        &["/Create", "/TN", TASK_NAME, "/TR", &format!("\"{exe}\""), "/SC", "ONLOGON", "/RL", "HIGHEST", "/F"],
+        &["/Create", "/TN", TASK_NAME, "/TR", &format!("\"{exe}\" {TRAY_ARG}"), "/SC", "ONLOGON", "/RL", "HIGHEST", "/F"],
     )
     .map(|_| ())
     .map_err(|e| Error::new(t!("Không đặt được khởi động cùng Windows: {e}", "Could not set up start with Windows: {e}")))

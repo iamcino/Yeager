@@ -62,7 +62,7 @@ Yeager links a number of open-source Rust crates from
 
 | License | Notable crates |
 |---------|----------------|
-| MIT OR Apache-2.0 (most crates) | `serde`, `serde_json`, `futures-util`, `hickory-proto`, `hickory-net`, `tray-icon`, `muda`, `windows-sys`, `raw-window-handle`, `rustls-platform-verifier` |
+| MIT OR Apache-2.0 (most crates) | `serde`, `serde_json`, `wgpu`, `futures-util`, `hickory-proto`, `hickory-net`, `tray-icon`, `muda`, `windows-sys`, `raw-window-handle`, `rustls-platform-verifier` |
 | MIT | `tokio`, `lru` and others |
 | Apache-2.0 OR ISC OR MIT | `rustls` |
 | ISC AND (Apache-2.0 OR ISC) and, for the AWS-LC code it builds, MIT and BSD-3-Clause | `aws-lc-rs`, `aws-lc-sys` |

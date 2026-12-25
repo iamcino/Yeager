@@ -131,6 +131,18 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
         window.dispatch_event(WindowEvent::KeyReleased { text });
     };
 
+    // What unfolds at the foot of a page comes into view: the first server of
+    // the list makes room for it.
+    let first_server = || (100..120).flat_map(|y| pixels.borrow()[y * WIDTH + 520..y * WIDTH + 700].to_vec()).collect::<Vec<_>>();
+    ui.set_page(4);
+    render();
+    let before = first_server();
+    click(660., 541.);
+    for _ in 0..8 {
+        render();
+    }
+    assert!(first_server() != before, "the page stayed where it was");
+
     let material = ui.global::<Material>();
     for kind in 0..=look::CINDER {
         for dark in [false, true] {

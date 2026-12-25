@@ -149,6 +149,10 @@ mod app {
         shortcuts::offer(&exe);
         let size = (bytes.len() + PAPERS.iter().map(|(_, text)| text.len()).sum::<usize>()) / 1024;
         registry::write(&folder, size as u32).map_err(|_| Failure::Entry)?;
+        // The logon task of an older version opens the window at every sign-in.
+        if config::load().launch_at_login {
+            let _ = erwin::set_launch_at_login(true, &exe);
+        }
         on(1.0);
         Ok(exe)
     }
@@ -343,7 +347,8 @@ mod app {
     // ----------------------------------------------------------- the window
 
     fn window(job: Job) -> Result<i32, slint::PlatformError> {
-        platform::draw_on_cpu();
+        // Direct3D 12, or the CPU where that does not start.
+        cino_ui::windows::select_backend();
         let ui = SetupWindow::new()?;
         // Light or dark and the language, as Yeager has them or as Windows does.
         let kit = cino_ui::bootstrap!(ui, crate::APP_ID);

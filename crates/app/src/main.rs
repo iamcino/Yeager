@@ -246,6 +246,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // Started by an update: the previous exe is on its way out.
     let updated = std::env::args().any(|a| a == updater::UPDATED_ARG);
     let resume = std::env::args().any(|a| a == updater::CONNECT_ARG);
+    let to_tray = std::env::args().any(|a| a == erwin::TRAY_ARG);
     updater::finish_previous_update(updated);
 
     #[cfg(windows)]
@@ -255,7 +256,7 @@ fn main() -> Result<(), slint::PlatformError> {
     };
 
     #[cfg(windows)]
-    cino_ui::windows::select_backend();
+    platform::select_backend(to_tray);
     let ui = MainWindow::new()?;
     // Cino-UI wiring shared with the other apps on the kit: loads and saves
     // the Appearance choices and follows Windows' transparency, contrast
@@ -1504,8 +1505,16 @@ fn main() -> Result<(), slint::PlatformError> {
         std::thread::spawn(erwin::latency::restore);
     }
 
-    ui.show()?;
-    ensure_valid_window_size(&ui);
+    // At sign-in Yeager stays in the tray until it is asked for.
+    if !(to_tray && has_tray) {
+        ui.show()?;
+        ensure_valid_window_size(&ui);
+    }
+    // The logon task of a version before this one opens the window.
+    #[cfg(windows)]
+    if updated && cfg.borrow().launch_at_login {
+        std::thread::spawn(|| erwin::set_launch_at_login(true, &std::env::current_exe().unwrap_or_default()));
+    }
     #[cfg(windows)]
     let frame_binding = platform::bind_frame(&ui);
     #[cfg(windows)]
@@ -1513,7 +1522,8 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // `ui.run()` would end as soon as the window hides to the tray, taking the
     // tray with it. Run until the tray's Thoát (or close without a tray) quits.
-    slint::run_event_loop_until_quit()?;
+    // An error ends the program too, but not before Windows has its settings back.
+    let ran = slint::run_event_loop_until_quit();
     // A domain edit still waiting for its debounced save.
     if domain_save.running() {
         domain_save.stop();
@@ -1527,6 +1537,8 @@ fn main() -> Result<(), slint::PlatformError> {
     #[cfg(windows)]
     drop(tray);
 
+    #[cfg(windows)]
+    let was_on = ui.get_engine_active();
     engine::stop();
     // Do not wait for a running TCP diagnosis to finish before exiting.
     erwin::cancel_diagnose();
@@ -1536,8 +1548,15 @@ fn main() -> Result<(), slint::PlatformError> {
     let restart = restart.lock().unwrap().take();
     if let Some((path, connect)) = restart {
         updater::restart(&path, connect);
+        return Ok(());
     }
-    Ok(())
+    // A graphics card that failed only when the window opened: once more, on the CPU.
+    #[cfg(windows)]
+    if (ran.is_err() || platform::window_failed()) && platform::choose_cpu() {
+        updater::restart(&std::env::current_exe().unwrap_or_default(), was_on);
+        return Ok(());
+    }
+    ran
 }
 
 /// Looks up the local and public addresses for the network card off the UI

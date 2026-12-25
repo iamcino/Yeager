@@ -38,7 +38,7 @@ strip = true
 # The kit paints the materials pixel by pixel on the CPU: worth a few KB.
 [profile.release.package.cino-ui]
 opt-level = 3
-# The setup is always drawn on the CPU, and some PCs draw Yeager there too.
+# Where no graphics card takes the window, the CPU draws it with these.
 [profile.release.package.i-slint-core]
 opt-level = 3
 [profile.release.package.i-slint-renderer-software]

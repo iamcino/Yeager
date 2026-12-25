@@ -864,7 +864,7 @@ export component MainWindow inherits Window {
                         }
 
                         // Page 2: Engine
-                        if root.page == 2: Page {
+                        if root.page == 2: page-2 := Page {
                             width: parent.width;
                             height: parent.height;
                             top-inset: 0px;
@@ -944,6 +944,7 @@ export component MainWindow inherits Window {
                                     if root.site-ways.length > 0: VerticalLayout {
                                         RowSeparator { }
                                         Fold {
+                                            unfolded(y, height) => { page-2.reveal(y, height); }
                                             title: Lang.t("Cách riêng cho từng trang", "Sites with their own mode");
                                             value: "" + root.site-ways.length;
                                             for way[i] in root.site-ways: VerticalLayout {
@@ -962,6 +963,7 @@ export component MainWindow inherits Window {
                                     }
                                     RowSeparator { }
                                     Fold {
+                                        unfolded(y, height) => { page-2.reveal(y, height); }
                                         title: Lang.t("Hoạt động", "Activity");
                                         value: Lang.t(root.grouped(root.stats-stabilized) + " kết nối đã giữ ổn định", root.grouped(root.stats-stabilized) + " connections kept steady");
                                         Row {
@@ -1003,7 +1005,7 @@ export component MainWindow inherits Window {
                         }
 
                         // Page 3: TCP (Tùy chọn xếp hàng dọc, nút áp dụng ở trên)
-                        if root.page == 3: Page {
+                        if root.page == 3: page-3 := Page {
                             width: parent.width;
                             height: parent.height;
                             top-inset: 0px;
@@ -1095,6 +1097,7 @@ export component MainWindow inherits Window {
                                     }
                                     RowSeparator { }
                                     Fold {
+                                        unfolded(y, height) => { page-3.reveal(y, height); }
                                         title: Lang.t("Kiểm tra thêm", "More checks");
                                         value: Lang.t("Ping, thiết lập của Windows", "Ping, Windows' settings");
                                         Row {
@@ -1176,7 +1179,7 @@ export component MainWindow inherits Window {
                         }
 
                         // Page 4: DNS
-                        if root.page == 4: Page {
+                        if root.page == 4: page-4 := Page {
                             width: parent.width;
                             height: parent.height;
                             top-inset: 0px;
@@ -1274,6 +1277,7 @@ export component MainWindow inherits Window {
                                     }
                                     RowSeparator { }
                                     Fold {
+                                        unfolded(y, height) => { page-4.reveal(y, height); }
                                         title: Lang.t("Mã hóa và tốc độ", "Encryption and speed");
                                         value: root.doh-enabled ? Lang.t("Đang mã hóa", "Encrypted") : Lang.t("Chưa mã hóa", "Not encrypted");
                                         ToggleRow {
@@ -1308,6 +1312,7 @@ export component MainWindow inherits Window {
                                     }
                                     RowSeparator { }
                                     Fold {
+                                        unfolded(y, height) => { page-4.reveal(y, height); }
                                         title: Lang.t("Tách DNS nội bộ", "Split DNS");
                                         value: root.split-deferral-banner ? Lang.t("Tạm nhường VPN", "Deferring to a VPN")
                                             : !root.dns-split-enabled ? Lang.t("Đang tắt", "Off")
@@ -1493,7 +1498,7 @@ export component MainWindow inherits Window {
                         }
 
                         // Page 7: Chặn quảng cáo (HaGeZi DNS blocklists)
-                        if root.page == 7: Page {
+                        if root.page == 7: page-7 := Page {
                             width: parent.width;
                             height: parent.height;
                             top-inset: 0px;
@@ -1596,6 +1601,7 @@ export component MainWindow inherits Window {
                                     if root.blocked-recent.length > 0: VerticalLayout {
                                         RowSeparator { }
                                         Fold {
+                                            unfolded(y, height) => { page-7.reveal(y, height); }
                                             title: Lang.t("Vừa bị chặn", "Recently blocked");
                                             value: root.blocked-recent[0].short;
                                             for item[i] in root.blocked-recent: VerticalLayout {
@@ -1622,6 +1628,7 @@ export component MainWindow inherits Window {
                                     }
                                     RowSeparator { }
                                     Fold {
+                                        unfolded(y, height) => { page-7.reveal(y, height); }
                                         title: Lang.t("Danh sách", "Lists");
                                         value: root.blocklist-busy ? Lang.t("Đang tải…", "Downloading…") : "HaGeZi";
                                         Row {
