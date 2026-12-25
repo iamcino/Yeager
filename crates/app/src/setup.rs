@@ -114,7 +114,8 @@ mod app {
 
     /// The folder Yeager is installed in, if it is.
     fn installed() -> Option<PathBuf> {
-        let folder = PathBuf::from(registry::text("InstallLocation")?);
+        // Noted with a "\\" at its end, which would double with every update.
+        let folder: PathBuf = Path::new(&registry::text("InstallLocation")?).components().collect();
         folder.join(EXE).is_file().then_some(folder)
     }
 
