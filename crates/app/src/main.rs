@@ -252,6 +252,7 @@ fn main() -> Result<(), slint::PlatformError> {
     UI_CFG.with(|c| *c.borrow_mut() = Some(cfg.clone()));
     look::bind(&ui, &cfg);
     road::bind(&ui);
+    let _drops = cino_ui::bind_drops!(ui, Drops);
     let size = cfg.borrow().window_size;
     if let Some([width, height]) = size {
         let (min_w, min_h) = (ui.get_min_width_px(), ui.get_min_height_px());

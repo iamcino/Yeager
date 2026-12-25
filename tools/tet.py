@@ -293,3 +293,21 @@ def swallows():
     """Three of them come with the spring, 140 x 62."""
     birds = swallow((102, 24), .95, -.22) + swallow((58, 40), .74, -.12) + swallow((26, 20), .58, -.3)
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="140" height="62" viewBox="0 0 140 62">{birds}</svg>\n'
+
+
+def polished(spot, first, last, tall, t):
+    """The red board of the wall: no joints. The coats show at its foot, torn
+    squares of gold leaf lie over them, and the lamp draws one hard line."""
+    o, line = [], lambda z, step=2: "M" + "L".join("%.1f %.1f" % spot(a, z) for a in range(first, last + 1, step))
+    wave = lambda a, k: .16 * math.sin(a / 7 + k) + .09 * math.sin(a / 2.9 + 2 * k)  # noqa: E731
+    for k, (z, c) in enumerate(((.95, t["coats"][2]), (.72, t["coats"][1]), (.5, "#3d140a"))):
+        up = [spot(a, z + wave(a, k)) for a in range(first, last + 1, 2)]
+        o.append("<path d=\"M" + "L".join("%.1f %.1f" % q for q in up + [spot(a, 0) for a in range(last, first - 1, -2)]) + f'Z" fill="{c}"/>')
+    rnd = random.Random(19)
+    for _ in range(24):
+        a, z = rnd.uniform(first + 2, last - 4), rnd.uniform(.95, 1.3) + rnd.random() ** 3 * 1.8
+        s = rnd.uniform(.5, 1)
+        pts = [(a, z), (a + 2.6 * s, z + rnd.uniform(-.05, .05)), (a + 2.5 * s, z + .40 * s), (a + rnd.uniform(.6, 1.6) * s, z + rnd.uniform(.3, .42) * s), (a, z + .38 * s)]
+        o.append("<path d=\"M" + "L".join("%.1f %.1f" % spot(*q) for q in pts) + f'Z" fill="{t["joint"]}" opacity="{rnd.uniform(.55, .95):.2f}"/>')
+    o.append(f'<path d="{line(tall - .5)}" fill="none" stroke="{t["joint"]}" stroke-width="1.6" opacity=".9"/>')
+    return "".join(o)

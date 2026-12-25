@@ -1,13 +1,13 @@
 import { Theme, Lang, WindowFrame } from "@cino-ui";
 import { Cino, Fluent } from "@cino-ui";
 import { AppearanceEvents, Material, MaterialGround, MaterialSurface, MaterialRow, MaterialRule, MaterialPicker, MaterialChoice } from "@cino-ui";
-import { Dialog, LinkRow, Icon, IconData, FocusRing, FocusReturn, InputModality, Motion, Curves, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, BadgeTone, RollingNumber, SmoothRect, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
-import { GroupBox, Row, RowSeparator, ToggleRow, ValueRow, Switch, Segmented, PillButton, RadioRow, Field, Tag } from "surfaces.slint";
+import { Dialog, LinkRow, Icon, IconData, FocusRing, FocusReturn, InputModality, Motion, Curves, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Row, RowSeparator, ToggleRow, ValueRow, Switch, Segmented, PillButton, RadioRow, TextField, Slider, Swatch, BadgeTone, RollingNumber, SmoothRect, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
+import { GroupBox, Tag } from "surfaces.slint";
 import { Art, RouteArt, Wing, RouteMap } from "home.slint";
 export { Art, RouteArt }
-// `cino_ui::bootstrap!` in main.rs needs the first three globals, `bind_materials!` the fourth.
-// The pictures (crates/shots) set Motion.
-export { Theme, Lang, AppearanceEvents, Material, Motion } from "@cino-ui";
+// `cino_ui::bootstrap!` in main.rs needs the first three globals, `bind_materials!` the fourth and
+// `bind_drops!` the last. The pictures (crates/shots) set Motion.
+export { Theme, Lang, AppearanceEvents, Material, Motion, Drops } from "@cino-ui";
 
 // One address on the network card; long IPv6 addresses are cut with "…".
 component AddressRow inherits Row {
@@ -354,12 +354,12 @@ export component MainWindow inherits Window {
     // The Appearance choices are loaded and saved by `cino_ui::bootstrap!`,
     // which also follows Windows' transparency, contrast theme and text
     // size. Rust only does what lives outside the window: the DWM backdrop
-    // (Mica under Cinder, ClearGlass under Liquid Glass), the window's
+    // (ClearGlass under Glass), the window's
     // minimum size, and the language of the tray and Rust-made messages.
     callback backdrop-changed();
     callback min-size-changed();
     callback language-changed(bool);
-    property <string> backdrop-key: Theme.family + "/" + (Theme.frosted ? "f" : "")
+    property <string> backdrop-key: (Theme.frosted ? "f" : "")
         + (Theme.dark ? "d" : "") + (Theme.reduced-transparency ? "r" : "");
     changed backdrop-key => { root.backdrop-changed(); }
     // Picked by the user or, on Auto, changed by Windows.
@@ -368,8 +368,8 @@ export component MainWindow inherits Window {
     // The material of the season on offer, 4 Christmas or 5 Tết, or 0.
     in property <int> season: 0;
     callback pick-material(int);
-    // Glass shows the desktop behind the window; see `backdrop_for` in Rust.
-    in property <bool> see-through: false;
+    // The colour the coal of Cinder burns in, an index of `Material.flame-names`.
+    callback pick-flame(int);
     callback check-update();
     callback install-update();
     callback open-release-notes();
@@ -434,7 +434,6 @@ export component MainWindow inherits Window {
             MaterialGround {
                 width: 100%;
                 height: 100%;
-                see-through: root.see-through;
                 foot: 0px;
             }
             // Gold dust as bright as the words would put false dots on letters.
@@ -548,7 +547,7 @@ export component MainWindow inherits Window {
                     visible: self.out > 0;
                     // Ink has no cards: its sheet is the paper itself.
                     if Material.ink-kind: Rectangle { background: Theme.dark ? #141418 : #f6f6f3; }
-                    MaterialSurface { width: 100%; height: 100%; seed: 3; }
+                    if !Material.ink-kind: MaterialSurface { width: 100%; height: 100%; seed: 3; }
                     TouchArea { }
                     HorizontalLayout {
                         x: 14px;
@@ -592,7 +591,7 @@ export component MainWindow inherits Window {
                                         padding: 2px;
                                         padding-top: Theme.sp-2;
                                         spacing: Theme.sp-2;
-                                        Field {
+                                        TextField {
                                             label: Lang.t("Tên trang", "Site");
                                             placeholder: "example.com";
                                             enabled: !root.site-busy;
@@ -664,7 +663,7 @@ export component MainWindow inherits Window {
                                 GroupBox {
                                     ValueRow {
                                         title: Lang.t("Giao diện", "Appearance");
-                                        value: Material.kind > 3 ? Material.season-name : Material.names[Material.kind];
+                                        value: Material.kind == 6 ? Material.cinder-name : Material.kind > 3 ? Material.season-name : Material.names[Material.kind];
                                         clicked => { root.page = 5; }
                                     }
                                 }
@@ -1354,7 +1353,7 @@ export component MainWindow inherits Window {
                                     spacing: Theme.sp-2;
                                     HorizontalLayout {
                                         spacing: Theme.sp-2;
-                                        Field {
+                                        TextField {
                                             label: Lang.t("Địa chỉ DoH", "DoH address");
                                             placeholder: "https://dns.nextdns.io/abc123";
                                             enabled: !root.custom-dns-busy;
@@ -1436,7 +1435,7 @@ export component MainWindow inherits Window {
                                         tone: root.split-lan-tone == 1 ? BadgeTone.success : (root.split-lan-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
                                     }
                                     Switch {
-                                        label: Lang.t("DNS mạng nhà (LAN)", "Home network (LAN)");
+                                        accessible-label: Lang.t("DNS mạng nhà (LAN)", "Home network (LAN)");
                                         enabled: root.dns-split-enabled;
                                         checked <=> root.dns-split-lan-enabled;
                                         toggled(v) => { root.set-dns-split-lan(v); }
@@ -1447,7 +1446,7 @@ export component MainWindow inherits Window {
                                     subtitle: root.dns-lan-custom-error != ""
                                         ? root.dns-lan-custom-error
                                         : Lang.t("Để trống để tự tìm", "Leave blank to find it automatically");
-                                    Field {
+                                    TextField {
                                         label: Lang.t("Máy chủ DNS nội bộ", "LAN DNS server");
                                         width: 170px * (Theme.fs-body / 14px);
                                         enabled: root.dns-split-enabled && root.dns-split-lan-enabled;
@@ -1470,7 +1469,7 @@ export component MainWindow inherits Window {
                                         tone: root.split-netbird-tone == 1 ? BadgeTone.success : (root.split-netbird-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
                                     }
                                     Switch {
-                                        label: "NetBird DNS";
+                                        accessible-label: "NetBird DNS";
                                         enabled: root.dns-split-enabled;
                                         checked <=> root.dns-split-netbird-enabled;
                                         toggled(v) => { root.set-dns-split-netbird(v); }
@@ -1485,7 +1484,7 @@ export component MainWindow inherits Window {
                                         tone: root.split-tailscale-tone == 1 ? BadgeTone.success : (root.split-tailscale-tone == 2 ? BadgeTone.warning : BadgeTone.neutral);
                                     }
                                     Switch {
-                                        label: "Tailscale DNS";
+                                        accessible-label: "Tailscale DNS";
                                         enabled: root.dns-split-enabled;
                                         checked <=> root.dns-split-tailscale-enabled;
                                         toggled(v) => { root.set-dns-split-tailscale(v); }
@@ -1517,13 +1516,37 @@ export component MainWindow inherits Window {
                                         alignment: center;
                                         padding: Theme.sp-2;
                                         MaterialPicker {
+                                            property <[MaterialChoice]> lasting: [{ name: Material.names[0], art: Art.wings[0] }, { name: Material.names[1], art: Art.wings[1] }, { name: Material.names[2], art: Art.wings[2] }, { name: Material.names[3], art: Art.wings[3] }, { name: Material.cinder-name, art: Art.wings[6] }];
                                             choices: root.season > 3
-                                                ? [{ name: Material.names[0], art: Art.wings[0] }, { name: Material.names[1], art: Art.wings[1] }, { name: Material.names[2], art: Art.wings[2] }, { name: Material.names[3], art: Art.wings[3] }, { name: Material.season-name, art: Art.wings[root.season] }]
-                                                : [{ name: Material.names[0], art: Art.wings[0] }, { name: Material.names[1], art: Art.wings[1] }, { name: Material.names[2], art: Art.wings[2] }, { name: Material.names[3], art: Art.wings[3] }];
-                                            current: min(Material.kind, 4);
-                                            art-size: 56px;
-                                            cell: root.season > 3 ? 76px : 96px;
-                                            selected(i) => { root.pick-material(i == 4 ? root.season : i); }
+                                                ? [self.lasting[0], self.lasting[1], self.lasting[2], self.lasting[3], self.lasting[4], { name: Material.season-name, art: Art.wings[root.season] }]
+                                                : self.lasting;
+                                            current: Material.kind == 6 ? 4 : Material.kind > 3 ? 5 : Material.kind;
+                                            art-size: root.season > 3 ? 44px : 56px;
+                                            cell: root.season > 3 ? 56px : 70px;
+                                            selected(i) => { root.pick-material(i == 5 ? root.season : i == 4 ? 6 : i); }
+                                        }
+                                    }
+                                    if Material.cinder: Row {
+                                        title: Lang.t("Màu lửa", "Flame");
+                                        subtitle: Material.flame-names[Material.flame];
+                                        HorizontalLayout {
+                                            accessible-role: radio-group;
+                                            accessible-label: Lang.t("Màu lửa", "Flame");
+                                            spacing: 4px;
+                                            for name[i] in Material.flame-names: Swatch {
+                                                swatch-color: Material.flame-fill(i);
+                                                name: name;
+                                                selected: i == Material.flame;
+                                                clicked => { root.pick-flame(i); }
+                                            }
+                                        }
+                                    }
+                                    if Material.clear: Row {
+                                        title: Lang.t("Độ trong", "Clearness");
+                                        Slider {
+                                            accessible-label: Lang.t("Độ trong của kính", "Glass clarity");
+                                            value <=> Material.clarity;
+                                            changed(v) => { AppearanceEvents.changed(); }
                                         }
                                     }
                                 }
@@ -1624,7 +1647,7 @@ export component MainWindow inherits Window {
                                         if root.doh-enabled: VerticalLayout {
                                             alignment: center;
                                             Switch {
-                                                label: Lang.t("Chặn quảng cáo", "Ad blocking");
+                                                accessible-label: Lang.t("Chặn quảng cáo", "Ad blocking");
                                                 checked: root.blocklist-enabled;
                                                 toggled(v) => {
                                                     root.blocklist-enabled = v;

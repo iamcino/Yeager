@@ -31,13 +31,13 @@ và tối, tiếng Việt và tiếng Anh. Không cần cửa sổ và chạy đ
 web lấy chính các file này từ `master`, nên hãy giữ nguyên tên.
 
 `--material` là giao diện mà máy cài mới bắt đầu: `wool` trong mùa Noel, còn lại
-là sứ (bỏ tham số này). Dùng `glass`, `paper`, `ink` cũng được.
+là sứ (bỏ tham số này). Dùng `glass`, `paper`, `ink`, `cinder` cũng được.
 `--film X,Y` bấm vào điểm đó và lưu các khung hình tiếp theo.
 
 `tools/wing.py` vẽ chiếc cánh theo từng chất liệu, cho app và làm icon của file
 exe cùng các shortcut (cần numpy, scipy và Pillow). `RELEASE` trong đó là icon
 của bản phát hành kế tiếp.
-`tools/route_map.py` vẽ thị trấn ở Trang chính,
+`tools/route_map.py` vẽ thị trấn ở Trang chính, `tools/crafts.py` là cách làm từng chất liệu,
 `tools/festive.py` và `tools/tet.py` vẽ phần thêm vào dịp Noel và Tết.
 
 ## Thư viện phụ thuộc

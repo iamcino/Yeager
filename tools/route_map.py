@@ -8,28 +8,42 @@ web page in the world outside.
 """
 import math
 import sys
+import crafts
 import festive
 import scene_blocks as hs
 import tet
-from scene_blocks import OUT, TONES, box, poly, shadow
+from scene_blocks import OUT, RING, TALL, THICK, TONES, TOWN, line, poly, ring, shadow
 
 W, H = 880, 580
 hs.W, hs.H, hs.UNIT, hs.ORIGIN = W, H, 23.0, (452.0, 336.0)
 at = hs.at
 
 
-def line(a, b, colour, width, more=""):
-    return f'<path d="M{a[0]:.1f} {a[1]:.1f}L{b[0]:.1f} {b[1]:.1f}" stroke="{colour}" stroke-width="{width}" stroke-linecap="round" fill="none" {more}/>'
+def box(t, x, y, z, dx, dy, dz, what="item", faces=None):
+    """A block, made the way its material is."""
+    if not t.get("make"):
+        return hs.box(x, y, z, dx, dy, dz, faces or t[what], t["rim"])
+    left = [at(x, y + dy, z + dz), at(x + dx, y + dy, z + dz), at(x + dx, y + dy, z), at(x, y + dy, z)]
+    right = [at(x + dx, y + dy, z + dz), at(x + dx, y, z + dz), at(x + dx, y, z), at(x + dx, y + dy, z)]
+    top = [at(x, y, z + dz), at(x + dx, y, z + dz), at(x + dx, y + dy, z + dz), at(x, y + dy, z + dz)]
+    o = [crafts.face(t, left, what, "left"), crafts.face(t, right, what, "right"), crafts.face(t, top, what, "top")]
+    if min(dx, dz) > .7 and what == "item":
+        o.append(crafts.painted(t, left) + crafts.lamp(t, left))
+    return "".join(o) + crafts.edges(t, left[0], left[1], right[1], left[2])
+
+
+def below(t, points, blur, share=1.0):
+    return crafts.cast(t, points, blur, share) if t.get("make") else shadow(points, t, blur, share)
 
 
 def ground(t, x, y, dx, dy):
     lift = [at(x, y), at(x + dx, y), at(x + dx, y + dy), at(x, y + dy)]
-    return shadow([(px, py + 20) for px, py in lift], t, 9) + box(x, y, -0.45, dx, dy, 0.45, t["ground"], t["rim"])
+    return below(t, [(px, py + 20) for px, py in lift], 9) + box(t, x, y, -0.45, dx, dy, 0.45, "ground")
 
 
 def page(t, y):
-    o = [shadow([at(-1.7, y + .3), at(1.9, y + .3), at(1.9, y + 1.2), at(-1.7, y + 1.2)], t, 4, .9),
-         box(-1.7, y, 0, 3.4, .4, 2.7, t["item"], t["rim"])]
+    o = [below(t, [at(-1.7, y + .3), at(1.9, y + .3), at(1.9, y + 1.2), at(-1.7, y + 1.2)], 4, .9),
+         box(t, -1.7, y, 0, 3.4, .4, 2.7)]
     f = lambda u, v: at(-1.7 + u * 3.4, y + .4, v * 2.7)  # noqa: E731
     o.append(poly([f(.07, .92), f(.93, .92), f(.93, .08), f(.07, .08)], f'fill="{t["screen"]}"'))
     for u0, u1, v in ((.16, .5, .76), (.16, .84, .56), (.16, .84, .39), (.16, .66, .22)):
@@ -41,18 +55,10 @@ def page(t, y):
     return "".join(o)
 
 
-TOWN = (0.0, 2.6)   # its middle
-RING = 9.6          # to the inner face of the wall
-THICK, TALL = 1.5, 5.0
-
-
-def ring(angle, radius, z=0.0):
-    a = math.radians(angle)
-    return at(TOWN[0] + radius * math.cos(a), TOWN[1] + radius * math.sin(a), z)
-
-
 def disc(t, radius):
     """The town's ground, a round slab."""
+    if t.get("make"):
+        return crafts.disc(t, radius)
     edge = [ring(a, radius) for a in range(0, 360, 3)]
     low = [ring(a, radius, -.55) for a in range(-45, 136, 3)]
     rim = [ring(a, radius) for a in range(-45, 136, 3)]
@@ -67,7 +73,7 @@ def disc(t, radius):
     x0, x1 = rim[-1][0], rim[0][0]
     turn = (f'<linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="{x0:.1f}" y1="0" x2="{x1:.1f}" y2="0">'
             f'<stop offset=".08" stop-color="{t["ground"][1]}"/><stop offset=".92" stop-color="{t["ground"][2]}"/></linearGradient>')
-    return (shadow([(x, y + 24) for x, y in edge], t, 9)
+    return (below(t, [(x, y + 24) for x, y in edge], 9)
             + turn + poly(rim + low[::-1], 'fill="url(#edge)"')
             + poly(edge, f'fill="{t["ground"][0]}"') + polish
             + f'<path d="M{"L".join("%.1f %.1f" % q for q in rim)}" fill="none" stroke="{t["rim"]}" stroke-width="1" opacity=".75"/>')
@@ -99,11 +105,12 @@ def gate_in_wall(t):
 
 def wall(t, _y):
     """A huge arc, far higher than the houses, closed where the road meets it."""
-    clear, stitch = t.get("clear", 1.0), t.get("stitch")
+    if t.get("make"):
+        return crafts.wall(t, town(t))
     outer = RING + THICK
     first, last, step = -172, 4, 4
-    o = [shadow([ring(a, RING - 1.7) for a in range(first, last + 1, 4)] + [ring(a, RING) for a in range(last, first - 1, -4)], t, 4, .9),
-         group := f'<g opacity="{(clear + 1) / 2}">']
+    o = [below(t, [ring(a, RING - 1.7) for a in range(first, last + 1, 4)] + [ring(a, RING) for a in range(last, first - 1, -4)], 4, .9),
+         "<g>"]
     line_of = lambda pts: "M" + "L".join("%.1f %.1f" % q for q in pts)  # noqa: E731
     # The inner face, lit where it turns to the left.
     for a in range(first, last, step):
@@ -112,16 +119,10 @@ def wall(t, _y):
             face = [ring(a, RING, 0), ring(a + step, RING, 0), ring(a + step, RING, TALL), ring(a, RING, TALL)]
             c = tone(t, min(1, .55 + .5 * -math.sin(mid) - .35 * -math.cos(mid)))
             o.append(poly(face, f'fill="{c}" stroke="{c}" stroke-width="1"'))
-    # Courses and joints.
-    joints, rows = [], 9
-    seen = range(first, -44, 4)
-    for r in range(1, rows):
-        joints.append(line_of([ring(a, RING, TALL * r / rows) for a in seen]))
-    for r in range(rows):
-        for a in range(first + (4 if r % 2 else 8), -46, 8):
-            joints.append(line_of([ring(a, RING, TALL * r / rows), ring(a, RING, TALL * (r + 1) / rows)]))
-    dash = ' stroke-linecap="round" stroke-dasharray="3 3.4"' if stitch else ""
-    o.append(f'<path d="{"".join(joints)}" fill="none" stroke="{t["joint"]}" stroke-width="{1.4 if stitch else .9}" opacity="{.8 if stitch else .34}"{dash}/>')
+    if t.get("stitch"):   # knitted: every stitch is whole
+        o.append(festive.knitted(lambda a, z: ring(a, RING, z), first + 1, -47, TALL, t))
+    if t.get("tet"):   # ground flat, coat under coat at the foot, and leaf on it
+        o.append(tet.polished(lambda a, z: ring(a, RING, z), first, -45, TALL, t))
     o += gate_in_wall(t)
     if t.get("snow"):
         o.append(festive.garland([ring(a, RING, TALL - .25) for a in range(first + 4, -47, 12)]))
@@ -135,7 +136,7 @@ def wall(t, _y):
     # The far end is cut square as well, and shows how thick the wall is.
     o.append(end(t, first))
     # The houses stand before the inner face and behind the near part.
-    o.append("</g>" + town(t) + group)
+    o.append("</g>" + town(t) + "<g>")
     # The outer face, seen only past the edge on the right.
     for a in range(first, last, step):
         mid = math.radians(a + step / 2)
@@ -181,10 +182,30 @@ def house(t, x, y, w, d, h, turn=False):
     """A block with a pitched roof, low beside the wall."""
     c, roof = t.get("house", t["item"]), t.get("roof", t["wall"])
     lit = t.get("snow") or t.get("tet")
-    o = [shadow([at(x, y + d * .5), at(x + w + .25, y + d * .5), at(x + w + .25, y + d + .35), at(x, y + d + .35)], t, 4, .5),
-         box(x, y, 0, w, d, h, c, t["rim"])]
+    o = [below(t, [at(x, y + d * .5), at(x + w + .25, y + d * .5), at(x + w + .25, y + d + .35), at(x, y + d + .35)], 4, .5),
+         box(t, x, y, 0, w, d, h, faces=c)]
     k = .55 * (w if turn else d)
     e = .1
+    if t.get("make"):
+        if turn:
+            m = x + w / 2
+            far, near = at(m, y - e, h + k), at(m, y + d + e, h + k)
+            gable = [at(x, y + d, h), at(x + w, y + d, h), at(m, y + d, h + k)]
+            slopes = [((at(x - e, y - e, h), far, near, at(x - e, y + d + e, h)), "top"), ((at(x + w + e, y - e, h), far, near, at(x + w + e, y + d + e, h)), "right")]
+        else:
+            m = y + d / 2
+            far, near = at(x - e, m, h + k), at(x + w + e, m, h + k)
+            gable = [at(x + w, y, h), at(x + w, y + d, h), at(x + w, m, h + k)]
+            slopes = [((at(x - e, y - e, h), far, near, at(x + w + e, y - e, h)), "top"), ((at(x - e, y + d + e, h), far, near, at(x + w + e, y + d + e, h)), "left")]
+        q, side = slopes[0]
+        o.append(crafts.roof(t, q, side, (far, near), (q[0], q[3])))
+        o.append(crafts.face(t, gable, "item", "left" if turn else "right", False))
+        q, side = slopes[1]
+        o.append(crafts.roof(t, q, side, (far, near), (q[0], q[3])))
+        if crafts.make(t) == "paper" and crafts.dark(t):   # a lantern: lit from within
+            u = (lambda a, v: at(x + w * a, y + d, h * v)) if turn else (lambda a, v: at(x + w, y + d * (1 - a), h * v))
+            o.append(poly([u(.3, .2), u(.7, .2), u(.7, .75), u(.3, .75)], 'fill="#ffc46b"'))
+        return "".join(o)
     if turn:   # the ridge runs along y
         m = x + w / 2
         o += [poly([at(x - e, y - e, h), at(m, y - e, h + k), at(m, y + d + e, h + k), at(x - e, y + d + e, h)], f'fill="{roof[0]}"'),
@@ -240,49 +261,52 @@ def lanes(t, y0, y1):
 
 def gate(t, y):
     """Two posts, a beam and a grille: what is stopped piles up beside it."""
-    o = [box(-2.15, y, 0, .5, .5, 2.6, t["item"], t["rim"])]
+    o = [box(t, -2.15, y, 0, .5, .5, 2.6)]
     for i in range(1, 7):
         x = -1.65 + i * .47
         o.append(line(at(x, y + .25, 2.4), at(x, y + .25, 1.25), t["mark"], 2.6, 'opacity=".55"'))
-    o.append(box(1.65, y, 0, .5, .5, 2.6, t["item"], t["rim"]))
-    o.append(box(-2.3, y - .08, 2.6, 4.6, .66, .42, t["item"], t["rim"]))
+    o.append(box(t, 1.65, y, 0, .5, .5, 2.6))
+    o.append(box(t, -2.3, y - .08, 2.6, 4.6, .66, .42))
     if t.get("snow"):
         o.insert(1, festive.cane(-2.15, y, 0, .5, 2.6))
         o.insert(-1, festive.cane(1.65, y, 0, .5, 2.6))
         o.append(festive.cap(at(-2.3, y - .08, 3.02), at(2.3, y - .08, 3.02), at(2.3, y + .58, 3.02), at(-2.3, y + .58, 3.02), 3.4))
     if t.get("tet"):   # a village gate: red posts, scrolls and a tiled roof
         for i, x in ((1, -2.15), (len(o), 1.65)):
-            o.insert(i, box(x, y, 0, .5, .5, 2.6, ("#d8402c", "#bf2c1c", "#8f1d11"), tet.GOLD) + tet.scroll(lambda k, v, x=x: at(x + .06 + k * .38, y + .5, .35 + v * 1.9), 3))
+            o.insert(i, hs.box(x, y, 0, .5, .5, 2.6, ("#d8402c", "#bf2c1c", "#8f1d11"), tet.GOLD) + tet.scroll(lambda k, v, x=x: at(x + .06 + k * .38, y + .5, .35 + v * 1.9), 3))
         o.append(tet.eaves(at(-2.6, y - .3, 3.02), at(2.6, y - .3, 3.02), at(2.6, y + .8, 3.02), at(-2.6, y + .8, 3.02), 15, t["roof"], t["rim"]))
         o.append(tet.lantern(at(-2.1, y + .8, 2.95), 6.5) + tet.lantern(at(2.1, y + .8, 2.95), 6.5))
     return "".join(o)
 
 
 def junk(t, y):
-    c = t["wall"]
     if t.get("tet"):
         return tet.cakes(t, 2.8, y)
     if t.get("snow"):   # what the gate stops lies there wrapped
         g, r = festive.GIFTS, t["rim"]
-        return "".join([shadow([at(2.8, y), at(4.6, y), at(4.6, y + 1.9), at(2.8, y + 1.9)], t, 4, .8),
+        return "".join([below(t, [at(2.8, y), at(4.6, y), at(4.6, y + 1.9), at(2.8, y + 1.9)], 4, .8),
                         festive.present(2.8, y, 0, .8, .8, .8, g["green"], festive.GOLD, r), festive.present(3.75, y + .25, 0, .75, .75, .75, g["cream"], festive.BERRY, r),
                         festive.present(3.0, y + 1, 0, .75, .75, .7, g["red"], "#fff4e0", r)])
-    return "".join([shadow([at(2.8, y), at(4.6, y), at(4.6, y + 1.9), at(2.8, y + 1.9)], t, 4, .8),
-                    box(2.8, y, 0, .75, .75, .75, c, t["rim"]), box(3.7, y + .25, 0, .75, .75, .75, c, t["rim"]),
-                    box(3.0, y + 1, 0, .7, .7, .7, c, t["rim"]), box(3.15, y + .35, .75, .65, .65, .65, c, t["rim"])])
+    return "".join([below(t, [at(2.8, y), at(4.6, y), at(4.6, y + 1.9), at(2.8, y + 1.9)], 4, .8),
+                    box(t, 2.8, y, 0, .75, .75, .75, "wall"), box(t, 3.7, y + .25, 0, .75, .75, .75, "wall"),
+                    box(t, 3.0, y + 1, 0, .7, .7, .7, "wall"), box(t, 3.15, y + .35, .75, .65, .65, .65, "wall")])
 
 
 def signpost(t, y):
-    o = [shadow([at(-2.9, y), at(-1.8, y), at(-1.8, y + 1), at(-2.9, y + 1)], t, 4, .8),
-         box(-2.6, y, 0, .26, .26, 3.9, t["item"], t["rim"])]
+    o = [below(t, [at(-2.9, y), at(-1.8, y), at(-1.8, y + 1), at(-2.9, y + 1)], 4, .8),
+         box(t, -2.6, y, 0, .26, .26, 3.9)]
     for z, right in ((2.9, True), (2.05, False)):
         x = -3.6
         w = 2.5
         tip = .5
         f = [(x, z), (x + w, z), (x + w + tip, z + .32), (x + w, z + .64), (x, z + .64)] if right else \
             [(x, z), (x + w, z), (x + w, z + .64), (x, z + .64), (x - tip, z + .32)]
-        o.append(poly([at(px, y + .26, pz) for px, pz in f], f'fill="{t["item"][2]}" stroke="{t["item"][2]}" stroke-width="3" stroke-linejoin="round"'))
-        o.append(poly([at(px, y + .42, pz) for px, pz in f], f'fill="{t["item"][0]}" stroke="{t["rim"]}" stroke-width="1" stroke-linejoin="round"'))
+        back, front = ([at(px, y + d, pz) for px, pz in f] for d in (.26, .42))
+        if t.get("make"):
+            o.append(crafts.board(t, back, front))
+        else:
+            o.append(poly(back, f'fill="{t["item"][2]}" stroke="{t["item"][2]}" stroke-width="3" stroke-linejoin="round"'))
+            o.append(poly(front, f'fill="{t["item"][0]}" stroke="{t["rim"]}" stroke-width="1" stroke-linejoin="round"'))
         o.append(line(at(x + .35, y + .42, z + .32), at(x + w - .35, y + .42, z + .32), t["mark"], 3, 'opacity=".7"'))
     if t.get("snow"):
         o.append(festive.cap(at(-3.6, y + .2, 3.54), at(-1.1, y + .2, 3.54), at(-1.1, y + .42, 3.54), at(-3.6, y + .42, 3.54), 2.6))
@@ -293,10 +317,10 @@ def signpost(t, y):
 
 
 def pc(t, y):
-    o = [shadow([at(-1.5, y + .3), at(2.1, y + .3), at(2.1, y + 1.7), at(-1.5, y + 1.7)], t, 4, .9),
-         box(-.75, y, 0, 1.5, 1.0, .16, t["item"], t["rim"]),
-         box(-.2, y + .3, .16, .4, .28, .5, t["item"], t["rim"]),
-         box(-1.8, y + .3, .6, 3.6, .36, 2.2, t["item"], t["rim"])]
+    o = [below(t, [at(-1.5, y + .3), at(2.1, y + .3), at(2.1, y + 1.7), at(-1.5, y + 1.7)], 4, .9),
+         box(t, -.75, y, 0, 1.5, 1.0, .16),
+         box(t, -.2, y + .3, .16, .4, .28, .5),
+         box(t, -1.8, y + .3, .6, 3.6, .36, 2.2)]
     f = lambda u, v: at(-1.8 + u * 3.6, y + .66, .6 + v * 2.2)  # noqa: E731
     o.append(poly([f(.06, .91), f(.94, .91), f(.94, .09), f(.06, .09)], f'fill="{t["screen"]}"'))
     if t.get("snow"):
@@ -312,8 +336,7 @@ def pc(t, y):
 
 DEFS = ('<defs><filter id="b9" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="10"/></filter>'
         '<filter id="b4" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4.5"/></filter>'
-        '<filter id="i" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".03" numOctaves="2" seed="3"/>'
-        '<feDisplacementMap in="SourceGraphic" scale="4" xChannelSelector="R" yChannelSelector="G"/></filter></defs>')
+        '<filter id="b1" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="1.6"/></filter></defs>')
 
 # Each object stands on its own, so it can answer a touch: its drawing and the
 # part of the map it needs (left, top, width, height). Far to near.
@@ -329,9 +352,9 @@ OBJECTS = {
 
 def svg(name, body, area=(0, 0, W, H)):
     x, y, w, h = area
-    look = ' filter="url(#i)"' if TONES[name].get("brush") else ""
+    fills = f"<defs>{crafts.defs(TONES[name])}</defs>" if TONES[name].get("make") else ""
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="{x} {y} {w} {h}">'
-            f"{DEFS}<g{look}>{body}</g></svg>\n")
+            f"{DEFS}{fills}{body}</svg>\n")
 
 
 def yard(t):

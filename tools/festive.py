@@ -362,3 +362,17 @@ def flakes():
 
 if __name__ == "__main__":
     print(", ".join(f"{{ x: {x}px, y: {y}px, size: {s}px, laps: {n} }}" for x, y, s, n in flakes()))
+
+
+def knitted(spot, first, last, tall, t):
+    """The wall in stocking stitch: rows of small Vs, each of two threads."""
+    light, deep, rows, wide = [], [], 17, 2.4
+    for r in range(rows):
+        z0, z1 = tall * r / rows, tall * (r + 1.25) / rows
+        for i in range(int((last - first) / wide)):
+            a = first + (i + .5) * wide
+            for way, out in ((-1, light), (1, deep)):
+                (x0, y0), (x1, y1) = spot(a + way * .14, z0 + .03), spot(a + way * wide * .42, min(tall, z1) - .05)
+                out.append(f"M{x0:.1f} {y0:.1f}L{x1:.1f} {y1:.1f}")
+    draw = lambda d, c, o: f'<path d="{"".join(d)}" stroke="{c}" stroke-width="2.3" stroke-linecap="round" fill="none" opacity="{o}"/>'  # noqa: E731
+    return draw(light, t["wall"][0], .62) + draw(deep, t["wall"][2], .55)

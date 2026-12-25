@@ -2,7 +2,7 @@
 //! page: every screen in light/dark x vi/en, drawn by Slint's software
 //! renderer through `cino_ui::render` (no window, no display, runs on Linux).
 //!
-//! `yeager-shots <dir> [--screens dns,home] [--material porcelain|glass|paper|ink|wool|lacquer]
+//! `yeager-shots <dir> [--screens dns,home] [--material porcelain|glass|paper|ink|wool|lacquer|cinder]
 //!  [--size 920x640] [--scale 1.5]` writes
 //! `<screen>-<light|dark>-<vi|en>.png` plus a `<png>.json` sidecar each.
 //! Cinder by default: with no wallpaper behind it, Liquid Glass renders on
@@ -46,7 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap_or_else(|| "shots".into()),
     );
     let screens = arg(&args, "--screens").unwrap_or_else(|| "dns".into());
-    const MATERIALS: [&str; 6] = ["porcelain", "glass", "paper", "ink", "wool", "lacquer"];
+    const MATERIALS: [&str; 7] = ["porcelain", "glass", "paper", "ink", "wool", "lacquer", "cinder"];
     let material = arg(&args, "--material")
         .and_then(|m| MATERIALS.iter().position(|n| *n == m))
         .unwrap_or(0) as i32;
@@ -87,7 +87,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ui.global::<Motion>()
                 .set_reduced(arg(&args, "--film").is_none());
             ui.global::<Material>().set_kind(material);
-            if material > 3 {
+            if material == 4 || material == 5 {
                 ui.set_season(material);
                 ui.global::<Material>().set_season(material);
             }

@@ -79,9 +79,9 @@ yeager/
 - **Text size.** Fixed row heights add `Theme.line-grow`, and the
   smallest window width grows with the text.
 - **Look** (`look.rs`, `ui/surfaces.slint`, `ui/home.slint`): porcelain, glass,
-  paper and ink from Cino-UI, wool in the Christmas season and lacquer at Tết, each the default while it lasts. `Config`
+  paper, ink and cinder from Cino-UI, whose controls they also shape, wool in the Christmas season and lacquer at Tết, each the default while it lasts. `Config`
   keeps the choice. The wing (`tools/wing.py`) and the town on Home
-  (`tools/route_map.py`) are drawn once per material, light and dark; the tray
+  (`tools/route_map.py`) are made anew in each material (`tools/crafts.py`), light and dark; the tray
   and taskbar icons are scaled from the same wing. The exe holds one icon
   per material: its own is that of the release, and `shortcuts.rs` points the
   desktop, Start menu and taskbar shortcuts at the one in use.

@@ -10,6 +10,12 @@ All notable changes to Yeager are documented here. The format follows
 
 ### Added
 - Tết, in polished lacquer, is the default from two weeks before the first day of the lunar new year until a week after it. The town gets an apricot tree, lanterns, a New Year's pole, rice cakes, a kumquat and a drum, and petals fall for a few seconds when you open Yeager or turn it on. If you chose another material at Christmas, Tết still comes.
+- A fifth material, Cinder: coal on ash that warms where the pointer rests. It burns in orange, red, green, blue or violet.
+- Glass: a drop of glass follows the pointer and bends the picture under it, and you choose how clear the window is.
+
+### Changed
+- The town is built anew in each material: painted porcelain, clear glass, folded paper, brush strokes, knitting, polished lacquer. Buttons, switches and lists are made of it too.
+- The Christmas wing wears a Santa hat.
 
 ## [1.9.1] - 2026-12-24
 

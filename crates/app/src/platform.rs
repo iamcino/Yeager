@@ -313,7 +313,7 @@ fn backdrop_for(ui: &MainWindow) -> cino_ui::windows::BackdropMode {
 pub fn apply_backdrop(ui: &MainWindow) {
     let mode = backdrop_for(ui);
     let applied = cino_ui::windows::set_window_backdrop(ui.window(), mode, ui.global::<Theme>().get_dark()).is_ok();
-    ui.set_see_through(applied && ui.get_frame().native && mode == cino_ui::windows::BackdropMode::ClearGlass);
+    ui.global::<Material>().set_see_through(applied && ui.get_frame().native && mode == cino_ui::windows::BackdropMode::ClearGlass);
 }
 
 /// One native binding for the lifetime of the window. Geometry and visual state
