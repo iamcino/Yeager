@@ -8,6 +8,8 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-26
+
 ### Changed
 - An update is also checked for Yeager's own signature before it is installed.
 - Yeager keeps a small log of its updates on your PC, `%LOCALAPPDATA%\Yeager\update.log`. It is never sent.
@@ -543,7 +545,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.11.1...HEAD
+[1.11.1]: https://github.com/iamcino/Yeager/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/iamcino/Yeager/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/iamcino/Yeager/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/iamcino/Yeager/compare/v1.9.0...v1.9.1

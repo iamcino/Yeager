@@ -5,7 +5,7 @@
 Cấu trúc của Yeager và các nguyên tắc mã nguồn tuân theo. Cách dùng ứng dụng xem
 ở [Hướng dẫn](guide.vi.md); cách build xem ở [Build và phát hành](BUILD.vi.md).
 
-> Viết cho phiên bản 1.11.0 · Windows 11 x64 · Rust, Slint và WinDivert
+> Viết cho phiên bản 1.11.1 · Windows 11 x64 · Rust, Slint và WinDivert
 
 ## 1. Nguyên tắc
 
