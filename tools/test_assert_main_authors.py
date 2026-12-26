@@ -122,6 +122,14 @@ class TestAssertMainAuthors(unittest.TestCase):
         proc = guard(repo, "not-a-range")
         self.assertEqual(proc.returncode, 2)
 
+    def test_range_with_a_missing_end_exits_2(self):
+        # git would read the missing end as HEAD, check nothing and pass.
+        repo = make_repo()
+        commit_as(repo, "Agent", "agent@example.com", "agent work")
+        for range_expr in ("..HEAD", "HEAD..", "..", "HEAD~1...HEAD", "--since=1..2"):
+            with self.subTest(range_expr=range_expr):
+                self.assertEqual(guard(repo, range_expr).returncode, 2)
+
     def test_empty_range_exits_0(self):
         repo = make_repo()
         head = sha_of(repo, "HEAD")

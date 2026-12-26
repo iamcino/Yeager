@@ -105,5 +105,5 @@ pull request: scratch/agent notes, agent-tool directories (`.agents/`,
 `.claude/`), secrets, private addresses, real user-account paths and
 internal machine names must not be tracked. New root files or top-level
 directories need a deliberate allowlist entry in `tools/leak-guard.py` in
-the same change. To catch leaks before push, install the hook once per
+the same change. To catch leaks, and foreign commits on their way to main, before push, install the hook once per
 clone (git never auto-installs hooks): `python3 tools/install-pre-push-hook.py`.

@@ -110,7 +110,9 @@ jobs:
       - name: Deps updater selftest
         run: python3 tools/deps_update.py --selftest
       - name: Author guard fixture tests
-        run: python3 tools/test_assert_main_authors.py
+        run: |
+          python3 tools/test_assert_main_authors.py
+          python3 tools/test_author_pre_push.py
 
   # --------------------------------------------------------------- author guard
   # Master pushes only: Agent-branch pipelines must never run this job.
@@ -131,7 +133,9 @@ jobs:
             exit 1
           fi
       - name: Author guard fixture tests
-        run: python3 tools/test_assert_main_authors.py
+        run: |
+          python3 tools/test_assert_main_authors.py
+          python3 tools/test_author_pre_push.py
       - name: Author guard
         run: python3 tools/assert_main_authors.py "${{ github.event.before }}..${{ github.event.after }}"
 
