@@ -1,9 +1,19 @@
 #!/bin/sh
-# Pre-push leak/junk guard. Install: python3 tools/install-pre-push-hook.py
+# Pre-push leak/junk/author guard. Install: python3 tools/install-pre-push-hook.py
 # CI runs the same guards on every push/PR; this catches leaks before
 # they leave the machine. Bypass is deliberate only: git push --no-verify.
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 PY="$(command -v python3 || command -v python)"
+# git names what it pushes on stdin: <local ref> <local sha> <remote ref> <remote sha>.
+# What goes to master or main must be the owner's, over the very range pushed.
+while read -r _ new ref old; do
+    case "$ref" in refs/heads/master|refs/heads/main) ;; *) continue ;; esac
+    case "$new" in *[!0]*) ;; *) continue ;; esac   # a branch being deleted
+    case "$old" in
+        *[!0]*) "$PY" tools/assert_main_authors.py "$old..$new" ;;
+        *) echo "author-guard: $ref has no commit to compare with; failing closed" >&2; exit 1 ;;
+    esac
+done
 "$PY" tools/junk-guard.py
 "$PY" tools/leak-guard.py

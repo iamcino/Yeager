@@ -107,3 +107,5 @@ internal machine names must not be tracked. New root files or top-level
 directories need a deliberate allowlist entry in `tools/leak-guard.py` in
 the same change. To catch leaks before push, install the hook once per
 clone (git never auto-installs hooks): `python3 tools/install-pre-push-hook.py`.
+The hook also checks that every commit pushed to `master` is the owner's
+(`tools/assert_main_authors.py`), as CI does after the push.

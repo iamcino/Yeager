@@ -18,6 +18,10 @@ def check(text):
         problems.append("workflow still declares No auto-merge")
     if 'gh pr merge "$pr" --auto --rebase' not in text:
         problems.append("workflow never arms auto-merge (gh pr merge --auto --rebase)")
+    # The merge must be the owner's: one by an app's token carries the bot's name.
+    identity = text.find('"$(gh api user --jq .login)" != iamcino')
+    if not 0 <= identity < text.find('gh pr merge "$pr"'):
+        problems.append("workflow merges without checking that the token is iamcino's")
     return problems
 
 

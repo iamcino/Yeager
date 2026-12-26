@@ -58,7 +58,8 @@ USAGE = "usage: assert_main_authors.py <old>..<new>"
 
 def git_log(range_expr):
     proc = subprocess.run(
-        ["git", "log", range_expr, "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x1e"],
+        ["git", "log", "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x1e",
+         "--end-of-options", range_expr, "--"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )

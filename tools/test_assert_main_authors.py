@@ -5,7 +5,8 @@
 Builds throwaway git repositories under $env:TEMP and runs the guard
 against them. Does not touch the working tree. Cases: clean range 0;
 foreign author 1 naming SHA; right email with wrong name 1; merge
-introducing foreign commits 1 naming them; bogus range 2.
+introducing foreign commits 1 naming them; bogus range 2; the pre-push
+hook stops foreign commits on their way to master.
 """
 import os
 import subprocess
@@ -15,6 +16,7 @@ import unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                       "assert_main_authors.py")
+HOOK = os.path.join(os.path.dirname(os.path.dirname(SCRIPT)), ".githooks", "pre-push")
 CINO = ("Cino", "duongtheson@proton.me")
 
 
@@ -25,6 +27,9 @@ def git(cwd, *args, **env):
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           env=full_env)
     return proc
+
+
+WEB_FLOW = ("GitHub", "noreply@github.com")
 
 
 def commit_as(cwd, name, email, message, author=None):
@@ -119,16 +124,67 @@ class TestAssertMainAuthors(unittest.TestCase):
         repo = make_repo()
         proc = guard(repo, "bogus-old..bogus-new")
         self.assertEqual(proc.returncode, 2)
-        proc = guard(repo, "not-a-range")
-        self.assertEqual(proc.returncode, 2)
+        for bad in ("not-a-range", "", "--max-count=0..", "--format=..", "HEAD~9..HEAD"):
+            with self.subTest(range=bad):
+                self.assertEqual(guard(repo, bad).returncode, 2)
 
     def test_empty_range_exits_0(self):
         repo = make_repo()
         head = sha_of(repo, "HEAD")
         proc = guard(repo, "%s..%s" % (head, head))
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn(b"clean", proc.stdout)
+        self.assertIn(b"clean: 0 commit(s)", proc.stdout)
 
+    def test_web_flow_committer_needs_the_owner_as_author(self):
+        for author, code in [
+            ("iamcino <iamcino@yahoo.com>", 0),
+            ("Cino <%s>" % CINO[1], 0),
+            ("Agent <agent@example.com>", 1),
+            ("Cino <agent@example.com>", 1),
+            ("app[bot] <1+app[bot]@users.noreply.github.com>", 1),
+        ]:
+            with self.subTest(author=author):
+                repo = make_repo()
+                commit_as(repo, *WEB_FLOW, "web merge", author=author)
+                proc = guard(repo, "HEAD~1..HEAD")
+                self.assertEqual(proc.returncode, code, proc.stdout + proc.stderr)
+
+    def test_owner_committer_does_not_cure_a_foreign_author(self):
+        repo = make_repo()
+        commit_as(repo, *CINO, "carried over", author="Agent <agent@example.com>")
+        self.assertEqual(guard(repo, "HEAD~1..HEAD").returncode, 1)
+
+    def test_foreign_committer_exits_1(self):
+        repo = make_repo()
+        commit_as(repo, "Agent", "agent@example.com", "work", author="%s <%s>" % CINO)
+        self.assertEqual(guard(repo, "HEAD~1..HEAD").returncode, 1)
+
+    @unittest.skipIf(os.name == "nt", "the hook runs in git's own shell there")
+    def test_pre_push_hook_guards_the_way_to_master(self):
+        repo = make_repo()
+        os.makedirs(os.path.join(repo, "tools"))
+        for name in ("assert_main_authors.py", "junk-guard.py", "leak-guard.py"):
+            source = SCRIPT if name == "assert_main_authors.py" else os.devnull
+            with open(source, "rb") as src, open(os.path.join(repo, "tools", name), "wb") as dst:
+                dst.write(src.read())
+        commit_as(repo, *CINO, "clean")
+        clean = sha_of(repo, "HEAD")
+        commit_as(repo, "Agent", "agent@example.com", "foreign")
+        base, foreign, none = sha_of(repo, "HEAD~2"), sha_of(repo, "HEAD"), "0" * 40
+        for new, ref, old, passes in [
+            (clean, "master", base, True),
+            (foreign, "master", base, False),
+            (foreign, "main", base, False),
+            (clean, "master", none, False),
+            (clean, "master", "1" * 40, False),
+            (foreign, "topic", none, True),
+            (none, "master", base, True),
+        ]:
+            with self.subTest(new=new, ref=ref, old=old):
+                proc = subprocess.run(
+                    ["sh", HOOK, "origin", "url"], cwd=repo, capture_output=True,
+                    input=("x y refs/heads/other z\nHEAD %s refs/heads/%s %s\n" % (new, ref, old)).encode())
+                self.assertEqual(proc.returncode == 0, passes, proc.stdout + proc.stderr)
 
     def test_each_owner_email_exits_0(self):
         # Six-email ruling 2026-12-11: Cino under each of his six
