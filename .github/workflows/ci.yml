@@ -115,7 +115,8 @@ jobs:
 
   # --------------------------------------------------------------- author guard
   # Master pushes only: Agent-branch pipelines must never run this job.
-  # Fails closed on empty/all-zero before SHA (mirrors GitLab guard-main-authors).
+  # Fails closed on empty/all-zero before SHA. GitHub is the enforcing
+  # copy; the GitLab mirror runs integrity only and has no author guard.
   guard-main-authors:
     name: Guard main authors
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
@@ -135,6 +136,33 @@ jobs:
         run: python3 tools/test_assert_main_authors.py
       - name: Author guard
         run: python3 tools/assert_main_authors.py "${{ github.event.before }}..${{ github.event.after }}"
+
+  # ------------------------------------------------------- author guard (PR)
+  # Every commit a PR would introduce must already carry the owner as
+  # author and committer, so a wrong identity fails red BEFORE merge
+  # instead of after the land. Pull requests to master only - a bare
+  # branch push is not a land candidate. Same script and semantics as
+  # the master-push guard above; GitHub only, the GitLab mirror has no
+  # MR guard.
+  guard-pr-authors:
+    name: Guard PR authors
+    if: github.event_name == 'pull_request' && github.base_ref == 'master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Author guard fixture tests
+        run: python3 tools/test_assert_main_authors.py
+      - name: Assert the PR range is owner-authored and owner-committed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test -f tools/assert_main_authors.py || { echo "tools/assert_main_authors.py is missing"; exit 2; }
+          echo "author guard PR range: $BASE..$HEAD"
+          python3 tools/assert_main_authors.py "$BASE..$HEAD"
 
   # --------------------------------------------------------------- check
   # Tests the crates that changed and those built on them. The exe itself is
