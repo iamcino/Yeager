@@ -124,7 +124,8 @@ class TestAssertMainAuthors(unittest.TestCase):
         repo = make_repo()
         proc = guard(repo, "bogus-old..bogus-new")
         self.assertEqual(proc.returncode, 2)
-        for bad in ("not-a-range", "", "--max-count=0..", "--format=..", "HEAD~9..HEAD"):
+        for bad in ("not-a-range", "", "--max-count=0..", "--format=..", "HEAD~9..HEAD",
+                    "..HEAD", "HEAD..", "..", "HEAD...HEAD"):
             with self.subTest(range=bad):
                 self.assertEqual(guard(repo, bad).returncode, 2)
 
@@ -178,7 +179,8 @@ class TestAssertMainAuthors(unittest.TestCase):
             (clean, "master", none, False),
             (clean, "master", "1" * 40, False),
             (foreign, "topic", none, True),
-            (none, "master", base, True),
+            (none, "master", base, False),
+            (none, "topic", base, True),
         ]:
             with self.subTest(new=new, ref=ref, old=old):
                 proc = subprocess.run(

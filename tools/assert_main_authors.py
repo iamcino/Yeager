@@ -71,7 +71,9 @@ def main(argv):
         print(USAGE, file=sys.stderr)
         return 2
     range_expr = argv[1]
-    if ".." not in range_expr:
+    # git reads a missing end as HEAD: "..HEAD" would check nothing and pass.
+    old, dots, new = range_expr.partition("..")
+    if not dots or not old or not new or new.startswith("."):
         print("error: range must look like <old>..<new>", file=sys.stderr)
         print(USAGE, file=sys.stderr)
         return 2
