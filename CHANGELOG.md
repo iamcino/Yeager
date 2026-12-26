@@ -11,7 +11,7 @@ All notable changes to Yeager are documented here. The format follows
 ## [1.11.0] - 2026-12-26
 
 ### Changed
-- Installing, updating and removing Yeager have a window of their own, in Vietnamese and English, with the town in the material you like. The installer is now Yeager itself, so the first download is about 23 MB; updates are about 10 MB.
+- Installing, updating and removing Yeager have a window of their own, in Vietnamese and English, with the town in the material you like. The installer is now Yeager itself, so the first download is about 27 MB; updates are about 10 MB.
 - Removing Yeager keeps your settings unless you tick the box to delete them.
 
 ### Fixed

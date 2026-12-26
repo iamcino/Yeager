@@ -11,7 +11,7 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 ## [1.11.0] - 2026-12-26
 
 ### Thay đổi
-- Cài đặt, cập nhật và gỡ Yeager có cửa sổ riêng, tiếng Việt và tiếng Anh, với thị trấn theo chất liệu bạn thích. Bộ cài nay chính là Yeager nên lần tải đầu khoảng 23 MB; các lần cập nhật khoảng 10 MB.
+- Cài đặt, cập nhật và gỡ Yeager có cửa sổ riêng, tiếng Việt và tiếng Anh, với thị trấn theo chất liệu bạn thích. Bộ cài nay chính là Yeager nên lần tải đầu khoảng 27 MB; các lần cập nhật khoảng 10 MB.
 - Gỡ Yeager thì giữ lại cài đặt của bạn, trừ khi bạn đánh dấu ô xóa.
 
 ### Sửa lỗi
