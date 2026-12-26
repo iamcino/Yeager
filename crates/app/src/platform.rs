@@ -712,6 +712,14 @@ pub fn show_unsupported_os_dialog(build: u32) {
     }
 }
 
+/// For when there is no Yeager window to say it in.
+pub fn show_error(text: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MessageBoxW};
+    let (title, text) = (wide("Yeager"), wide(text));
+    // SAFETY: both strings end in NUL and live for the call.
+    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND) };
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

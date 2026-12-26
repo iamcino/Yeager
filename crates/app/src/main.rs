@@ -22,7 +22,9 @@ mod platform;
 mod shortcuts;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod setup;
+mod signature;
 mod split_dns;
+mod swap;
 mod unzip;
 mod updater;
 use common::lang::{self, tr};
@@ -1390,13 +1392,13 @@ fn main() -> Result<(), slint::PlatformError> {
     // --- Updates ---
     // Set once a new exe is in place: Yeager quits, puts Windows back, then
     // starts it (with the engine back on if it was on).
-    let restart: Arc<Mutex<Option<(PathBuf, bool)>>> = Arc::default();
+    let restart: Arc<Mutex<Option<updater::Restart>>> = Arc::default();
     ui.set_update_status(t!("Phiên bản hiện tại {}", "Current version {}", updater::current()).into());
     {
         let w = ui.as_weak();
         ui.on_check_update(move || {
             if let Some(ui) = w.upgrade() {
-                check_for_update(&ui, w.clone(), false);
+                check_for_update(&ui, w.clone(), None);
             }
         });
     }
@@ -1426,11 +1428,12 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.set_update_size(format!("{} / {} MB", mb(done), mb(all)).into());
                 });
             };
-            spawn(w.clone(), move || updater::download_and_install(&version, &on), move |ui, res| {
+            let wanted = version.clone();
+            spawn(w.clone(), move || updater::download_and_install(&wanted, &on), move |ui, res| {
                 ui.set_update_busy(false);
                 match res {
-                    Ok(path) => {
-                        *restart.lock().unwrap() = Some((path, ui.get_engine_active()));
+                    Ok(exe) => {
+                        *restart.lock().unwrap() = Some(updater::Restart { exe, connect: ui.get_engine_active(), version });
                         ui.set_log(tr("Đã tải xong, đang khởi động lại…", "Downloaded, restarting…").into());
                         let _ = slint::quit_event_loop();
                     }
@@ -1464,6 +1467,12 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
+    // The update did not start and this exe is back: say so, and offer it again.
+    if let Some((version, why)) = updater::brought_back(std::env::args()) {
+        ui.set_update_version(version.into());
+        ui.set_update_error(why.into());
+        ui.set_update_dialog(3);
+    }
     // Check quietly a little after start, once DNS has settled, then every
     // few hours. A new version only shows in the sidebar, the tray and
     // General; nothing is installed without asking.
@@ -1473,7 +1482,7 @@ fn main() -> Result<(), slint::PlatformError> {
         move || {
             if let Some(ui) = w.upgrade()
                 && cfg.borrow().check_updates {
-                check_for_update(&ui, w.clone(), true);
+                check_for_update(&ui, w.clone(), Some(0));
             }
         }
     };
@@ -1544,8 +1553,8 @@ fn main() -> Result<(), slint::PlatformError> {
     hange::disable();
     drop(update_timer);
     let restart = restart.lock().unwrap().take();
-    if let Some((path, connect)) = restart {
-        updater::restart(&path, connect);
+    if let Some(next) = restart {
+        updater::restart(&next);
         return Ok(());
     }
     ran
@@ -1630,8 +1639,10 @@ fn note_isp(ui: &MainWindow, before: &Mutex<String>, found: &erwin::probe::Isp) 
 
 /// Looks for a newer release off the UI thread. A quiet check only notes what
 /// it finds; otherwise the result shows under "Check for updates" and a newer
-/// version is offered at once.
-fn check_for_update(ui: &MainWindow, w: Weak<MainWindow>, quiet: bool) {
+/// version is offered at once. `quiet` counts the quiet checks in a row that
+/// reached neither site; the next one comes sooner than usual.
+fn check_for_update(ui: &MainWindow, w: Weak<MainWindow>, quiet: Option<usize>) {
+    let (tries, quiet) = (quiet.unwrap_or_default(), quiet.is_some());
     if ui.get_update_busy() {
         return;
     }
@@ -1639,7 +1650,7 @@ fn check_for_update(ui: &MainWindow, w: Weak<MainWindow>, quiet: bool) {
         ui.set_update_busy(true);
         ui.set_update_status(tr("Đang kiểm tra bản mới…", "Checking for updates…").into());
     }
-    spawn(w, updater::latest, move |ui, res| {
+    spawn(w.clone(), updater::latest, move |ui, res| {
         if !quiet {
             ui.set_update_busy(false);
         }
@@ -1666,7 +1677,18 @@ fn check_for_update(ui: &MainWindow, w: Weak<MainWindow>, quiet: bool) {
                     .into(),
                 );
             }
-            _ => {}
+            Err(_) => {
+                if let Some(wait) = updater::RETRY_CHECK.get(tries) {
+                    slint::Timer::single_shot(*wait, move || {
+                        let mut wanted = false;
+                        with_config(|cfg| wanted = cfg.check_updates);
+                        if let Some(ui) = w.upgrade().filter(|_| wanted) {
+                            check_for_update(&ui, w.clone(), Some(tries + 1));
+                        }
+                    });
+                }
+            }
+            Ok(_) => {}
         }
     });
 }
@@ -2250,7 +2272,7 @@ fn refresh_custom_dns(ui: &MainWindow, cfg: &Config) {
 }
 
 /// Export and import of the settings, on the General page.
-fn backup_callbacks(ui: &MainWindow, cfg: &Rc<RefCell<Config>>, restart: &Arc<Mutex<Option<(PathBuf, bool)>>>) {
+fn backup_callbacks(ui: &MainWindow, cfg: &Rc<RefCell<Config>>, restart: &Arc<Mutex<Option<updater::Restart>>>) {
     {
         let w = ui.as_weak();
         let cfg = cfg.clone();
@@ -2299,7 +2321,11 @@ fn backup_callbacks(ui: &MainWindow, cfg: &Rc<RefCell<Config>>, restart: &Arc<Mu
                         // Also in memory: closing saves the settings again.
                         with_config(|cfg| *cfg = imported);
                         if let Ok(exe) = std::env::current_exe() {
-                            *restart.lock().unwrap() = Some((exe, ui.get_engine_active()));
+                            *restart.lock().unwrap() = Some(updater::Restart {
+                                exe: swap::Swapped { path: exe, old: None },
+                                connect: ui.get_engine_active(),
+                                version: String::new(),
+                            });
                         }
                         let _ = slint::quit_event_loop();
                     }

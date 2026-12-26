@@ -85,7 +85,7 @@ Trình duyệt bật "DNS bảo mật" riêng sẽ đi vòng qua Yeager. Hãy t�
 ## Cài đặt
 
 - **Tự kết nối khi mở** bật Yeager ngay khi mở ứng dụng. **Khởi động cùng Windows** mở Yeager ở khay khi bạn đăng nhập, và cần bản cài đặt.
-- **Cập nhật**: Yeager tìm bản mới lúc mở và mỗi 6 giờ, trên GitHub và GitLab. Nó chỉ cài khi bạn bấm **Cập nhật**, sau khi đối chiếu file tải về với mã kiểm tra của bản phát hành.
+- **Cập nhật**: Yeager tìm bản mới lúc mở và mỗi 6 giờ, trên GitHub và GitLab. Nó chỉ cài khi bạn bấm **Cập nhật**, sau khi đối chiếu file tải về với mã kiểm tra của bản phát hành và chữ ký của Yeager.
 - **Sao lưu cài đặt** lưu mọi lựa chọn và danh sách tên miền ra một file, nhập lại được ở máy khác.
 
 ## Giao diện

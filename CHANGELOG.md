@@ -8,6 +8,17 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- An update is also checked for Yeager's own signature before it is installed.
+- Yeager keeps a small log of its updates on your PC, `%LOCALAPPDATA%\Yeager\update.log`. It is never sent.
+
+### Fixed
+- Updates no longer stop because a file of the last update is still in use.
+- If the new version does not start, Yeager goes back to the old one and says why. It used to stay closed.
+- A download that breaks off or arrives damaged is tried again, from GitHub and GitLab in turn.
+- With no network yet when Yeager starts, it looks for updates again after 1, 5 and 30 minutes, not after 6 hours.
+- When an update fails, the message names the real reason: no network, a full disk, a file in use, or an antivirus.
+
 ## [1.11.0] - 2026-12-26
 
 ### Changed

@@ -60,6 +60,8 @@ Một số phần mềm diệt virus theo dõi kỹ Yeager vì nó chạy quyề
 
 Yeager hỏi cả GitHub và GitLab nên chỉ cần vào được một nơi. Nếu cả hai đều không được, tải bộ cài bằng trình duyệt rồi chạy đè lên bản đang có; thiết lập của bạn vẫn giữ nguyên. Bản 1.1.4 trở về trước chỉ biết GitHub, nên cần làm vậy một lần nếu GitHub bị chặn.
 
+Lý do cập nhật lỗi nằm trong `%LOCALAPPDATA%\Yeager\update.log`. Nếu thấy `gone after writing` hoặc `os error 225` thì phần mềm diệt virus đã lấy mất bản mới; xem mục [Cảnh báo của Windows hoặc phần mềm diệt virus](#cảnh-báo-của-windows-hoặc-phần-mềm-diệt-virus). Nếu bản mới không mở được, Yeager tự quay về bản cũ.
+
 ## Gỡ Yeager
 
 Vào **Cài đặt › Ứng dụng › Ứng dụng đã cài đặt › Yeager › Gỡ cài đặt**. Thiết lập của Windows được trả lại và tác vụ khởi động được xóa. Cài đặt của riêng bạn được giữ, trừ khi bạn đánh dấu ô xóa. Với bản portable, thoát rồi xóa thư mục của nó cùng `%LOCALAPPDATA%\Yeager` và `%APPDATA%\Yeager`.

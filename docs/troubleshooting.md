@@ -60,6 +60,8 @@ Some antivirus programs watch Yeager closely because it runs as administrator, l
 
 Yeager asks both GitHub and GitLab, so one of them is enough. If neither can be reached, download the installer in a browser and run it over your copy; your settings stay. Versions up to 1.1.4 only know GitHub and need this once if GitHub is blocked.
 
+The reason of a failed update is in `%LOCALAPPDATA%\Yeager\update.log`. If it says `gone after writing` or `os error 225`, an antivirus took the new version away; see [Windows or antivirus warnings](#windows-or-antivirus-warnings). If the new version does not start, Yeager goes back to the old one by itself.
+
 ## Remove Yeager
 
 Open **Settings › Apps › Installed apps › Yeager › Uninstall**. This also puts Windows' settings back and removes the sign-in task. Your own settings stay unless you tick the box to delete them. For the portable version, quit and delete its folder, `%LOCALAPPDATA%\Yeager` and `%APPDATA%\Yeager`.

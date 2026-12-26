@@ -10,6 +10,8 @@ on:
     paths:
       - "crates/app/src/setup.rs"
       - "crates/app/src/shortcuts.rs"
+      - "crates/app/src/signature.rs"
+      - "crates/app/src/swap.rs"
       - "crates/app/src/updater.rs"
       - "tools/check-windows-setup.ps1"
       - ".github/workflows/installer-upgrade.yml"

@@ -85,7 +85,7 @@ A browser with its own "secure DNS" turned on goes around Yeager. Turn that off 
 ## Settings
 
 - **Connect on launch** turns Yeager on when it opens. **Start with Windows** opens it in the notification area when you sign in, and needs the installed version.
-- **Updates**: Yeager looks for a new version at start and every 6 hours, on GitHub and GitLab. It installs one only when you press **Update**, after checking the download against the release's checksums.
+- **Updates**: Yeager looks for a new version at start and every 6 hours, on GitHub and GitLab. It installs one only when you press **Update**, after checking the download against the release's checksums and Yeager's signature.
 - **Settings backup** saves every choice and domain list to one file, which you can import on another PC.
 
 ## Appearance

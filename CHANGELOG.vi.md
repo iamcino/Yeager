@@ -8,6 +8,17 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thay đổi
+- Bản cập nhật còn được kiểm tra chữ ký của Yeager trước khi cài.
+- Yeager giữ một nhật ký cập nhật nhỏ trên máy bạn, `%LOCALAPPDATA%\Yeager\update.log`. Nhật ký này không bao giờ được gửi đi.
+
+### Sửa lỗi
+- Cập nhật không còn dừng giữa chừng vì tệp của lần cập nhật trước đang được dùng.
+- Nếu bản mới không mở được, Yeager quay về bản cũ và nói lý do. Trước đây nó tắt luôn.
+- Tệp tải bị đứt hoặc hỏng thì được tải lại, lần lượt từ GitHub và GitLab.
+- Khi Yeager mở mà chưa có mạng, nó tìm bản mới lại sau 1, 5 và 30 phút, không đợi 6 giờ.
+- Khi cập nhật lỗi, thông báo nêu đúng lý do: mất mạng, ổ đĩa đầy, tệp đang được dùng hay phần mềm diệt virus.
+
 ## [1.11.0] - 2026-12-26
 
 ### Thay đổi

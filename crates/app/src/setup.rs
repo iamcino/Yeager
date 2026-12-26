@@ -140,8 +140,9 @@ mod app {
             return Err(Failure::Files);
         }
         if !same_file(&this, &exe) {
-            updater::install(&bytes, &exe).map_err(|_| Failure::Files)?;
-            discard(&folder.join(updater::OLD_EXE));
+            if let Some(old) = updater::install(&bytes, &exe).map_err(|_| Failure::Files)?.old {
+                discard(&old);
+            }
         }
         on(0.75);
         for name in OLD_UNINSTALLER {
@@ -167,8 +168,11 @@ mod app {
         on(0.5);
         let exe = folder.join(EXE);
         shortcuts::withdraw(&exe);
-        for name in OLD_UNINSTALLER.into_iter().chain([updater::OLD_EXE, updater::NEW_EXE]).chain(PAPERS.map(|(name, _)| name)) {
+        for name in OLD_UNINSTALLER.into_iter().chain(PAPERS.map(|(name, _)| name)) {
             let _ = std::fs::remove_file(folder.join(name));
+        }
+        for file in crate::swap::leftovers(&folder) {
+            let _ = std::fs::remove_file(file);
         }
         let _ = std::fs::remove_dir(folder.join("licenses"));
         // Mostly the file this runs from: it steps out of the folder and goes

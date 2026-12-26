@@ -7,16 +7,20 @@
 //! enough. The latest version is the tag each site's "latest release" link
 //! redirects to. The new exe is downloaded inside the portable zip, a third of
 //! its size, or by itself if that fails. It comes over HTTPS (WinHTTP, so the Windows
-//! proxy and certificate store apply) and checked against the SHA-256 in the
-//! release's `SHA256SUMS.txt`, both from the same site. The running exe is
-//! renamed to `yeager.old.exe`, the new one takes its name and starts once this
-//! one has put Windows back, and the old file is deleted on the next start.
-//! Nothing is installed without asking.
+//! proxy and certificate store apply) and is checked against the SHA-256 in the
+//! release's `SHA256SUMS.txt`, both from the same site, and for Yeager's own
+//! signature. Whatever is wrong with one site's file, the other site is asked,
+//! three rounds in all. The running exe is renamed to `yeager.old.exe`, the new
+//! one takes its name and starts once this one has put Windows back, and the
+//! old file is deleted on the next start. If the new one does not start, the
+//! old one comes back (`swap.rs`). Nothing is installed without asking.
 
+use crate::swap::{self, log, Swapped};
 use common::lang::tr;
 use common::{t, Error, Result};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::time::Duration;
 
 /// A site the releases are published on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +31,13 @@ pub enum Source {
 
 impl Source {
     const ALL: [Source; 2] = [Source::GitHub, Source::GitLab];
+
+    fn host(self) -> &'static str {
+        match self {
+            Source::GitHub => "github.com",
+            Source::GitLab => "gitlab.com",
+        }
+    }
 
     /// Redirects to the newest release's page.
     fn latest_url(self) -> &'static str {
@@ -85,14 +96,22 @@ pub fn releases_page() -> &'static str {
 }
 
 const EXE_NAME: &str = "yeager.exe";
-pub const OLD_EXE: &str = "yeager.old.exe";
-pub const NEW_EXE: &str = "yeager.new.exe";
 const MAX_DOWNLOAD: usize = 64 * 1024 * 1024;
 
 /// Passed to the new exe after an update; `--connect` is added when the engine
 /// was on, so it comes back on.
 pub const UPDATED_ARG: &str = "--updated";
 pub const CONNECT_ARG: &str = "--connect";
+/// Passed to the old exe when the new one did not start; the version and the
+/// reason come after it.
+const FAILED_ARG: &str = "--update-failed";
+
+/// Waits before each round of the download.
+const ROUNDS: [Duration; 3] = [Duration::ZERO, Duration::from_secs(2), Duration::from_secs(6)];
+
+/// After a check that reached neither site: when to ask again. At sign-in the
+/// network is often not there yet.
+pub const RETRY_CHECK: [Duration; 3] = [Duration::from_secs(60), Duration::from_secs(5 * 60), Duration::from_secs(30 * 60)];
 
 /// `"1.2.3"` or `"v1.2.3"` as numbers that compare in order. Anything else,
 /// such as a pre-release `1.2.3-beta`, is `None`.
@@ -181,7 +200,13 @@ pub fn latest() -> Result<String> {
         let jobs = Source::ALL.map(|source| s.spawn(move || latest_from(source)));
         jobs.map(|job| job.join().unwrap_or_else(|_| Err(Error::new("update check failed"))))
     });
-    let (version, source) = newest([(Source::GitHub, github), (Source::GitLab, gitlab)])?;
+    let results = [(Source::GitHub, github), (Source::GitLab, gitlab)];
+    for (source, result) in &results {
+        if let Err(e) = result {
+            log(&format!("check {}", source.host()), &e.to_string());
+        }
+    }
+    let (version, source) = newest(results)?;
     set_preferred(source);
     Ok(version)
 }
@@ -189,29 +214,91 @@ pub fn latest() -> Result<String> {
 /// Why an update did not go through, each with its own advice.
 #[derive(Debug)]
 pub enum Failure {
+    /// Neither site could be reached, or the download broke off.
     Download(Error),
+    /// The site has no such file (yet).
+    Missing,
+    /// Cut short or changed on the way.
     Mismatch,
-    Install(Error),
+    /// Whole, but not signed by Yeager; what Windows said about it.
+    Signature(i32),
+    Write(std::io::Error),
+    /// Written, then not there any more or changed.
+    Gone,
 }
 
 impl Failure {
     pub fn message(&self) -> String {
         match self {
             Failure::Download(e) => t!(
-                "Không tải được bản mới ({e}).",
-                "Could not download the update ({e})."
+                "Không tải được bản mới ({e}). Hãy kiểm tra kết nối mạng.",
+                "Could not download the update ({e}). Check the network connection."
             ),
-            Failure::Mismatch => tr(
-                "File tải về không khớp mã kiểm tra nên chưa được cài.",
-                "The download did not match its checksum, so it was not installed.",
+            Failure::Missing => tr(
+                "Bản này chưa có tệp để tải. Hãy thử lại sau ít phút.",
+                "This version has no files to download yet. Try again in a few minutes.",
             )
             .into(),
-            Failure::Install(e) => t!(
-                "Không ghi được vào thư mục của Yeager ({e}).",
-                "Could not write to the Yeager folder ({e})."
-            ),
+            Failure::Mismatch => tr(
+                "Tệp tải về bị hỏng nên chưa được cài. Hãy thử lại.",
+                "The download was damaged, so it was not installed. Try again.",
+            )
+            .into(),
+            Failure::Signature(_) => tr(
+                "Tệp tải về không có chữ ký của Yeager nên không được cài.",
+                "The download is not signed by Yeager, so it was not installed.",
+            )
+            .into(),
+            Failure::Write(e) => match e.raw_os_error() {
+                Some(32 | 33) => tr(
+                    "Một phần mềm khác đang giữ tệp của Yeager. Hãy đóng phần mềm đó hoặc khởi động lại máy rồi thử lại.",
+                    "Another program is holding Yeager's file. Close it or restart the PC, then try again.",
+                )
+                .into(),
+                Some(39 | 112) => tr("Ổ đĩa đã đầy. Hãy dọn bớt rồi thử lại.", "The disk is full. Free some space, then try again.").into(),
+                _ => t!(
+                    "Không ghi được vào thư mục của Yeager ({e}).",
+                    "Could not write to the Yeager folder ({e})."
+                ),
+            },
+            Failure::Gone => tr(
+                "Bản mới biến mất ngay sau khi ghi, nên bản cũ được giữ lại. Có thể phần mềm diệt virus đã chặn.",
+                "The new version disappeared right after it was written, so the old one was kept. An antivirus may have blocked it.",
+            )
+            .into(),
         }
     }
+
+    /// For the log: the kind and Windows' or the site's own code.
+    fn detail(&self) -> String {
+        match self {
+            Failure::Download(e) => e.to_string(),
+            Failure::Missing => "HTTP 404".into(),
+            Failure::Mismatch => "damaged".into(),
+            Failure::Signature(code) => format!("signature 0x{code:08X}"),
+            Failure::Write(e) => format!("write {e}"),
+            Failure::Gone => "gone after writing".into(),
+        }
+    }
+
+    /// Which one to tell about when the sites fail in different ways.
+    fn weight(&self) -> u8 {
+        match self {
+            Failure::Download(_) => 0,
+            Failure::Missing => 1,
+            Failure::Mismatch => 2,
+            _ => 3,
+        }
+    }
+
+    /// Another site cannot help.
+    fn is_ours(&self) -> bool {
+        matches!(self, Failure::Write(_) | Failure::Gone)
+    }
+}
+
+fn not_loaded(e: Error) -> Failure {
+    if e.0 == "HTTP 404" { Failure::Missing } else { Failure::Download(e) }
 }
 
 /// The portable zip of a release, as release.yml names it.
@@ -219,101 +306,157 @@ fn zip_name(version: &str) -> String {
     format!("Yeager-{version}-portable-x64.zip")
 }
 
+/// Hears the bytes that came and their whole number.
+type Progress<'a> = &'a dyn Fn(usize, usize);
+/// `http::get`, or a stand-in for it in the tests.
+type Get<'a> = &'a dyn Fn(&str, usize, Progress) -> Result<Vec<u8>>;
+
 /// Downloads `version` from `source` and checks it against that release's
 /// checksum list.
-fn download(source: Source, version: &str, on: &dyn Fn(usize, usize)) -> std::result::Result<Vec<u8>, Failure> {
+fn download(source: Source, version: &str, get: Get, on: Progress) -> std::result::Result<Vec<u8>, Failure> {
     let base = source.download_base(version);
-    let sums = http::get(&format!("{base}SHA256SUMS.txt"), 64 * 1024, &|_, _| ()).map_err(Failure::Download)?;
+    let sums = get(&format!("{base}SHA256SUMS.txt"), 64 * 1024, &|_, _| ()).map_err(not_loaded)?;
     let expected = checksum_for(&String::from_utf8_lossy(&sums), EXE_NAME).ok_or(Failure::Mismatch)?;
     let good = |exe: &Vec<u8>| exe.starts_with(b"MZ") && sha256_hex(exe) == expected;
-    let packed = http::get(&format!("{base}{}", zip_name(version)), MAX_DOWNLOAD, on).ok();
+    let packed = get(&format!("{base}{}", zip_name(version)), MAX_DOWNLOAD, on).ok();
     if let Some(exe) = packed.and_then(|zip| crate::unzip::entry(&zip, EXE_NAME, MAX_DOWNLOAD)).filter(good) {
         return Ok(exe);
     }
-    let exe = http::get(&format!("{base}{EXE_NAME}"), MAX_DOWNLOAD, on).map_err(Failure::Download)?;
+    let exe = get(&format!("{base}{EXE_NAME}"), MAX_DOWNLOAD, on).map_err(not_loaded)?;
     if good(&exe) { Ok(exe) } else { Err(Failure::Mismatch) }
 }
 
-/// Downloads `version`, checks it and puts it in place of the running exe,
-/// from the site the check found it on, or the other one if that fails.
-/// Returns the path to start. `on` hears the bytes that came and their whole
-/// number. Blocking; run it off the UI thread.
-pub fn download_and_install(version: &str, on: &dyn Fn(usize, usize)) -> std::result::Result<PathBuf, Failure> {
-    let mut failure = None;
-    let mut exe = None;
-    for source in sources() {
-        match download(source, version, on) {
-            Ok(bytes) => {
-                set_preferred(source);
-                exe = Some(bytes);
-                break;
-            }
-            // a file that does not match its checksum is reported over a site that could not be reached
-            Err(f) => {
-                if !matches!(failure, Some(Failure::Mismatch)) {
-                    failure = Some(f);
+/// Goes round the sites until one gives a file that `accept` takes too, the
+/// one the check found the version on first.
+fn fetch<T>(
+    version: &str,
+    rounds: &[Duration],
+    get: Get,
+    on: Progress,
+    accept: impl Fn(Vec<u8>) -> std::result::Result<T, Failure>,
+) -> std::result::Result<T, Failure> {
+    let mut failure = Failure::Missing;
+    for wait in rounds {
+        std::thread::sleep(*wait);
+        for (n, source) in sources().into_iter().enumerate() {
+            match download(source, version, get, on).and_then(&accept) {
+                Ok(done) => {
+                    set_preferred(source);
+                    log(&format!("download {version} {}", source.host()), "ok");
+                    return Ok(done);
+                }
+                Err(f) => {
+                    log(&format!("download {version} {}", source.host()), &f.detail());
+                    if f.is_ours() {
+                        return Err(f);
+                    }
+                    // What the last round says is what counts.
+                    if n == 0 || f.weight() > failure.weight() {
+                        failure = f;
+                    }
                 }
             }
         }
     }
-    let Some(exe) = exe else { return Err(failure.unwrap_or(Failure::Mismatch)) };
-    let path = std::env::current_exe().map_err(|e| Failure::Install(e.into()))?;
-    install(&exe, &path).map_err(|e| Failure::Install(e.into()))?;
-    Ok(path)
+    Err(failure)
 }
 
-/// Windows lets a running exe be renamed but not overwritten, so the old one
-/// steps aside first, and comes back if the new one cannot take its place.
-pub fn install(exe: &[u8], path: &Path) -> std::io::Result<()> {
-    let folder = path.parent().unwrap_or(Path::new("."));
-    let (new, old) = (folder.join(NEW_EXE), folder.join(OLD_EXE));
-    if let Err(e) = std::fs::write(&new, exe) {
-        let _ = std::fs::remove_file(&new);
-        return Err(e);
-    }
-    let _ = std::fs::remove_file(&old);
-    match std::fs::rename(path, &old) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            let _ = std::fs::remove_file(&new);
-            return Err(e);
+/// Downloads `version`, checks it and puts it in place of the running exe.
+/// Returns what to start. Blocking; run it off the UI thread.
+pub fn download_and_install(version: &str, on: Progress) -> std::result::Result<Swapped, Failure> {
+    let path = std::env::current_exe().map_err(Failure::Write)?;
+    install_over(&path, version, on)
+}
+
+fn install_over(path: &Path, version: &str, on: Progress) -> std::result::Result<Swapped, Failure> {
+    let (new, exe) = fetch(version, &ROUNDS, &|url, max, on| http::get(url, max, on), on, |exe| {
+        let new = swap::stage(&exe, path)?;
+        match crate::signature::check(&new) {
+            Ok(()) => Ok((new, exe)),
+            Err(code) => {
+                let gone = !new.exists();
+                let _ = std::fs::remove_file(&new);
+                Err(if gone { Failure::Gone } else { Failure::Signature(code) })
+            }
         }
-        _ => {} // Stepped aside, or a first install.
-    }
-    if let Err(e) = std::fs::rename(&new, path) {
-        let _ = std::fs::rename(&old, path);
-        let _ = std::fs::remove_file(&new);
-        return Err(e);
-    }
-    Ok(())
+    })?;
+    let done = swap::swap(&new, &exe, path);
+    log(&format!("install {version}"), &done.as_ref().map_or_else(Failure::detail, |_| "ok".into()));
+    done
+}
+
+/// Puts `exe`, which the setup brings along, in place of `path`.
+#[cfg(windows)]
+pub fn install(exe: &[u8], path: &Path) -> std::result::Result<Swapped, Failure> {
+    let done = swap::stage(exe, path).and_then(|new| swap::swap(&new, exe, path));
+    log("setup", &done.as_ref().map_or_else(Failure::detail, |_| "ok".into()));
+    done
+}
+
+/// What to start once this Yeager has closed.
+pub struct Restart {
+    /// Also after an import of settings, without anything swapped.
+    pub exe: Swapped,
+    /// The engine was on, so it comes back on.
+    pub connect: bool,
+    /// The version it was updated to; empty when it was not.
+    pub version: String,
 }
 
 /// Starts the updated exe. Called last, once this one has put back TCP and
-/// DNS, so the two never fight over them.
-pub fn restart(path: &Path, connect: bool) {
-    let mut cmd = std::process::Command::new(path);
-    cmd.arg(UPDATED_ARG);
-    if connect {
-        cmd.arg(CONNECT_ARG);
+/// DNS, so the two never fight over them. If the new one does not start, the
+/// old one does and says why.
+pub fn restart(next: &Restart) {
+    let mut args = vec![UPDATED_ARG];
+    if next.connect {
+        args.push(CONNECT_ARG);
     }
-    if let Some(dir) = path.parent() {
-        cmd.current_dir(dir);
+    let sorry = |why: &str| [FAILED_ARG, &next.version, why].map(String::from).to_vec();
+    if let Err(why) = next.exe.start(&args, sorry) {
+        #[cfg(windows)]
+        crate::platform::show_error(&t!(
+            "Yeager không mở lại được ({why}). Có thể phần mềm diệt virus đã chặn. Hãy tải bộ cài tại {}",
+            "Yeager could not start again ({why}). An antivirus may have blocked it. Download the setup from {}",
+            releases_page()
+        ));
+        #[cfg(not(windows))]
+        let _ = why;
     }
-    let _ = cmd.spawn();
 }
 
-/// On start: remove the exe an update left behind. After an update the old
-/// process may still be exiting, so keep trying for a few seconds, and show
-/// the new version under Apps in Windows Settings.
+/// The version and the reason, when this exe was brought back because the
+/// new one did not start.
+pub fn brought_back(args: impl Iterator<Item = String>) -> Option<(String, String)> {
+    let mut args = args.skip_while(|a| a != FAILED_ARG).skip(1);
+    let version = args.next().filter(|v| parse_version(v).is_some())?;
+    let why = args.next().unwrap_or_default();
+    Some((
+        version,
+        t!(
+            "Bản mới không mở được ({why}), nên Yeager đã quay về bản cũ. Có thể phần mềm diệt virus đã chặn.",
+            "The new version did not start ({why}), so Yeager went back to the old one. An antivirus may have blocked it."
+        ),
+    ))
+}
+
+/// On start: remove what an update left behind. After an update the old
+/// process may still be exiting, so keep trying for a few seconds; what is
+/// still held then goes with a later start. Also show the new version under
+/// Apps in Windows Settings.
 pub fn finish_previous_update(updated: bool) {
     let Ok(exe) = std::env::current_exe() else { return };
-    let old = exe.with_file_name(OLD_EXE);
+    let Some(folder) = exe.parent().map(Path::to_path_buf) else { return };
+    if updated {
+        log("running", "ok");
+    }
     std::thread::spawn(move || {
         let tries = if updated { 50 } else { 1 };
         for _ in 0..tries {
-            if !old.exists() || std::fs::remove_file(&old).is_ok() {
+            let left = swap::leftovers(&folder).into_iter().filter(|file| *file != exe && std::fs::remove_file(file).is_err()).count();
+            if left == 0 {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(200));
+            std::thread::sleep(Duration::from_millis(200));
         }
         if updated {
             #[cfg(windows)]
@@ -342,7 +485,12 @@ mod http {
     }
 
     fn os_error() -> Error {
-        Error::new(std::io::Error::last_os_error().to_string())
+        let e = std::io::Error::last_os_error();
+        // Windows keeps the texts of these elsewhere; the number says enough.
+        match e.raw_os_error() {
+            Some(code @ 12000..=12999) => Error::new(format!("WinHTTP {code}")),
+            _ => Error::new(e.to_string()),
+        }
     }
 
     /// Closes a WinHTTP handle when it goes out of scope.
@@ -460,6 +608,9 @@ mod http {
                 return Err(os_error());
             }
             if read == 0 {
+                if all != 0 && body.len() != all as usize {
+                    return Err(Error::new(format!("{} / {all} bytes", body.len())));
+                }
                 return Ok(body);
             }
             body.extend_from_slice(&buf[..read as usize]);
@@ -594,20 +745,100 @@ mod tests {
         assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
 
+    const VERSION: &str = "9.9.9";
+
+    /// Two sites whose answers the tests choose: `None` is a site that is down.
+    struct Sites {
+        github: Option<Vec<u8>>,
+        gitlab: Option<Vec<u8>>,
+        asked: std::cell::RefCell<Vec<Source>>,
+    }
+
+    impl Sites {
+        fn get(&self, url: &str) -> Result<Vec<u8>> {
+            let source = if url.contains("gitlab") { Source::GitLab } else { Source::GitHub };
+            let exe = if source == Source::GitLab { &self.gitlab } else { &self.github };
+            if url.ends_with("SHA256SUMS.txt") {
+                self.asked.borrow_mut().push(source);
+                return match exe {
+                    Some(_) => Ok(format!("{}  yeager.exe", sha256_hex(b"MZgood")).into_bytes()),
+                    None => Err(Error::new("HTTP 404")),
+                };
+            }
+            if url.ends_with(".zip") { Err(Error::new("WinHTTP 12030")) } else { Ok(exe.clone().unwrap()) }
+        }
+
+        fn fetch(&self, accept: impl Fn(Vec<u8>) -> std::result::Result<Vec<u8>, Failure>) -> std::result::Result<Vec<u8>, Failure> {
+            fetch(VERSION, &[Duration::ZERO; 3], &|url, _, _| self.get(url), &|_, _| (), accept)
+        }
+    }
+
+    fn sites(github: Option<&[u8]>, gitlab: Option<&[u8]>) -> Sites {
+        Sites { github: github.map(<[u8]>::to_vec), gitlab: gitlab.map(<[u8]>::to_vec), asked: Default::default() }
+    }
+
+    /// Down, cut short, changed or signed by someone else: the other site is asked.
     #[test]
-    fn swaps_the_exe() {
-        let dir = std::env::temp_dir().join(format!("yeager-update-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join(EXE_NAME);
+    fn any_failure_goes_on_to_the_other_site() {
+        for bad in [None, Some(&b"MZgo"[..]), Some(b"MZevil"), Some(b"<html>")] {
+            for (github, gitlab) in [(bad, Some(&b"MZgood"[..])), (Some(b"MZgood"), bad)] {
+                assert_eq!(sites(github, gitlab).fetch(Ok).unwrap(), b"MZgood");
+            }
+        }
+        let refused = std::cell::Cell::new(false);
+        let got = sites(Some(b"MZgood"), Some(b"MZgood")).fetch(|exe| if refused.replace(true) { Ok(exe) } else { Err(Failure::Signature(0)) });
+        assert_eq!(got.unwrap(), b"MZgood");
+    }
+
+    #[test]
+    fn asks_three_times_and_tells_what_matters_most() {
+        let both = sites(None, None);
+        assert!(matches!(both.fetch(Ok), Err(Failure::Missing)));
+        assert_eq!(both.asked.borrow().len(), 6);
+        assert!(matches!(sites(None, Some(b"MZevil")).fetch(Ok), Err(Failure::Mismatch)));
+        assert!(matches!(sites(Some(b"MZevil"), None).fetch(Ok), Err(Failure::Mismatch)));
+        // A full disk is not the site's fault.
+        let full = sites(Some(b"MZgood"), Some(b"MZgood"));
+        assert!(matches!(full.fetch(|_| Err(Failure::Write(std::io::Error::from_raw_os_error(112)))), Err(Failure::Write(_))));
+        assert_eq!(full.asked.borrow().len(), 1);
+    }
+
+    #[test]
+    fn knows_that_it_was_brought_back() {
+        let args = |a: &[&str]| brought_back(a.iter().map(|a| a.to_string()).collect::<Vec<_>>().into_iter());
+        let (version, why) = args(&["yeager.exe", UPDATED_ARG, FAILED_ARG, "1.12.0", "os error 225"]).unwrap();
+        assert_eq!(version, "1.12.0");
+        assert!(why.contains("os error 225"));
+        assert_eq!(args(&["yeager.exe", UPDATED_ARG]), None);
+        assert_eq!(args(&["yeager.exe", FAILED_ARG]), None);
+        assert_eq!(args(&["yeager.exe", FAILED_ARG, "", "x"]), None);
+    }
+
+    /// The whole way with a real release, up to its start. Asks the network, so
+    /// it runs only where the updater changed: `cargo test -- --ignored`.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "downloads a release"]
+    fn installs_a_real_release() {
+        let folder = std::env::temp_dir().join(format!("yeager-real-update-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join(EXE_NAME);
         std::fs::write(&path, b"old").unwrap();
-        install(b"MZnew", &path).unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), b"MZnew");
-        assert_eq!(std::fs::read(dir.join(OLD_EXE)).unwrap(), b"old");
-        assert!(!dir.join(NEW_EXE).exists());
-        // A first install: nothing there to step aside.
-        std::fs::remove_file(&path).unwrap();
-        install(b"MZfirst", &path).unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), b"MZfirst");
-        std::fs::remove_dir_all(&dir).unwrap();
+        for source in Source::ALL {
+            set_preferred(source);
+            let swapped = install_over(&path, "1.11.0", &|_, _| ()).unwrap();
+            assert_eq!(preferred(), source, "the other site had to step in");
+            assert_eq!(swapped.path, path);
+            assert_eq!(crate::signature::check(&path), Ok(()));
+        }
+        // One changed byte, and a program of someone else's.
+        let mut exe = std::fs::read(&path).unwrap();
+        let middle = exe.len() / 2;
+        exe[middle] ^= 1;
+        std::fs::write(&path, exe).unwrap();
+        assert!(crate::signature::check(&path).is_err());
+        assert!(crate::signature::check(&std::env::current_exe().unwrap()).is_err());
+        assert!(parse_version(&latest().unwrap()) >= parse_version("1.11.0"));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

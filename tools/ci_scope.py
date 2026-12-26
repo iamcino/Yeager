@@ -31,7 +31,7 @@ BUILT_ON = {
 EVERYTHING = re.compile(r"(Cargo\.(toml|lock)|rust-toolchain\.toml|\.cargo/.*|crates/icu-segmenter-data/.*"
                         r"|tools/(trim_icu_data|ci_scope)\.py|\.github/workflows/ci\.yml)")
 # Built into the program from outside its crate.
-EMBEDDED = {"LICENSE": "app", "THIRD-PARTY-NOTICES.md": "app", "licenses/": "app", "assets/icons/": "app", "assets/dns/": "app", "assets/links/": "app", "assets/engine/": "levi"}
+EMBEDDED = {"LICENSE": "app", "THIRD-PARTY-NOTICES.md": "app", "licenses/": "app", "assets/icons/": "app", "assets/dns/": "app", "assets/links/": "app", "docs/signing/": "app", "assets/engine/": "levi"}
 # Never compiled. The scripts in tools/ have their own tests, which always run.
 INERT = re.compile(r"(.*\.md|docs/.*|assets/(screenshots|logo)/.*|tools/.*|build\.py"
                    r"|\.git(ignore|hooks/.*|lab-ci\.yml)|\.github/.*)")
@@ -40,7 +40,7 @@ NO_DNS = re.compile(r"crates/(app/(ui/.*|tests/.*|Cargo\.toml|build\.rs|src/(loo
 # The crates that do the resolving, by package.
 RESOLVES = {"common", "erwin", "hange"}
 DNS_CHECK = "tools/check-windows-dns.ps1"
-INSTALLER = re.compile(r"crates/app/src/(setup|shortcuts|updater)\.rs|tools/check-windows-setup\.ps1|\.github/workflows/installer-upgrade\.yml")
+INSTALLER = re.compile(r"crates/app/src/(setup|shortcuts|signature|swap|updater)\.rs|tools/check-windows-setup\.ps1|\.github/workflows/installer-upgrade\.yml")
 
 
 def without_version(path, text):

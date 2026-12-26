@@ -39,6 +39,7 @@ jobs:
       tests: ${{ steps.scope.outputs.tests }}
       dns: ${{ steps.scope.outputs.dns }}
       audit: ${{ steps.scope.outputs.audit }}
+      installer: ${{ steps.scope.outputs.installer }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -182,6 +183,11 @@ jobs:
         if: needs.junk-guard.outputs.tests != ''
         shell: bash
         run: cargo test --locked ${{ needs.junk-guard.outputs.tests }}
+      # From both release sites, with the real signature.
+      - name: Update to a real release
+        if: needs.junk-guard.outputs.installer == 'true'
+        shell: bash
+        run: cargo test --locked -p yeager --bin yeager -- --ignored installs_a_real_release
 
       - name: Build
         if: needs.junk-guard.outputs.dns == 'true'

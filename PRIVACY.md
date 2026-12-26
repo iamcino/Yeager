@@ -2,7 +2,7 @@
 
 **English** · [Tiếng Việt](#tiếng-việt)
 
-_Last updated: 25 December 2026_
+_Last updated: 26 December 2026_
 
 Yeager does not collect, store or send any personal data to its authors.
 There is no account, telemetry, analytics, crash reporting or advertising.
@@ -16,6 +16,7 @@ There is no account, telemetry, analytics, crash reporting or advertising.
 | TCP settings backup (`tcp-backup.json`) | `%LOCALAPPDATA%\Yeager` |
 | DNS settings backup (`dns-backup.json`), used to put your adapters' DNS back after a crash, shutdown or sign-out | `%LOCALAPPDATA%\Yeager` |
 | Ad and tracker blocklist and your allow list (`allow.txt`), only if you turn blocking on | `%LOCALAPPDATA%\Yeager\blocklists` |
+| Log of update checks and updates (`update.log`, 256 KB at most) | `%LOCALAPPDATA%\Yeager` |
 | Unpacked network driver | Windows temporary folder |
 | Launch-at-login task (if enabled) | Windows Task Scheduler, task `Yeager` |
 
@@ -80,9 +81,10 @@ launch-at-login task. Your settings stay for a later install, unless you tick
   them.
 - **Update check** (at start and every few hours, unless you turn it off under
   General → Updates): one request to `github.com` and one to `gitlab.com` to
-  read the latest release number. Only when you press **Update** are the new
+  read the latest release number, asked again a few times within the first
+  hour if neither answers. Only when you press **Update** are the new
   version and its checksum list downloaded, from whichever of the two has
-  the newest version. Both see your IP address, as with any visit; see the
+  the newest version, or the other one if that fails. Both see your IP address, as with any visit; see the
   [GitHub privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
   and the [GitLab privacy statement](https://about.gitlab.com/privacy/).
 
@@ -94,7 +96,7 @@ connections.
 
 ## Tiếng Việt
 
-_Cập nhật lần cuối: 25/12/2026_
+_Cập nhật lần cuối: 26/12/2026_
 
 Yeager không thu thập, lưu trữ hay gửi bất kỳ dữ liệu cá nhân nào cho tác giả.
 Không có tài khoản, không thu thập dữ liệu sử dụng, không phân tích, không báo
@@ -109,6 +111,7 @@ cáo lỗi tự động và không quảng cáo.
 | Bản sao lưu thiết lập TCP (`tcp-backup.json`) | `%LOCALAPPDATA%\Yeager` |
 | Bản sao lưu DNS (`dns-backup.json`), dùng để trả DNS của card mạng về như cũ khi app bị tắt đột ngột, tắt máy hay đăng xuất | `%LOCALAPPDATA%\Yeager` |
 | Danh sách chặn quảng cáo, theo dõi và danh sách cho phép của bạn (`allow.txt`), chỉ khi bạn bật chặn | `%LOCALAPPDATA%\Yeager\blocklists` |
+| Nhật ký kiểm tra và cài bản cập nhật (`update.log`, tối đa 256 KB) | `%LOCALAPPDATA%\Yeager` |
 | Driver mạng đã giải nén | Thư mục tạm của Windows |
 | Tác vụ khởi động cùng Windows (nếu bật) | Task Scheduler, tác vụ `Yeager` |
 
@@ -168,8 +171,8 @@ xoá cài đặt lúc gỡ.
   cộng của bạn. Địa chỉ nội bộ đọc từ Windows, không gửi gì đi.
 - **Kiểm tra cập nhật** (khi mở và vài giờ một lần, trừ khi bạn tắt ở Chung
   → Cập nhật): một yêu cầu tới `github.com` và một tới `gitlab.com` để đọc số
-  phiên bản mới nhất. Chỉ khi bạn bấm **Cập nhật** thì bản mới và danh
-  sách mã kiểm tra mới được tải, từ nơi có bản mới nhất. Cả hai thấy địa chỉ IP
+  phiên bản mới nhất, hỏi lại vài lần trong giờ đầu nếu cả hai không trả lời. Chỉ khi bạn bấm **Cập nhật** thì bản mới và danh
+  sách mã kiểm tra mới được tải, từ nơi có bản mới nhất, hoặc nơi còn lại nếu nơi đó lỗi. Cả hai thấy địa chỉ IP
   của bạn như mọi lần truy cập; xem
   [tuyên bố quyền riêng tư của GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
   và [của GitLab](https://about.gitlab.com/privacy/).
