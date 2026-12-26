@@ -7,7 +7,7 @@
 //! yeager.exe --uninstall [--silent] [--delete-settings]
 //! ```
 //!
-//! The switches of the installers before 2.0 (`/VERYSILENT`, `/SILENT`) mean
+//! The switches of the installers before 1.11 (`/VERYSILENT`, `/SILENT`) mean
 //! `--silent`. Exit codes: 0 done, 1223 closed without doing it, 3 failed.
 
 /// What the command line asks for.
@@ -68,7 +68,7 @@ mod app {
     /// The key of every installer since 1.0, so that a copy put there by an
     /// older one is updated in its place and has one entry under Apps.
     const KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B7E8C3A1-4F2D-4E8A-9C1B-3D5F7A8E2B4C}_is1";
-    /// What the installers before 2.0 left beside Yeager to remove it with.
+    /// What the installers before 1.11 left beside Yeager to remove it with.
     const OLD_UNINSTALLER: [&str; 3] = ["unins000.exe", "unins000.dat", "unins000.msg"];
     const PAPERS: [(&str, &[u8]); 8] = [
         ("LICENSE", include_bytes!("../../../LICENSE")),
@@ -215,7 +215,7 @@ mod app {
     }
 
     /// Asks a running Yeager to close, which puts TCP and DNS back. One from
-    /// before 2.0 does not hear that and is ended.
+    /// before 1.11 does not hear that and is ended.
     fn stop_yeager() -> Result<(), Failure> {
         let quit = wide(OsStr::new(platform::QUIT_EVENT));
         // SAFETY: a NUL-terminated name; the handle is checked and closed once.
@@ -558,10 +558,10 @@ mod tests {
         let plain = Job { remove: false, silent: false, delete_settings: false };
         assert_eq!(ask("yeager.exe", ""), None);
         assert_eq!(ask("yeager.exe", "--updated --connect"), None);
-        assert_eq!(ask("Yeager-Setup-2.0.0.exe", ""), Some(plain));
+        assert_eq!(ask("Yeager-Setup-1.11.0.exe", ""), Some(plain));
         assert_eq!(ask("yeager-setup (1).exe", ""), Some(plain));
         assert_eq!(ask("yeager.exe", "--setup"), Some(plain));
-        assert_eq!(ask("Yeager-Setup-2.0.0.exe", "/VERYSILENT /NORESTART"), Some(Job { silent: true, ..plain }));
+        assert_eq!(ask("Yeager-Setup-1.11.0.exe", "/VERYSILENT /NORESTART"), Some(Job { silent: true, ..plain }));
         assert_eq!(ask("yeager.exe", "--uninstall"), Some(Job { remove: true, ..plain }));
         assert_eq!(ask("yeager.exe", "--uninstall --silent --delete-settings"), Some(Job { remove: true, silent: true, delete_settings: true }));
     }

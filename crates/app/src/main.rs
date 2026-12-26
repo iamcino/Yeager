@@ -206,7 +206,7 @@ fn put_windows_back() {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
-    // Run by an uninstaller from before 2.0 after it has closed the app: put back what Yeager
+    // Run by an uninstaller from before 1.11 after it has closed the app: put back what Yeager
     // changed in Windows (TCP, DNS, the logon task) and exit without a window.
     if std::env::args().any(|a| a == "--cleanup") {
         put_windows_back();

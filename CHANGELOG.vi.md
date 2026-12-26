@@ -8,6 +8,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-26
+
 ### Thay đổi
 - Cài đặt, cập nhật và gỡ Yeager có cửa sổ riêng, tiếng Việt và tiếng Anh, với thị trấn theo chất liệu bạn thích. Bộ cài nay chính là Yeager nên lần tải đầu khoảng 23 MB; các lần cập nhật khoảng 10 MB.
 - Gỡ Yeager thì giữ lại cài đặt của bạn, trừ khi bạn đánh dấu ô xóa.
@@ -530,7 +532,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/iamcino/Yeager/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/iamcino/Yeager/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/iamcino/Yeager/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/iamcino/Yeager/compare/v1.8.0...v1.9.0

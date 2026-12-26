@@ -1,9 +1,9 @@
 {
   "capture": "render-software",
   "app": "yeager",
-  "app_version": "1.10.0",
-  "commit": "3a7f83e701091302b5320aae5dd8bce5638dfc50",
-  "kit_version": "0.19.0",
+  "app_version": "1.11.0",
+  "commit": "86805b3adbcf3707fc1db0b3761f56b3749750a5",
+  "kit_version": "0.20.0",
   "screen": "engine",
   "theme": "dark",
   "lang": "en",
