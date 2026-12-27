@@ -11,9 +11,12 @@ All notable changes to Yeager are documented here. The format follows
 ### Added
 - A new version shows in the corner of the main window, and one press on **Update** installs it.
 - TCP > Diagnose shows how far it is, and what speed and delay each algorithm reached on your network.
+- Engine > **Skipped apps**: connections of the apps you list go straight through. Encrypted DNS and ad blocking still apply to them.
+- Engine > Activity shows the last 7 days, and today's numbers stay when Yeager restarts. They are kept on your PC only.
+- **Site won't open?** also tries HTTP/3, and tells you when your network blocks it or when only HTTP/3 gets through.
 
 ### Changed
-- Updated Cino UI to 0.20.2. The TCP, Engine, Ad blocking, DNS and Settings pages are tidier.
+- Updated Cino UI to 0.20.4. The TCP, Engine, Ad blocking, DNS and Settings pages are tidier.
 
 ### Fixed
 - TCP: a suggestion goes away once you apply it, or when you change networks. It used to stay.

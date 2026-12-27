@@ -316,6 +316,9 @@ pub struct Config {
     pub compatibility_mode_enabled: bool,
     /// User-defined domains excluded from transport resilience (raw pass-through).
     pub custom_excluded_domains: Vec<String>,
+    /// Programs whose connections go around the engine, by file name in lower
+    /// case ("discord.exe").
+    pub skipped_apps: Vec<String>,
     /// Attach EDNS Client Subnet (/24) when the provider uses it (Google), so
     /// CDNs route to the nearest PoP. Off by default for privacy.
     pub dns_ecs_enabled: bool,
@@ -386,6 +389,7 @@ impl Default for Config {
             window_size: None,
             compatibility_mode_enabled: true,
             custom_excluded_domains: Vec::new(),
+            skipped_apps: Vec::new(),
             dns_ecs_enabled: false,
             dns_prefer_ipv4: false,
             dns_split_enabled: true,

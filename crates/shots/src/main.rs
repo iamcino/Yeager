@@ -130,6 +130,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Some("portal") => ui.set_portal_dialog(true),
                 Some("domains") => ui.set_domain_sheet(1),
+                Some("apps") => {
+                    let names = |list: &[&str]| slint::ModelRc::new(slint::VecModel::from(list.iter().map(|n| (*n).into()).collect::<Vec<slint::SharedString>>()));
+                    ui.set_skipped_apps(names(&["valorant.exe", "zoom.exe"]));
+                    let online = ["chrome", "Discord", "OneDrive", "Spotify", "steamwebhelper", "Telegram", "WINWORD"].map(|n| OnlineApp { name: n.into(), label: n.into() });
+                    ui.set_online_apps(slint::ModelRc::from(online.as_slice()));
+                    ui.set_domain_sheet(4);
+                }
                 Some("large") => theme.set_text_scale(1.5),
                 Some("contrast") => theme.set_high_contrast(true),
                 Some("compact") => theme.set_compact(true),
@@ -143,6 +150,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 // The window has its size once it was drawn.
                 cino_ui::render::render(ui.window(), width, height, scale, std::time::Duration::ZERO)?;
                 ui.window().dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
+            }
+            // `--click X,Y`: one press there.
+            if let Some((x, y)) = arg(&args, "--click").as_deref().and_then(|at| at.split_once(',')) {
+                use slint::platform::{PointerEventButton::Left as button, WindowEvent::{PointerMoved, PointerPressed, PointerReleased}};
+                let position = slint::LogicalPosition::new(x.parse()?, y.parse()?);
+                cino_ui::render::render(ui.window(), width, height, scale, std::time::Duration::ZERO)?;
+                ui.window().dispatch_event(PointerMoved { position });
+                ui.window().dispatch_event(PointerPressed { position, button });
+                ui.window().dispatch_event(PointerReleased { position, button });
             }
             // Switching the language changes `log`, which pops the status
             // toast for 3 s: let it time out and fade before the shot.
@@ -314,6 +330,19 @@ fn sample(ui: &MainWindow, page: i32) {
     ui.set_stats_stabilized(1284);
     ui.set_stats_rst_silenced(37);
     ui.set_stats_untouched(5216);
+    let day = |weekday, kept, stopped, straight, ads| DayStat { weekday, kept, stopped, straight, ads };
+    let week = [
+        day(1, 903, 12, 3120, 1840),
+        day(2, 1530, 41, 4987, 2911),
+        day(3, 1174, 9, 4102, 2245),
+        day(4, 0, 0, 0, 0),
+        day(5, 1866, 58, 6034, 3307),
+        day(6, 2417, 22, 7750, 4120),
+        day(0, 1284, 37, 5216, 2068),
+    ];
+    let sum = |f: fn(&DayStat) -> i32| week.iter().map(f).sum();
+    ui.set_week_total(day(0, sum(|d| d.kept), sum(|d| d.stopped), sum(|d| d.straight), sum(|d| d.ads)));
+    ui.set_week(slint::ModelRc::from(week.as_slice()));
     // Documentation ranges only (RFC 1918, RFC 5737, RFC 3849): never a
     // real address in a picture.
     ui.set_isp("AS64500 Example Net".into());

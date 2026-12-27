@@ -24,13 +24,14 @@ mod shortcuts;
 mod setup;
 mod signature;
 mod split_dns;
+mod stats;
 mod swap;
 mod unzip;
 mod updater;
 use common::lang::{self, tr};
 use common::{t, Config, Congestion, DohProvider, Language, Scope, TransportProfile};
 use erwin::config;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -176,6 +177,7 @@ fn apply_config_to_ui(ui: &MainWindow, cfg: &Config) {
     ui.set_game_protection(cfg.compatibility_mode_enabled);
     set_excluded_domains(ui, cfg);
     set_site_ways(ui, cfg);
+    show_skipped_apps(ui, cfg);
     ui.set_transport_profile(transport_profile_index(cfg.transport_profile));
     ui.set_connect_on_launch(cfg.connect_on_launch);
     ui.set_launch_login(cfg.launch_at_login);
@@ -480,6 +482,23 @@ fn main() -> Result<(), slint::PlatformError> {
         let schedule = schedule_domain_save.clone();
         ui.on_domain_add(move |sheet, text| {
             let Some(ui) = w.upgrade() else { return };
+            if sheet == APP_SHEET {
+                let Some(app) = levi::apps::normalize_app(&text) else {
+                    ui.set_domain_highlight("".into());
+                    ui.set_domain_error(tr("Nhập tên file của ứng dụng, ví dụ discord.exe.", "Type the file name of an app, for example discord.exe.").into());
+                    return;
+                };
+                ui.set_domain_highlight(app.as_str().into());
+                if cfg.borrow().skipped_apps.contains(&app) {
+                    ui.set_domain_error(t!("{app} đã có trong danh sách.", "{app} is already in the list.").into());
+                    return;
+                }
+                cfg.borrow_mut().skipped_apps.push(app);
+                ui.set_domain_error("".into());
+                show_skipped_apps(&ui, &cfg.borrow());
+                schedule();
+                return;
+            }
             let Some(domain) = common::domain::normalize_domain(&text) else {
                 ui.set_domain_highlight("".into());
                 ui.set_domain_error(if text.trim().is_empty() {
@@ -519,6 +538,14 @@ fn main() -> Result<(), slint::PlatformError> {
         let schedule = schedule_domain_save.clone();
         ui.on_domain_remove(move |sheet, domain| {
             let Some(ui) = w.upgrade() else { return };
+            if sheet == APP_SHEET {
+                cfg.borrow_mut().skipped_apps.retain(|a| a != domain.as_str());
+                ui.set_domain_error("".into());
+                ui.set_domain_highlight("".into());
+                show_skipped_apps(&ui, &cfg.borrow());
+                schedule();
+                return;
+            }
             if sheet == ALLOW_SHEET {
                 ui.set_domain_highlight("".into());
                 show_allow_edit(&ui, &cfg.borrow(), blocklist::disallow(&domain));
@@ -572,6 +599,23 @@ fn main() -> Result<(), slint::PlatformError> {
                 timer.stop();
                 config::save(&cfg.borrow());
             }
+        });
+    }
+
+    {
+        let w = ui.as_weak();
+        let cfg = cfg.clone();
+        ui.on_look_for_apps(move || {
+            let skipped = cfg.borrow().skipped_apps.clone();
+            spawn(w.clone(), levi::apps::online, move |ui, apps| {
+                let rows: Vec<OnlineApp> = apps
+                    .iter()
+                    .filter(|a| !skipped.contains(&a.to_lowercase()))
+                    .take(APPS_OFFERED)
+                    .map(|a| OnlineApp { name: a.into(), label: button_name(a).into() })
+                    .collect();
+                ui.set_online_apps(ModelRc::new(VecModel::from(rows)));
+            });
         });
     }
 
@@ -821,6 +865,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                 }
             }
+            note_stats();
             // Checked while hidden too, so the tray does not show a stopped engine as on.
             if let Some(ui) = w.upgrade() {
                 show_engine_fault(&ui);
@@ -1539,6 +1584,12 @@ fn main() -> Result<(), slint::PlatformError> {
     // tray with it. Run until the tray's Thoát (or close without a tray) quits.
     // An error ends the program too, but not before Windows has its settings back.
     let ran = slint::run_event_loop_until_quit();
+    note_stats();
+    STATS.with_borrow_mut(|s| {
+        if let Some(s) = s {
+            s.save();
+        }
+    });
     // A domain edit still waiting for its debounced save.
     if domain_save.running() {
         domain_save.stop();
@@ -1921,7 +1972,7 @@ fn refresh_blocklist(ui: &MainWindow) {
     ui.set_blocklist_busy(s.busy);
     let status = blocklist::status_text(&s, blocklist::age(&s)) + &blocklist::bypass_text(&s, hange::rule::bypass());
     ui.set_blocklist_status(status.into());
-    ui.set_blocklist_blocked(blocklist::blocked_text(&s).into());
+    ui.set_blocklist_blocked(blocklist::blocked_text(&s, STATS.with_borrow(|s| s.as_ref().map_or(0, |s| s.week(this_day())[6].1.ads))).into());
     // Set only when it changed, so a button under the pointer is not rebuilt
     // every two seconds.
     thread_local!(static SHOWN: RefCell<Vec<(String, String, String)>> = const { RefCell::new(Vec::new()) });
@@ -2419,7 +2470,7 @@ fn site_check_callbacks(ui: &MainWindow, cfg: &Rc<RefCell<Config>>) {
             spawn(
                 w.clone(),
                 move || {
-                    let outcome = erwin::site::check(&name);
+                    let erwin::site::Visit { outcome, offers_http3 } = erwin::site::visit(&name);
                     // Asked after the lookup: a cloaked host is only known then.
                     let blocked = outcome == erwin::site::Outcome::Nulled && hange::blocklist::is_blocking(&name);
                     let way = (outcome == erwin::site::Outcome::Cut && state.can_try_ways())
@@ -2436,17 +2487,20 @@ fn site_check_callbacks(ui: &MainWindow, cfg: &Rc<RefCell<Config>>) {
                             })
                         })
                         .flatten();
-                    (outcome, blocked, way)
+                    // Worth knowing where a browser would use it, or when nothing else is open.
+                    let stuck = outcome == erwin::site::Outcome::Cut && way.is_none() && state.can_try_ways();
+                    let http3 = site_check::Http3::of((offers_http3 || stuck).then(|| hange::http3::reaches(&name)).flatten());
+                    (outcome, blocked, way, http3)
                 },
-                move |ui, (outcome, blocked, way)| {
+                move |ui, (outcome, blocked, way, http3)| {
                     let r = match way {
                         Some((way, erwin::site::Outcome::Answered(..500))) => {
                             with_config(|cfg| remember_way(&ui, cfg, &domain, way));
                             site_check::found(&domain, way)
                         }
                         // It was reached, and has a problem of its own.
-                        Some((_, answered)) => site_check::report(&domain, blocked, answered, state),
-                        None => site_check::report(&domain, blocked, outcome, state),
+                        Some((_, answered)) => site_check::report(&domain, blocked, answered, http3, state),
+                        None => site_check::report(&domain, blocked, outcome, http3, state),
                     };
                     // Ends the trials.
                     with_config(|cfg| engine::set_site_profiles(&cfg.site_profiles));
@@ -2527,6 +2581,31 @@ fn set_site_ways(ui: &MainWindow, cfg: &Config) {
     ui.set_site_ways(ModelRc::new(VecModel::from(rows)));
 }
 
+/// The sheet of programs that go around the engine.
+const APP_SHEET: i32 = 4;
+/// How many running programs that sheet offers.
+const APPS_OFFERED: usize = 9;
+
+/// The name of a program on a button: no `.exe`, and cut when long.
+fn button_name(app: &str) -> String {
+    const MAX: usize = 15;
+    let stem = app.rsplit_once('.').map_or(app, |(stem, _)| stem);
+    if stem.chars().count() <= MAX {
+        return stem.into();
+    }
+    stem.chars().take(MAX - 1).chain(['…']).collect()
+}
+
+/// Shows the skipped programs and tells the engine about them.
+fn show_skipped_apps(ui: &MainWindow, cfg: &Config) {
+    let rows: Vec<SharedString> = cfg.skipped_apps.iter().map(Into::into).collect();
+    ui.set_skipped_apps(ModelRc::new(VecModel::from(rows)));
+    levi::set_skipped_apps(&cfg.skipped_apps);
+    // One just added need not be offered again.
+    let offered: Vec<OnlineApp> = ui.get_online_apps().iter().filter(|a| !cfg.skipped_apps.contains(&a.name.to_lowercase())).collect();
+    ui.set_online_apps(ModelRc::new(VecModel::from(offered)));
+}
+
 /// The domain sheet of ad blocking's allow list, kept in `allow.txt`.
 const ALLOW_SHEET: i32 = 3;
 
@@ -2586,11 +2665,48 @@ fn show_engine_fault(ui: &MainWindow) {
     ui.set_log(text.into());
 }
 
+thread_local! {
+    /// Read and written on the UI thread alone.
+    static STATS: RefCell<Option<stats::Stats>> = const { RefCell::new(None) };
+}
+
+fn this_day() -> i64 {
+    let (year, month, day) = look::today();
+    stats::day_number(year, month, day)
+}
+
+/// Adds what the engine and ad blocking did since the last call to today.
+fn note_stats() {
+    let (_, kept, stopped) = engine::get_telemetry();
+    let totals = stats::Counts {
+        kept: kept as u64,
+        stopped: stopped as u64,
+        straight: levi::total_untouched() as u64,
+        ads: hange::blocklist::status().blocked_session,
+    };
+    STATS.with_borrow_mut(|s| {
+        s.get_or_insert_with(|| stats::Stats::load(stats::Stats::default_path())).note(this_day(), totals);
+    });
+}
+
 fn refresh_engine_stats(ui: &MainWindow) {
-    let (_, stabilized, rsts) = engine::get_telemetry();
-    ui.set_stats_stabilized(i32::try_from(stabilized).unwrap_or(i32::MAX));
-    ui.set_stats_rst_silenced(i32::try_from(rsts).unwrap_or(i32::MAX));
-    ui.set_stats_untouched(i32::try_from(levi::total_untouched()).unwrap_or(i32::MAX));
+    let Some(week) = STATS.with_borrow(|s| s.as_ref().map(|s| s.week(this_day()))) else { return };
+    let small = |n: u64| i32::try_from(n).unwrap_or(i32::MAX);
+    let rows: Vec<DayStat> = week
+        .iter()
+        .map(|&(weekday, c)| DayStat { weekday, kept: small(c.kept), stopped: small(c.stopped), straight: small(c.straight), ads: small(c.ads) })
+        .collect();
+    // A model set anew draws the bars again: only when something changed.
+    if ui.get_week().iter().eq(rows.iter().cloned()) {
+        return;
+    }
+    let today = week[week.len() - 1].1;
+    let sum = |f: fn(&stats::Counts) -> u64| small(week.iter().map(|(_, c)| f(c)).sum());
+    ui.set_week_total(DayStat { weekday: 0, kept: sum(|c| c.kept), stopped: sum(|c| c.stopped), straight: sum(|c| c.straight), ads: sum(|c| c.ads) });
+    ui.set_stats_stabilized(small(today.kept));
+    ui.set_stats_rst_silenced(small(today.stopped));
+    ui.set_stats_untouched(small(today.straight));
+    ui.set_week(ModelRc::new(VecModel::from(rows)));
 }
 
 /// Hands the domain lists and the Compatibility Mode switch to the engine.

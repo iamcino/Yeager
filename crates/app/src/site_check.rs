@@ -59,6 +59,27 @@ fn listed(list: &[String], domain: &str) -> bool {
     list.iter().any(|d| domain == d || domain.strip_suffix(d.as_str()).is_some_and(|rest| rest.ends_with('.')))
 }
 
+/// What came of a try over HTTP/3, which runs past the engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Http3 {
+    /// The site does not offer it, or it could not be tried.
+    Unknown,
+    Open,
+    /// The site offers it and nothing came back.
+    Dropped,
+}
+
+impl Http3 {
+    /// `None` when there was nothing to try it for.
+    pub fn of(reached: Option<bool>) -> Self {
+        match reached {
+            None => Http3::Unknown,
+            Some(true) => Http3::Open,
+            Some(false) => Http3::Dropped,
+        }
+    }
+}
+
 impl State {
     /// The engine handles this site, so another way may help after a cut.
     pub fn can_try_ways(self) -> bool {
@@ -129,7 +150,7 @@ pub fn found(domain: &str, way: Way) -> Report {
 }
 
 /// `blocked`: Yeager's own ad blocking stops the site.
-pub fn report(domain: &str, blocked: bool, outcome: Outcome, s: State) -> Report {
+pub fn report(domain: &str, blocked: bool, outcome: Outcome, http3: Http3, s: State) -> Report {
     let bad = |title: &str, text: String, fix| Report { ok: false, title: title.to_string(), text, fix };
     if blocked {
         return bad(
@@ -157,6 +178,13 @@ pub fn report(domain: &str, blocked: bool, outcome: Outcome, s: State) -> Report
         Outcome::BadCertificate => bad(
             tr("Chứng chỉ của trang không hợp lệ", "The site's certificate is not valid"),
             tr("Trang cấu hình sai, hoặc có ai đó đang chen vào kết nối. Đừng nhập mật khẩu ở trang này.", "The site is set up wrong, or something is sitting in the connection. Do not type passwords there.").into(),
+            None,
+        ),
+        // The engine has no say here, so the usual advice still follows below
+        // where it could help.
+        Outcome::Cut if http3 == Http3::Open && s.can_try_ways() => bad(
+            tr("Trang chỉ thông qua HTTP/3", "Only HTTP/3 gets through to the site"),
+            tr("Đường thường bị cắt dù Yeager đã thử mọi cách, còn HTTP/3 thì thông. Trình duyệt bật HTTP/3 có thể vẫn mở được trang.", "The usual way is cut whatever Yeager tries, but HTTP/3 is open. A browser with HTTP/3 on may still open the site.").into(),
             None,
         ),
         Outcome::Cut => {
@@ -189,6 +217,12 @@ pub fn report(domain: &str, blocked: bool, outcome: Outcome, s: State) -> Report
             t!("Máy chủ của trang báo lỗi {code}. Lỗi nằm ở phía trang web, thử lại sau.", "The site's server reports error {code}. The fault is on their side, try again later."),
             None,
         ),
+        Outcome::Answered(_) if http3 == Http3::Dropped => Report {
+            ok: true,
+            title: tr("Trang vào được, nhưng HTTP/3 bị chặn", "The site can be reached, but HTTP/3 is dropped").into(),
+            text: tr("Mạng này hoặc một tường lửa chặn HTTP/3. Trình duyệt thử nó trước, nên trang có thể mở chậm hoặc lúc được lúc không. Nếu bị vậy, tắt “Experimental QUIC protocol” trong chrome://flags hoặc edge://flags.", "This network or a firewall drops HTTP/3. Browsers try it first, so the site may open slowly or only sometimes. If it does, turn off “Experimental QUIC protocol” in chrome://flags or edge://flags.").into(),
+            fix: None,
+        },
         Outcome::Answered(_) => Report {
             ok: true,
             title: tr("Máy này kết nối được tới trang", "This PC can reach the site").into(),
@@ -206,7 +240,7 @@ mod tests {
 
     #[test]
     fn a_cut_suggests_the_next_step_not_yet_taken() {
-        let fix = |s| report("a.example", false, Outcome::Cut, s).fix;
+        let fix = |s| report("a.example", false, Outcome::Cut, Http3::Unknown, s).fix;
         assert_eq!(fix(State { engine_on: false, ..ON }), Some(Fix::TurnOn));
         assert_eq!(fix(State { unpicked: true, ..ON }), Some(Fix::PickSite));
         assert_eq!(fix(State { observing: true, ..ON }), Some(Fix::UseAuto));
@@ -230,10 +264,21 @@ mod tests {
 
     #[test]
     fn blocking_is_named_before_anything_else() {
-        assert_eq!(report("a.example", true, Outcome::Nulled, ON).fix, Some(Fix::Unblock));
-        assert_eq!(report("a.example", false, Outcome::Nulled, ON).fix, Some(Fix::OpenDns));
-        assert!(report("a.example", false, Outcome::Answered(200), ON).ok);
-        assert!(!report("a.example", false, Outcome::Answered(502), ON).ok);
+        assert_eq!(report("a.example", true, Outcome::Nulled, Http3::Unknown, ON).fix, Some(Fix::Unblock));
+        assert_eq!(report("a.example", false, Outcome::Nulled, Http3::Unknown, ON).fix, Some(Fix::OpenDns));
+        assert!(report("a.example", false, Outcome::Answered(200), Http3::Unknown, ON).ok);
+        assert!(!report("a.example", false, Outcome::Answered(502), Http3::Unknown, ON).ok);
+    }
+
+    #[test]
+    fn http3_is_named_only_when_it_tells_something() {
+        let of = |outcome, http3| report("a.example", false, outcome, http3, ON);
+        let plain = of(Outcome::Answered(200), Http3::Unknown);
+        assert_eq!(of(Outcome::Answered(200), Http3::Open).title, plain.title);
+        let dropped = of(Outcome::Answered(200), Http3::Dropped);
+        assert!(dropped.ok && dropped.title != plain.title);
+        assert_ne!(of(Outcome::Cut, Http3::Open).title, of(Outcome::Cut, Http3::Unknown).title);
+        assert_eq!(of(Outcome::Cut, Http3::Dropped).title, of(Outcome::Cut, Http3::Unknown).title);
     }
 
     #[test]

@@ -211,6 +211,10 @@ jobs:
         if: needs.junk-guard.outputs.tests != ''
         shell: bash
         run: cargo test --locked ${{ needs.junk-guard.outputs.tests }}
+      - name: Reach a real site over HTTP/3
+        if: contains(needs.junk-guard.outputs.tests, 'hange') || contains(needs.junk-guard.outputs.tests, 'workspace')
+        shell: bash
+        run: cargo test --locked -p hange --lib -- --ignored reaches_a_real_site
       # From both release sites, with the real signature.
       - name: Update to a real release
         if: needs.junk-guard.outputs.installer == 'true'

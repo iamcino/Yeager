@@ -782,9 +782,9 @@ dependencies = [
 
 [[package]]
 name = "cino-ui"
-version = "0.20.2"
+version = "0.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a4fe93fab1751737c5aa5a012f554a105b5b7ce397fb1491241d059e32f9060d"
+checksum = "ef2f98cda54c9a80de1f0fec2effc624699646e0ce5363cc4d63be8d6bbd502f"
 dependencies = [
  "png",
  "raw-window-handle",
@@ -2051,6 +2051,7 @@ dependencies = [
  "hickory-net",
  "hickory-proto",
  "lru",
+ "quinn",
  "rustls",
  "rustls-native-certs",
  "serde",

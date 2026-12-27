@@ -418,7 +418,7 @@ impl Upstream {
 /// Never the Windows verifier: it looks up revocation online inside the
 /// handshake, by names it asks Windows for, which asks this very stub. The
 /// first query after a start then waited until that lookup gave up.
-fn tls_config() -> Arc<rustls::ClientConfig> {
+pub(crate) fn tls_config() -> Arc<rustls::ClientConfig> {
     static CONFIG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
     let config = CONFIG.get_or_init(|| {
         let mut roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };

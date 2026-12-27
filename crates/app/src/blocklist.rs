@@ -126,15 +126,16 @@ pub fn bypass_text(s: &bl::Status, bypass: Option<hange::rule::Bypass>) -> Strin
     t!(" · có thể không chặn hết: {why}", " · may not block everything: {why}")
 }
 
-/// The UI's `blocklist-blocked`.
-pub fn blocked_text(s: &bl::Status) -> String {
+/// The UI's `blocklist-blocked`. `today` also counts what was blocked before
+/// Yeager started anew.
+pub fn blocked_text(s: &bl::Status, today: u64) -> String {
     if !s.enabled {
         return String::new();
     }
     t!(
         "Đã chặn {} truy vấn hôm nay",
         "{} queries blocked today",
-        thousands(s.blocked_today)
+        thousands(today)
     )
 }
 

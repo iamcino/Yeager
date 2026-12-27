@@ -3,7 +3,7 @@ import { Cino, Fluent } from "@cino-ui";
 import { AppearanceEvents, Material, MaterialGround, MaterialSurface, MaterialRow, MaterialRule, MaterialPicker, MaterialChoice } from "@cino-ui";
 import { Dialog, LinkRow, Icon, IconData, FocusRing, FocusReturn, InputModality, Motion, Curves, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Row, RowSeparator, ToggleRow, ValueRow, Switch, Segmented, PillButton, LinkText, StepLine, RadioRow, TextField, Slider, Swatch, BadgeTone, RollingNumber, SmoothRect, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
 import { GroupBox, Tag } from "surfaces.slint";
-import { Signpost, AdGate, Flights, Lanes, LaneResult, Fold } from "signs.slint";
+import { Signpost, AdGate, Flights, Lanes, LaneResult, Fold, DayStat, WeekBars } from "signs.slint";
 import { Art, RouteArt, Wing, RouteMap } from "home.slint";
 import { SetupView, SetupWindow, SetupState } from "setup.slint";
 export { Art, RouteArt, SetupWindow, SetupState }
@@ -94,6 +94,18 @@ export struct TcpHealthItem {
     problem: string,    // what is wrong with it, "" when it is fine
 }
 
+// A count of today, with the one of the last seven days under it.
+component DayAndWeek inherits VerticalLayout {
+    in property <string> day;
+    in property <string> week;
+    alignment: center;
+    Text { text: Lang.t(root.day + " hôm nay", root.day + " today"); color: Material.ink; font-size: Theme.fs-body; font-weight: 500; horizontal-alignment: right; }
+    Text { text: Lang.t(root.week + " trong 7 ngày", root.week + " in 7 days"); color: Material.ink2; font-size: Theme.fs-sub; horizontal-alignment: right; }
+}
+
+// A program using the network; `label` is short enough for a button.
+export struct OnlineApp { name: string, label: string }
+
 // A site the engine handles in its own way.
 export struct SiteWay {
     site: string,
@@ -164,14 +176,21 @@ export component MainWindow inherits Window {
     in property <int> scope: 0;              // 0 All, 1 HostList
     in property <[string]> hosts;
     in-out property <int> transport-profile: 0; // 0 Auto, 1 Fast, 2 Hardened, 3 Observe
+    // Today's counts, and the days of the week that ends today.
+    in property <[DayStat]> week;
+    in property <DayStat> week-total;
     in property <int> stats-stabilized: 0;
     in property <int> stats-rst-silenced: 0;
     in property <bool> game-protection: true; // Compatibility Mode
     in property <[string]> excluded-domains;
     in property <int> stats-untouched: 0;
     // The domain list sheet: 0 hidden, 1 Skipped domains, 2 Picked domains,
-    // 3 domains never blocked by ad blocking.
+    // 3 domains never blocked by ad blocking, 4 skipped apps.
     in-out property <int> domain-sheet: 0;
+    in property <[string]> skipped-apps;
+    // Programs with an open web connection, offered in sheet 4.
+    in property <[OnlineApp]> online-apps;
+    callback look-for-apps();
     in property <string> domain-error;
     in property <string> domain-highlight;
     in property <string> congestion: "cubic";
@@ -982,6 +1001,20 @@ export component MainWindow inherits Window {
                                             }
                                         }
                                     }
+                                    RowSeparator { }
+                                    Row {
+                                        title: Lang.t("Ứng dụng bỏ qua", "Skipped apps");
+                                        subtitle: root.skipped-apps.length == 0
+                                            ? Lang.t("Chưa có", "None yet")
+                                            : Lang.t(root.skipped-apps.length + " ứng dụng, luôn đi thẳng", root.skipped-apps.length + (root.skipped-apps.length == 1 ? " app" : " apps") + ", always straight through");
+                                        PillButton {
+                                            text: Lang.t("Quản lý", "Manage");
+                                            clicked => {
+                                                root.look-for-apps();
+                                                root.domain-sheet = 4;
+                                            }
+                                        }
+                                    }
                                     if root.site-ways.length > 0: VerticalLayout {
                                         RowSeparator { }
                                         Fold {
@@ -1006,39 +1039,28 @@ export component MainWindow inherits Window {
                                     Fold {
                                         unfolded(y, height) => { page-2.reveal(y, height); }
                                         title: Lang.t("Hoạt động", "Activity");
-                                        value: Lang.t(root.grouped(root.stats-stabilized) + " kết nối đã giữ ổn định", root.grouped(root.stats-stabilized) + " connections kept steady");
-                                        Row {
-                                            title: Lang.t("Kết nối đã ổn định", "Connections stabilised");
-                                            Text {
-                                                text: root.grouped(root.stats-stabilized);
-                                                color: Material.ink2;
-                                                font-size: Theme.fs-body;
-                                                font-weight: 500;
-                                                vertical-alignment: center;
-                                            }
+                                        value: Lang.t("Hôm nay giữ ổn định " + root.grouped(root.stats-stabilized) + " kết nối", root.grouped(root.stats-stabilized) + (root.stats-stabilized == 1 ? " connection" : " connections") + " kept steady today");
+                                        WeekBars {
+                                            title: Lang.t("Kết nối đã giữ ổn định, 7 ngày", "Connections kept steady, 7 days");
+                                            total: root.grouped(root.week-total.kept);
+                                            days: root.week;
+                                            grouped(n) => { return root.grouped(n); }
                                         }
                                         RowSeparator { }
                                         Row {
                                             title: Lang.t("Lần ngắt bất thường đã chặn", "Abnormal resets blocked");
-                                            Text {
-                                                text: root.grouped(root.stats-rst-silenced);
-                                                color: Material.ink2;
-                                                font-size: Theme.fs-body;
-                                                font-weight: 500;
-                                                vertical-alignment: center;
-                                            }
+                                            DayAndWeek { day: root.grouped(root.stats-rst-silenced); week: root.grouped(root.week-total.stopped); }
                                         }
                                         RowSeparator { }
                                         Row {
                                             title: Lang.t("Kết nối đi thẳng", "Passed straight through");
-                                            subtitle: Lang.t("Theo chế độ tương thích, tên miền bỏ qua và DNS mã hóa", "By compatibility mode, skipped domains and encrypted DNS");
-                                            Text {
-                                                text: root.grouped(root.stats-untouched);
-                                                color: Material.ink2;
-                                                font-size: Theme.fs-body;
-                                                font-weight: 500;
-                                                vertical-alignment: center;
-                                            }
+                                            subtitle: Lang.t("Theo chế độ tương thích, mục bỏ qua và DNS mã hóa", "By compatibility mode, skipped items and encrypted DNS");
+                                            DayAndWeek { day: root.grouped(root.stats-untouched); week: root.grouped(root.week-total.straight); }
+                                        }
+                                        RowSeparator { }
+                                        Row {
+                                            title: Lang.t("Truy vấn quảng cáo đã chặn", "Ad queries blocked");
+                                            DayAndWeek { day: root.grouped(root.week.length > 0 ? root.week[root.week.length - 1].ads : 0); week: root.grouped(root.week-total.ads); }
                                         }
                                     }
                                 }
@@ -1792,22 +1814,27 @@ export component MainWindow inherits Window {
 
         // Domain list sheet, over the whole window, from the kit.
         if root.domain-sheet != 0: ListSheet {
-            title: root.domain-sheet == 1
+            title: root.domain-sheet == 4 ? Lang.t("Ứng dụng bỏ qua", "Skipped apps")
+                : root.domain-sheet == 1
                 ? Lang.t("Tên miền bỏ qua", "Skipped domains")
                 : root.domain-sheet == 3 ? Lang.t("Tên miền bỏ chặn", "Unblocked domains")
                 : Lang.t("Tên miền đã chọn", "Picked domains");
-            description: root.domain-sheet == 1
+            description: root.domain-sheet == 4
+                ? Lang.t("Engine không đụng tới kết nối mới của các ứng dụng này. DNS mã hóa và chặn quảng cáo vẫn áp dụng.", "The engine leaves new connections of these apps alone. Encrypted DNS and ad blocking still apply.")
+                : root.domain-sheet == 1
                 ? Lang.t("Các tên miền này được giữ nguyên, không áp dụng hồ sơ ổn định kết nối. Áp dụng cả tên miền con.", "These domains are left untouched; no connection profile is applied. Subdomains are included.")
                 : root.domain-sheet == 3 ? Lang.t("Chặn quảng cáo không bao giờ chặn các tên miền này. Áp dụng cả tên miền con.", "Ad blocking never blocks these domains. Subdomains are included.")
                 : Lang.t("Yeager chỉ áp dụng hồ sơ ổn định kết nối cho các tên miền trong danh sách này. Áp dụng cả tên miền con.", "Yeager applies its connection profile only to the domains in this list. Subdomains are included.");
-            items: root.domain-sheet == 1 ? root.excluded-domains : root.domain-sheet == 3 ? root.allowed-domains : root.hosts;
-            placeholder: Lang.t("vi-du.com hoặc *.vi-du.com", "example.com or *.example.com");
-            count-text: root.domain-sheet == 1
+            items: root.domain-sheet == 4 ? root.skipped-apps : root.domain-sheet == 1 ? root.excluded-domains : root.domain-sheet == 3 ? root.allowed-domains : root.hosts;
+            placeholder: root.domain-sheet == 4 ? "discord.exe" : Lang.t("vi-du.com hoặc *.vi-du.com", "example.com or *.example.com");
+            count-text: root.domain-sheet == 4
+                ? Lang.t(root.skipped-apps.length + " ứng dụng", root.skipped-apps.length + (root.skipped-apps.length == 1 ? " app" : " apps"))
+                : root.domain-sheet == 1
                 ? Lang.t(root.excluded-domains.length + " tên miền", root.excluded-domains.length + (root.excluded-domains.length == 1 ? " domain" : " domains"))
                 : root.domain-sheet == 3
                 ? Lang.t(root.allowed-domains.length + " tên miền", root.allowed-domains.length + (root.allowed-domains.length == 1 ? " domain" : " domains"))
                 : Lang.t(root.hosts.length + " tên miền", root.hosts.length + (root.hosts.length == 1 ? " domain" : " domains"));
-            empty-text: Lang.t("Chưa có tên miền nào", "No domains yet");
+            empty-text: root.domain-sheet == 4 ? Lang.t("Chưa có ứng dụng nào", "No apps yet") : Lang.t("Chưa có tên miền nào", "No domains yet");
             hint: Lang.t("Enter để thêm · Delete xoá dòng đang chọn · Esc để đóng", "Enter adds · Delete removes the selected row · Esc closes");
             add-text: Lang.t("Thêm", "Add");
             done-text: Lang.t("Xong", "Done");
@@ -1818,6 +1845,31 @@ export component MainWindow inherits Window {
             close => {
                 root.domain-sheet-closed();
                 root.domain-sheet = 0;
+            }
+            if root.domain-sheet == 4 && root.online-apps.length > 0: VerticalLayout {
+                spacing: 8px;
+                vertical-stretch: 0;
+                Text {
+                    text: Lang.t("Đang dùng mạng, bấm để bỏ qua", "Online now, press one to skip it");
+                    font-size: Theme.fs-body;
+                    color: Material.ink;
+                }
+                offered := Rectangle {
+                    // Larger text leaves room for two.
+                    property <int> across: Theme.fs-body > 16px ? 2 : 3;
+                    property <length> column: (self.width - (self.across - 1) * 8px) / self.across;
+                    property <length> line: Theme.fs-body * 2.4;
+                    height: ceil(root.online-apps.length / self.across) * (self.line + 8px) - 8px;
+                    for app[i] in root.online-apps: PillButton {
+                        x: mod(i, offered.across) * (offered.column + 8px);
+                        y: floor(i / offered.across) * (offered.line + 8px);
+                        width: offered.column;
+                        height: offered.line;
+                        text: app.label;
+                        accessible-label: Lang.t("Bỏ qua ", "Skip ") + app.name;
+                        clicked => { root.domain-add(4, app.name); }
+                    }
+                }
             }
             // The label sits above the buttons so it is never cut off: the
             // four buttons alone fill the sheet's width.

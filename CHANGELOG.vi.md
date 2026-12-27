@@ -11,9 +11,12 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 ### Thêm mới
 - Bản mới hiện ở góc cửa sổ chính, bấm **Cập nhật** một lần là cài.
 - TCP > Chẩn đoán cho thấy đang chạy tới đâu, và tốc độ, độ trễ từng thuật toán đạt được trên mạng của bạn.
+- Engine > **Ứng dụng bỏ qua**: kết nối của các ứng dụng bạn chọn đi thẳng. DNS mã hóa và chặn quảng cáo vẫn áp dụng cho chúng.
+- Engine > Hoạt động cho xem 7 ngày gần nhất, và số của hôm nay không mất khi Yeager khởi động lại. Các số này chỉ nằm trên máy bạn.
+- **Trang không vào được?** thử cả HTTP/3, và cho biết khi mạng chặn HTTP/3 hoặc khi chỉ HTTP/3 còn thông.
 
 ### Thay đổi
-- Cập nhật Cino UI lên 0.20.2. Các trang TCP, Engine, Chặn quảng cáo, DNS và Cài đặt gọn hơn.
+- Cập nhật Cino UI lên 0.20.4. Các trang TCP, Engine, Chặn quảng cáo, DNS và Cài đặt gọn hơn.
 
 ### Sửa lỗi
 - TCP: đề xuất biến mất khi bạn đã áp dụng hoặc đổi mạng. Trước đây nó còn nằm lại.

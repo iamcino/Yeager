@@ -30,17 +30,36 @@ pub enum Outcome {
     Answered(u16),
 }
 
-/// Tries to open `https://{host}/`. Blocks for up to about 25 seconds.
+/// How a try to open a site went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Visit {
+    pub outcome: Outcome,
+    /// The site tells browsers to come back over HTTP/3.
+    pub offers_http3: bool,
+}
+
+impl From<Outcome> for Visit {
+    fn from(outcome: Outcome) -> Self {
+        Self { outcome, offers_http3: false }
+    }
+}
+
+/// Where the way to `https://{host}/` ends. Blocks for up to about 25 seconds.
 pub fn check(host: &str) -> Outcome {
+    visit(host).outcome
+}
+
+/// Like [`check`], and says what the answer offers.
+pub fn visit(host: &str) -> Visit {
     let Ok(found) = (host, 443).to_socket_addrs() else {
-        return Outcome::NoAddress;
+        return Outcome::NoAddress.into();
     };
     let addrs = match usable(found.collect()) {
         Ok(addrs) => addrs,
-        Err(outcome) => return outcome,
+        Err(outcome) => return outcome.into(),
     };
     let Some(sock) = addrs.iter().find_map(|a| TcpStream::connect_timeout(a, TIMEOUT).ok()) else {
-        return Outcome::NoConnection;
+        return Outcome::NoConnection.into();
     };
     talk(host, sock)
 }
@@ -59,25 +78,47 @@ fn usable(found: Vec<SocketAddr>) -> Result<Vec<SocketAddr>, Outcome> {
     Ok(addrs)
 }
 
-fn talk(host: &str, mut sock: TcpStream) -> Outcome {
+/// The longest answer head read; what comes after it is the page.
+const MAX_HEAD: usize = 16 * 1024;
+
+fn talk(host: &str, mut sock: TcpStream) -> Visit {
     let (Ok(config), Ok(name)) = (tls_config(), rustls::pki_types::ServerName::try_from(host.to_string())) else {
-        return Outcome::NoAddress;
+        return Outcome::NoAddress.into();
     };
     let _ = sock.set_read_timeout(Some(TIMEOUT));
     let _ = sock.set_write_timeout(Some(TIMEOUT));
     let Ok(mut conn) = rustls::ClientConnection::new(Arc::new(config), name) else {
-        return Outcome::Cut;
+        return Outcome::Cut.into();
     };
     let mut tls = rustls::Stream::new(&mut conn, &mut sock);
     let request = format!("GET / HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Mozilla/5.0\r\nAccept: */*\r\nConnection: close\r\n\r\n");
     if let Err(e) = tls.write_all(request.as_bytes()).and_then(|_| tls.flush()) {
-        return failure(&e);
+        return failure(&e).into();
     }
-    let mut head = [0u8; 64];
-    match tls.read(&mut head) {
-        Ok(n) => Outcome::Answered(status(&head[..n])),
-        Err(e) => failure(&e),
+    let mut head = Vec::new();
+    let mut part = [0u8; 2048];
+    loop {
+        match tls.read(&mut part) {
+            Ok(0) => break,
+            Ok(n) => head.extend_from_slice(&part[..n]),
+            Err(e) if head.is_empty() => return failure(&e).into(),
+            // It did answer; a head cut short only hides what it offers.
+            Err(_) => break,
+        }
+        if head.len() >= MAX_HEAD || head.windows(4).any(|w| w == b"\r\n\r\n") {
+            break;
+        }
     }
+    Visit { outcome: Outcome::Answered(status(&head)), offers_http3: offers_http3(&head) }
+}
+
+/// Whether the head has an `Alt-Svc` for HTTP/3 on the usual port.
+fn offers_http3(head: &[u8]) -> bool {
+    String::from_utf8_lossy(head)
+        .lines()
+        .take_while(|line| !line.is_empty())
+        .filter_map(|line| line.split_once(':'))
+        .any(|(name, value)| name.trim().eq_ignore_ascii_case("alt-svc") && value.contains("h3=\":443\""))
 }
 
 fn failure(e: &std::io::Error) -> Outcome {
@@ -121,12 +162,22 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_offer_of_http3() {
+        let head = |line: &str| format!("HTTP/1.1 200 OK\r\nServer: x\r\n{line}\r\n\r\nalt-svc: h3=\":443\"");
+        assert!(offers_http3(head("alt-svc: h3=\":443\"; ma=86400").as_bytes()));
+        assert!(offers_http3(head("Alt-Svc: h2=\":443\", h3=\":443\"").as_bytes()));
+        assert!(!offers_http3(head("Alt-Svc: h3=\":8443\"").as_bytes()));
+        // Words in the page are not an offer.
+        assert!(!offers_http3(head("Alt-Svc: clear").as_bytes()));
+    }
+
+    #[test]
     fn a_connection_closed_early_is_a_cut() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let at = listener.local_addr().unwrap();
         let server = std::thread::spawn(move || drop(listener.accept()));
         let sock = TcpStream::connect(at).unwrap();
-        assert_eq!(talk("site.example", sock), Outcome::Cut);
+        assert_eq!(talk("site.example", sock).outcome, Outcome::Cut);
         server.join().unwrap();
     }
 }

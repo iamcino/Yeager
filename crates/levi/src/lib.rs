@@ -3,6 +3,7 @@
 
 pub mod adaptive;
 pub mod adaptive_emit;
+pub mod apps;
 mod driver;
 pub mod engine;
 pub mod hold;
@@ -37,6 +38,7 @@ struct RuntimePolicy {
     target_hosts: HashSet<String>,
     custom_excluded: Vec<String>,
     site_profiles: Vec<(String, ResilienceProfile)>,
+    skipped_apps: Vec<String>,
 }
 
 static POLICY_GENERATION: AtomicUsize = AtomicUsize::new(0);
@@ -49,7 +51,7 @@ static RUNTIME_POLICY: RwLock<Option<Arc<RuntimePolicy>>> = RwLock::new(None);
 pub fn update_lists(selected_hosts: &[String], custom_excluded: &[String], compat_mode: bool) {
     let mut guard = RUNTIME_POLICY.write().unwrap_or_else(|p| p.into_inner());
     let is_hostlist = guard.as_ref().map(|p| p.is_hostlist).unwrap_or(false);
-    let site_profiles = guard.as_ref().map(|p| p.site_profiles.clone()).unwrap_or_default();
+    let (site_profiles, skipped_apps) = guard.as_ref().map(|p| (p.site_profiles.clone(), p.skipped_apps.clone())).unwrap_or_default();
     *guard = Some(Arc::new(RuntimePolicy {
         is_hostlist,
         compat_mode,
@@ -60,6 +62,7 @@ pub fn update_lists(selected_hosts: &[String], custom_excluded: &[String], compa
             .filter(|h| !h.is_empty())
             .collect(),
         site_profiles,
+        skipped_apps,
     }));
     POLICY_GENERATION.fetch_add(1, Ordering::Release);
 }
@@ -72,6 +75,16 @@ pub fn set_site_profiles(sites: Vec<(String, ResilienceProfile)>) {
     let mut guard = RUNTIME_POLICY.write().unwrap_or_else(|p| p.into_inner());
     let mut policy = guard.as_deref().cloned().unwrap_or_default();
     policy.site_profiles = sites.into_iter().map(|(h, p)| (h.trim().to_lowercase(), p)).collect();
+    *guard = Some(Arc::new(policy));
+    POLICY_GENERATION.fetch_add(1, Ordering::Release);
+}
+
+/// Programs whose connections go straight through, by file name such as
+/// "discord.exe". Takes effect at once, for new connections.
+pub fn set_skipped_apps(apps: &[String]) {
+    let mut guard = RUNTIME_POLICY.write().unwrap_or_else(|p| p.into_inner());
+    let mut policy = guard.as_deref().cloned().unwrap_or_default();
+    policy.skipped_apps = apps.iter().map(|a| a.to_lowercase()).collect();
     *guard = Some(Arc::new(policy));
     POLICY_GENERATION.fetch_add(1, Ordering::Release);
 }
@@ -1034,6 +1047,7 @@ pub fn start_with_profile(cfg: &Config, profile: ResilienceProfile) -> Result<()
             .as_ref()
             .map(|p| p.site_profiles.clone())
             .unwrap_or_default(),
+        skipped_apps: cfg.skipped_apps.iter().map(|a| a.to_lowercase()).collect(),
     });
 
     {
@@ -1397,7 +1411,8 @@ fn stabilize(
     let site_profile = sni_opt.and_then(|s| policy.site_profile(s));
 
     // Observe changes nothing, and for a single site that means straight through.
-    if site_profile == Some(ResilienceProfile::Observe) {
+    // An app to skip is skipped on every site.
+    if site_profile == Some(ResilienceProfile::Observe) || apps::sent_by(&policy.skipped_apps, parsed) {
         STATS_CUSTOM_UNTOUCHED.fetch_add(1, Ordering::Relaxed);
         STATS_BYPASSED.fetch_add(1, Ordering::Relaxed);
         send_all(ctx, originals);

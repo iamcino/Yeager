@@ -501,3 +501,69 @@ export component Lanes inherits Rectangle {
         touch := Part { name: lane.name; note: way.says; on: parent.on; picked => { keys.focus(); root.selected(i); } }
     }
 }
+
+// What one day counted; `weekday` 0 is Sunday.
+export struct DayStat { weekday: int, kept: int, stopped: int, straight: int, ads: int }
+
+// Connections kept steady on each of seven days, today last. The bars stand
+// on one line, and each has its number.
+export component WeekBars {
+    in property <string> title;
+    in property <string> total;
+    in property <[DayStat]> days;
+    pure callback grouped(int) -> string;
+    property <float> most: max(1, max(max(max(root.days[0].kept, root.days[1].kept), max(root.days[2].kept, root.days[3].kept)), max(max(root.days[4].kept, root.days[5].kept), root.days[6].kept)));
+    preferred-height: words.preferred-height + 116px;
+    min-height: self.preferred-height;
+    accessible-role: groupbox;
+    accessible-label: root.title + ": " + root.total;
+    VerticalLayout {
+        padding: Theme.sp-4;
+        padding-top: Theme.sp-2;
+        padding-bottom: Theme.sp-2;
+        spacing: Theme.sp-1;
+        words := HorizontalLayout {
+            Text { text: root.title; color: Material.ink; font-size: Theme.fs-body; horizontal-stretch: 1; overflow: elide; min-width: 0px; }
+            Text { text: root.total; color: Material.ink; font-size: Theme.fs-body; font-weight: 500; }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp-2;
+            for day[i] in root.days: Rectangle {
+                property <bool> today: i == root.days.length - 1;
+                property <string> name: self.today ? Lang.t("Nay", "Today")
+                    : [Lang.t("CN", "Sun"), Lang.t("T2", "Mon"), Lang.t("T3", "Tue"), Lang.t("T4", "Wed"), Lang.t("T5", "Thu"), Lang.t("T6", "Fri"), Lang.t("T7", "Sat")][day.weekday];
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                min-width: 0px;
+                accessible-role: text;
+                accessible-label: self.name + ": " + root.grouped(day.kept);
+                label := Text {
+                    width: 100%;
+                    y: parent.height - self.height;
+                    text: parent.name;
+                    color: parent.today ? Material.ink : Material.ink2;
+                    font-size: Theme.fs-sub;
+                    font-weight: parent.today ? 500 : 400;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+                bar := SmoothRect {
+                    width: min(28px, parent.width);
+                    height: max(2px, (label.y - 4px - number.height) * (day.kept / root.most));
+                    x: (parent.width - self.width) / 2;
+                    y: label.y - 3px - self.height;
+                    radius: min(4px, self.height / 2);
+                    fill: parent.today ? Theme.accent : Material.ink2.with-alpha(0.38);
+                }
+                number := Text {
+                    width: 100%;
+                    y: bar.y - self.height;
+                    text: day.kept == 0 ? "" : root.grouped(day.kept);
+                    color: parent.today ? Material.ink : Material.ink2;
+                    font-size: Theme.fs-sub;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}

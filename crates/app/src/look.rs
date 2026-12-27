@@ -58,7 +58,7 @@ pub fn pick(cfg: &mut Config, picked: i32, season: i32) {
 }
 
 #[cfg(windows)]
-fn today() -> (u16, u16, u16) {
+pub fn today() -> (u16, u16, u16) {
     // SAFETY: fills in a plain struct.
     let now = unsafe {
         let mut now = std::mem::zeroed();
@@ -69,7 +69,7 @@ fn today() -> (u16, u16, u16) {
 }
 
 #[cfg(not(windows))]
-fn today() -> (u16, u16, u16) {
+pub fn today() -> (u16, u16, u16) {
     (2026, 7, 1)
 }
 

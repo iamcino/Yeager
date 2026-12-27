@@ -10,7 +10,7 @@ Từng trang của Yeager làm gì. Khi gặp lỗi, xem [Xử lý sự cố](tr
 
 - **Bộ đếm**: số kết nối engine đã giữ ổn định, số lần mạng chen vào ngắt mà nó chặn được, và số kết nối đi thẳng.
 - **Con đường**: kết nối đi từ máy bạn, qua DNS, chặn quảng cáo và TCP, vượt tường tới trang web. Mỗi vật ghi sẵn thiết lập đang dùng. Bấm vào để mở trang của nó ở bên cạnh, bấm vật khác để đi tiếp tới đó. Mũi tên hoặc phím Esc để quay lại.
-- **Trang web: không vào được?** Nhập tên trang, Yeager mở trang đó như trình duyệt. Nó cho biết trang dừng ở đâu (chặn quảng cáo, DNS, nhà mạng hay chính trang đó) và đưa sẵn nút để sửa. Nếu kết nối bị cắt khi engine đang bật, Yeager thử các chế độ khác và giữ lại cách chạy được, chỉ cho trang đó. Các trang này hiện ở trang Engine, bấm **Quên** để bỏ. Trang chỉ vào được khi không qua engine sẽ vào **Tên miền bỏ qua**.
+- **Trang web: không vào được?** Nhập tên trang, Yeager mở trang đó như trình duyệt. Nó cho biết trang dừng ở đâu (chặn quảng cáo, DNS, nhà mạng hay chính trang đó) và đưa sẵn nút để sửa. Nếu kết nối bị cắt khi engine đang bật, Yeager thử các chế độ khác và giữ lại cách chạy được, chỉ cho trang đó. Các trang này hiện ở trang Engine, bấm **Quên** để bỏ. Trang chỉ vào được khi không qua engine sẽ vào **Tên miền bỏ qua**. Nếu trang có hỗ trợ HTTP/3, Yeager thử cả đường đó: có mạng chặn nó, và đôi khi chỉ nó còn thông.
 
 Đóng cửa sổ thì Yeager vẫn nằm ở khay hệ thống. Menu ở đó dùng để bật tắt, tạm dừng engine và chặn quảng cáo trong 5 phút hoặc 1 giờ, và thoát hẳn.
 
@@ -24,6 +24,8 @@ Một số mạng ngắt hoặc làm treo kết nối HTTPS ngay lúc mở. Engi
 | **Áp dụng cho: Đã chọn** | Chỉ các tên miền bạn thêm, gồm cả tên miền con |
 | **Chế độ tương thích** | Game và phần mềm điều khiển từ xa đi thẳng, tránh lỗi đăng nhập |
 | **Tên miền bỏ qua** | Các tên miền engine không bao giờ đụng tới |
+| **Ứng dụng bỏ qua** | Các ứng dụng engine không bao giờ đụng tới, theo tên file như `discord.exe`. DNS mã hóa và chặn quảng cáo vẫn áp dụng |
+| **Hoạt động** | Hôm nay và 7 ngày gần nhất: kết nối đã giữ ổn định, lần ngắt đã chặn, kết nối đi thẳng, truy vấn quảng cáo đã chặn |
 
 | Chế độ | Khi nào dùng |
 |---|---|

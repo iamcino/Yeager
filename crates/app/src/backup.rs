@@ -79,6 +79,7 @@ fn parse(text: &str, current: &Config) -> Result<Imported> {
     // The file may have been edited: keep only what Yeager would accept.
     config.selected_hosts = domains(&config.selected_hosts);
     config.custom_excluded_domains = domains(&config.custom_excluded_domains);
+    config.skipped_apps = std::mem::take(&mut config.skipped_apps).iter().filter_map(|a| levi::apps::normalize_app(a)).collect();
     config.site_profiles = std::mem::take(&mut config.site_profiles)
         .into_iter()
         .filter_map(|(site, p)| Some((common::domain::normalize_domain(&site)?, p)))

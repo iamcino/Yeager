@@ -2,7 +2,7 @@
 
 **English** · [Tiếng Việt](#tiếng-việt)
 
-_Last updated: 26 December 2026_
+_Last updated: 27 December 2026_
 
 Yeager does not collect, store or send any personal data to its authors.
 There is no account, telemetry, analytics, crash reporting or advertising.
@@ -17,6 +17,7 @@ There is no account, telemetry, analytics, crash reporting or advertising.
 | DNS settings backup (`dns-backup.json`), used to put your adapters' DNS back after a crash, shutdown or sign-out | `%LOCALAPPDATA%\Yeager` |
 | Ad and tracker blocklist and your allow list (`allow.txt`), only if you turn blocking on | `%LOCALAPPDATA%\Yeager\blocklists` |
 | Log of update checks and updates (`update.log`, 256 KB at most) | `%LOCALAPPDATA%\Yeager` |
+| What Yeager did each day of the last 7 days (`stats.json`): four counts a day, no names, no sites, no times | `%LOCALAPPDATA%\Yeager` |
 | Unpacked network driver | Windows temporary folder |
 | Launch-at-login task (if enabled) | Windows Task Scheduler, task `Yeager` |
 
@@ -56,13 +57,14 @@ launch-at-login task. Your settings stay for a later install, unless you tick
   your IP address, as with any download; see the
   [jsDelivr privacy policy](https://jsdelivr.com/privacy-policy-jsdelivr-net).
   Matching happens on your computer: blocked names are answered locally and
-  never sent to any DNS provider. The count of blocked queries and the names
-  under *Recently blocked* are kept in memory only.
+  never sent to any DNS provider. The names under *Recently blocked* are
+  kept in memory only; of blocked queries, `stats.json` keeps the count per day.
 - **TCP Auto and Diagnose** (only when you use them): pings to 1.1.1.1 and
   8.8.8.8, and, for Diagnose, test uploads to `speed.cloudflare.com`.
 - **Site won't open?** (only when you press Check): Yeager opens the site you
-  typed once, as a browser would. Its name goes to your DNS server and the site
-  itself, nowhere else.
+  typed as a browser would, again in other modes if the connection is cut, and
+  over HTTP/3 (UDP) if the site offers it. Its name goes to your DNS server and
+  the site itself, nowhere else.
 - **Wi-Fi sign-in** (when DoH is on, after start and when you join a network):
   one test query to your DNS server. Only if it does not get through, Yeager
   opens `http://1.1.1.1` to see whether a sign-in page answers instead. If you
@@ -90,13 +92,14 @@ launch-at-login task. Your settings stay for a later install, unless you tick
 
 The connection engine works locally on your own traffic and sends nothing
 anywhere by itself. Yeager does not read or record the content of your
-connections.
+connections. With *Skipped apps* in use, it asks Windows which app opened a
+connection; the answer is not kept.
 
 ---
 
 ## Tiếng Việt
 
-_Cập nhật lần cuối: 26/12/2026_
+_Cập nhật lần cuối: 27/12/2026_
 
 Yeager không thu thập, lưu trữ hay gửi bất kỳ dữ liệu cá nhân nào cho tác giả.
 Không có tài khoản, không thu thập dữ liệu sử dụng, không phân tích, không báo
@@ -112,6 +115,7 @@ cáo lỗi tự động và không quảng cáo.
 | Bản sao lưu DNS (`dns-backup.json`), dùng để trả DNS của card mạng về như cũ khi app bị tắt đột ngột, tắt máy hay đăng xuất | `%LOCALAPPDATA%\Yeager` |
 | Danh sách chặn quảng cáo, theo dõi và danh sách cho phép của bạn (`allow.txt`), chỉ khi bạn bật chặn | `%LOCALAPPDATA%\Yeager\blocklists` |
 | Nhật ký kiểm tra và cài bản cập nhật (`update.log`, tối đa 256 KB) | `%LOCALAPPDATA%\Yeager` |
+| Số việc Yeager đã làm mỗi ngày trong 7 ngày gần nhất (`stats.json`): bốn con số một ngày, không có tên, trang hay giờ giấc nào | `%LOCALAPPDATA%\Yeager` |
 | Driver mạng đã giải nén | Thư mục tạm của Windows |
 | Tác vụ khởi động cùng Windows (nếu bật) | Task Scheduler, tác vụ `Yeager` |
 
@@ -149,13 +153,14 @@ xoá cài đặt lúc gỡ.
   hay `codeberg.org` nếu lỗi. Các trang này thấy địa chỉ IP của bạn như mọi lần
   tải; xem [chính sách của jsDelivr](https://jsdelivr.com/privacy-policy-jsdelivr-net).
   Việc so khớp diễn ra trên máy bạn: tên miền bị chặn được trả lời ngay tại
-  máy, không gửi tới nhà cung cấp DNS nào. Số truy vấn đã chặn và các tên ở mục
-  *Vừa bị chặn* chỉ nằm trong bộ nhớ.
+  máy, không gửi tới nhà cung cấp DNS nào. Các tên ở mục *Vừa bị chặn* chỉ nằm trong
+  bộ nhớ; về truy vấn bị chặn, `stats.json` chỉ giữ số lượng mỗi ngày.
 - **TCP Tự động và Chẩn đoán** (chỉ khi bạn dùng): ping tới 1.1.1.1 và 8.8.8.8,
   và với Chẩn đoán là các lần tải lên thử tới `speed.cloudflare.com`.
 - **Trang không vào được?** (chỉ khi bạn bấm Kiểm tra): Yeager mở trang bạn nhập
-  đúng một lần như trình duyệt. Tên trang chỉ gửi tới máy chủ DNS của bạn và
-  chính trang đó.
+  như trình duyệt, mở lại bằng chế độ khác nếu kết nối bị cắt, và thử qua HTTP/3
+  (UDP) nếu trang có hỗ trợ. Tên trang chỉ gửi tới máy chủ DNS của bạn và chính
+  trang đó.
 - **Wi-Fi cần đăng nhập** (khi bật DoH, lúc mở Yeager và khi bạn vào một mạng):
   một truy vấn thử tới máy chủ DNS của bạn. Chỉ khi truy vấn đó không qua được,
   Yeager mở `http://1.1.1.1` để xem có trang đăng nhập nào trả lời thay không.
@@ -178,4 +183,6 @@ xoá cài đặt lúc gỡ.
   và [của GitLab](https://about.gitlab.com/privacy/).
 
 Engine kết nối chỉ làm việc cục bộ trên lưu lượng của chính bạn và không tự gửi
-gì đi đâu. Yeager không đọc hay ghi lại nội dung kết nối của bạn.
+gì đi đâu. Yeager không đọc hay ghi lại nội dung kết nối của bạn. Khi bạn
+dùng *Ứng dụng bỏ qua*, nó hỏi Windows ứng dụng nào mở kết nối và không lưu lại
+câu trả lời.
