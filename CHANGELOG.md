@@ -8,6 +8,12 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- A new version shows in the corner of the main window, and one press on **Update** installs it.
+
+### Fixed
+- An update that comes from GitLab downloads about 10 MB, not 27 MB.
+
 ## [1.11.1] - 2026-12-26
 
 ### Changed

@@ -241,6 +241,21 @@ fn the_window_works_by_mouse_and_keyboard_in_every_material() {
         }
     }
 
+    // A newer version shows on Home and one click installs it; there is
+    // nothing to press while there is none, or while it is being fetched.
+    let installs = Rc::new(Cell::new(0));
+    let heard = installs.clone();
+    ui.on_install_update(move || heard.set(heard.get() + 1));
+    for (version, busy, expected) in [("", false, 0), ("9.9.9", false, 1), ("9.9.9", true, 1)] {
+        ui.set_update_version(version.into());
+        ui.set_update_busy(busy);
+        render();
+        click(66., 598.);
+        assert_eq!((installs.get(), ui.get_page()), (expected, 0), "version {version:?}, busy {busy}");
+    }
+    ui.set_update_version("".into());
+    ui.set_update_busy(false);
+
     // Each page has its own way to choose, and a click on it reaches the app.
     ui.on_set_doh_provider({
         let heard = picked.clone();

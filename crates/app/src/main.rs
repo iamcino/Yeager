@@ -1474,8 +1474,8 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_update_dialog(3);
     }
     // Check quietly a little after start, once DNS has settled, then every
-    // few hours. A new version only shows in the sidebar, the tray and
-    // General; nothing is installed without asking.
+    // few hours. A new version only shows on Home, in the tray and in
+    // Settings; nothing is installed without asking.
     let quiet_check = {
         let w = ui.as_weak();
         let cfg = cfg.clone();

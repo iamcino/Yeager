@@ -301,9 +301,13 @@ fn not_loaded(e: Error) -> Failure {
     if e.0 == "HTTP 404" { Failure::Missing } else { Failure::Download(e) }
 }
 
-/// The portable zip of a release, as release.yml names it.
-fn zip_name(version: &str) -> String {
-    format!("Yeager-{version}-portable-x64.zip")
+/// The portable zip of a release: release.yml names it, and the mirror's link
+/// on GitLab leaves the version out.
+fn zip_name(source: Source, version: &str) -> String {
+    match source {
+        Source::GitHub => format!("Yeager-{version}-portable-x64.zip"),
+        Source::GitLab => "Yeager-portable-x64.zip".into(),
+    }
 }
 
 /// Hears the bytes that came and their whole number.
@@ -318,7 +322,7 @@ fn download(source: Source, version: &str, get: Get, on: Progress) -> std::resul
     let sums = get(&format!("{base}SHA256SUMS.txt"), 64 * 1024, &|_, _| ()).map_err(not_loaded)?;
     let expected = checksum_for(&String::from_utf8_lossy(&sums), EXE_NAME).ok_or(Failure::Mismatch)?;
     let good = |exe: &Vec<u8>| exe.starts_with(b"MZ") && sha256_hex(exe) == expected;
-    let packed = get(&format!("{base}{}", zip_name(version)), MAX_DOWNLOAD, on).ok();
+    let packed = get(&format!("{base}{}", zip_name(source, version)), MAX_DOWNLOAD, on).ok();
     if let Some(exe) = packed.and_then(|zip| crate::unzip::entry(&zip, EXE_NAME, MAX_DOWNLOAD)).filter(good) {
         return Ok(exe);
     }
@@ -829,6 +833,8 @@ mod tests {
             let swapped = install_over(&path, "1.11.0", &|_, _| ()).unwrap();
             assert_eq!(preferred(), source, "the other site had to step in");
             assert_eq!(swapped.path, path);
+            let zip = format!("{}{}", source.download_base("1.11.0"), zip_name(source, "1.11.0"));
+            assert!(http::get(&zip, MAX_DOWNLOAD, &|_, _| ()).is_ok(), "{zip}");
             assert_eq!(crate::signature::check(&path), Ok(()));
         }
         // One changed byte, and a program of someone else's.

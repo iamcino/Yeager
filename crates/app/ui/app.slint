@@ -1,7 +1,7 @@
 import { Theme, Lang, WindowFrame } from "@cino-ui";
 import { Cino, Fluent } from "@cino-ui";
 import { AppearanceEvents, Material, MaterialGround, MaterialSurface, MaterialRow, MaterialRule, MaterialPicker, MaterialChoice } from "@cino-ui";
-import { Dialog, LinkRow, Icon, IconData, FocusRing, FocusReturn, InputModality, Motion, Curves, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Row, RowSeparator, ToggleRow, ValueRow, Switch, Segmented, PillButton, RadioRow, TextField, Slider, Swatch, BadgeTone, RollingNumber, SmoothRect, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
+import { Dialog, LinkRow, Icon, IconData, FocusRing, FocusReturn, InputModality, Motion, Curves, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Row, RowSeparator, ToggleRow, ValueRow, Switch, Segmented, PillButton, LinkText, RadioRow, TextField, Slider, Swatch, BadgeTone, RollingNumber, SmoothRect, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
 import { GroupBox, Tag } from "surfaces.slint";
 import { Signpost, AdGate, Flights, Lanes, Fold } from "signs.slint";
 import { Art, RouteArt, Wing, RouteMap } from "home.slint";
@@ -492,7 +492,7 @@ export component MainWindow inherits Window {
                     page: root.page;
                     on: root.engine-active;
                     watching: root.transport-profile == 3;
-                    pc-value: root.update-version != "" ? Lang.t("Có bản ", "Version ") + root.update-version + Lang.t("", " is out") : Lang.t("Cài đặt", "Settings");
+                    pc-value: Lang.t("Cài đặt", "Settings");
                     answers: !root.doh-enabled ? -1 : root.dns-answers >= 0 ? root.dns-answers : root.doh-provider;
                     dns-value: root.doh-enabled
                         ? (root.dns-via != "" ? root.dns-via : root.doh-name) + (root.dns-ping != "…" && root.dns-ping != "" ? " · " + root.dns-ping : "")
@@ -548,6 +548,43 @@ export component MainWindow inherits Window {
                             text: root.engine-active ? Lang.t("Tắt", "Turn off") : root.paused-left != "" ? Lang.t("Bật ngay", "Turn on now") : Lang.t("Bật Yeager", "Turn on");
                             primary: !root.engine-active;
                             clicked => { root.toggle-engine(!root.engine-active); }
+                        }
+                    }
+                }
+                // A newer Yeager, in the corner the map leaves free. The page
+                // steps aside for a sheet, and Settings has the same button.
+                if root.update-version != "" && root.page == 0: VerticalLayout {
+                    x: 28px;
+                    y: parent.height - self.height - 24px;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+                    spacing: 10px;
+                    Text {
+                        text: Lang.t("Có Yeager ", "Yeager ") + root.update-version + Lang.t("", " is out");
+                        font-size: Theme.fs-body;
+                        font-weight: 600;
+                        color: Material.ink;
+                        accessible-role: text;
+                        accessible-label: self.text;
+                        accessible-live-region: polite;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 14px;
+                        PillButton {
+                            text: Lang.t("Cập nhật", "Update");
+                            // One filled button at a time: while Yeager is off, that is its switch.
+                            primary: root.engine-active;
+                            enabled: !root.update-busy;
+                            clicked => { root.install-update(); }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            LinkText {
+                                text: Lang.t("Có gì mới", "What's new");
+                                font-size: Theme.fs-sub;
+                                clicked => { root.open-release-notes(); }
+                            }
                         }
                     }
                 }

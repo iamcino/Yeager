@@ -8,6 +8,12 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thêm mới
+- Bản mới hiện ở góc cửa sổ chính, bấm **Cập nhật** một lần là cài.
+
+### Sửa lỗi
+- Bản cập nhật lấy từ GitLab chỉ tải khoảng 10 MB, không phải 27 MB.
+
 ## [1.11.1] - 2026-12-26
 
 ### Thay đổi

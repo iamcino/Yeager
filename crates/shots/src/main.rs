@@ -107,6 +107,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_update_size("3,9 / 7,1 MB".into());
                     ui.set_update_error(if v.english { "The download page did not answer." } else { "Trang tải về không trả lời." }.into());
                 }
+                Some("available") => ui.set_update_version("9.9.9".into()),
+                Some("large-available") => {
+                    ui.set_update_version("9.9.9".into());
+                    theme.set_text_scale(1.5);
+                }
                 Some("portal") => ui.set_portal_dialog(true),
                 Some("domains") => ui.set_domain_sheet(1),
                 Some("large") => theme.set_text_scale(1.5),
