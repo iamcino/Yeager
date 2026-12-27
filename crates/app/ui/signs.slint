@@ -74,7 +74,7 @@ component Board inherits Rectangle {
                     if root.server.logo.width == 0: Icon { width: 16px; height: 16px; icon: root.server.id < 0 ? Fluent.flash : Fluent.globe; color: root.text; }
                 }
             }
-            Text { text: root.server.name; color: root.text; font-size: Theme.fs-body; font-weight: 500; vertical-alignment: center; min-width: 96px + Theme.line-grow * 5; }
+            Text { text: root.server.name; color: root.text; font-size: Theme.fs-body; font-weight: 500; vertical-alignment: center; min-width: 100px + Theme.line-grow * 5; }
             Text {
                 text: root.server.note;
                 color: root.on ? Material.on-fill : Material.ink2;
@@ -84,7 +84,7 @@ component Board inherits Rectangle {
                 horizontal-stretch: 1;
                 min-width: 0px;
             }
-            Text {
+            if root.server.ms != -1: Text {
                 text: root.server.ms >= 0 ? root.server.ms + " ms" : root.server.ms == -2 ? Lang.t("không trả lời", "no answer") : "";
                 color: root.on ? Material.on-fill : Material.ink2;
                 font-size: Theme.fs-sub;
@@ -399,18 +399,32 @@ export component Flights inherits Rectangle {
     }
 }
 
+// `kind`: 0 not part of the diagnosis, 1 measured, 2 could not be measured.
+// `lag` is -1 when no ping was answered.
+export struct LaneResult { kind: int, mbps: float, lag: int }
 export struct Lane { name: string, note: string }
 
 // The lanes of TCP. Each shows how its rate rises and falls over time, and where
 // it gives way when a packet is lost.
 export component Lanes inherits Rectangle {
     in property <[Lane]> lanes;
+    // Measured on this network: stands in place of a lane's note.
+    in property <[LaneResult]> results;
+    pure function says(i: int, r: LaneResult) -> string {
+        if (i >= root.results.length || r.kind == 0) { return root.lanes[i].note; }
+        if (r.kind == 2) { return Lang.t("Không đo được", "Could not be measured"); }
+        // A slow line needs its decimal: 0.4 is not 0.
+        let tenths = round(r.mbps * 10);
+        let up = tenths < 100 ? floor(tenths / 10) + Lang.t(",", ".") + mod(tenths, 10) : "" + round(r.mbps);
+        return Lang.t("Tải lên ", "") + up + Lang.t(" Mbps", " Mbps up")
+            + (r.lag < 0 ? "" : Lang.t(", trễ ", ", ") + r.lag + Lang.t(" ms khi tải", " ms under load"));
+    }
     in property <int> current;
     // The lane Windows drives in now, -1 when it is none of these.
     in property <int> driven: -1;
     in property <bool> enabled: true;
     callback selected(int);
-    property <length> tall: 48px + Theme.line-grow;
+    property <length> tall: 50px + Theme.line-grow;
     height: root.lanes.length * root.tall + 8px;
     // Changing lanes: it steers over instead of appearing there.
     property <length> drive: root.current * root.tall;
@@ -443,6 +457,7 @@ export component Lanes inherits Rectangle {
     }
     for lane[i] in root.lanes: way := Rectangle {
         property <bool> on: i == root.current && root.enabled;
+        property <string> says: root.says(i, root.results[i]);
         // Words change colour as the vehicle passes under them.
         property <bool> lit: root.enabled && root.current >= 0 && abs(root.drive - i * root.tall) < root.tall / 2;
         property <color> pen: self.lit ? Material.on-fill : Material.words;
@@ -460,7 +475,7 @@ export component Lanes inherits Rectangle {
                 horizontal-stretch: 1;
                 spacing: 1px;
                 Text { text: lane.name + (i == root.driven && i != root.current ? Lang.t(" · đang chạy", " · in use") : ""); font-size: Theme.fs-body; font-weight: 500; color: way.lit ? Material.on-fill : Material.ink; }
-                Text { text: lane.note; font-size: Theme.fs-sub; color: way.lit ? Material.on-fill : Material.ink2; overflow: elide; min-width: 0px; }
+                Text { text: way.says; font-size: Theme.fs-sub; color: way.lit ? Material.on-fill : Material.ink2; overflow: elide; min-width: 0px; }
             }
             VerticalLayout {
                 alignment: center;
@@ -483,6 +498,6 @@ export component Lanes inherits Rectangle {
             }
         }
         FocusRing { focused: keys.ringed && parent.on; radius: Material.r-small; width: parent.width; height: parent.height; }
-        touch := Part { name: lane.name; note: lane.note; on: parent.on; picked => { keys.focus(); root.selected(i); } }
+        touch := Part { name: lane.name; note: way.says; on: parent.on; picked => { keys.focus(); root.selected(i); } }
     }
 }

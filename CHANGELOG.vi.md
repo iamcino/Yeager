@@ -10,8 +10,14 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ### Thêm mới
 - Bản mới hiện ở góc cửa sổ chính, bấm **Cập nhật** một lần là cài.
+- TCP > Chẩn đoán cho thấy đang chạy tới đâu, và tốc độ, độ trễ từng thuật toán đạt được trên mạng của bạn.
+
+### Thay đổi
+- Cập nhật Cino UI lên 0.20.2. Các trang TCP, Engine, Chặn quảng cáo, DNS và Cài đặt gọn hơn.
 
 ### Sửa lỗi
+- TCP: đề xuất biến mất khi bạn đã áp dụng hoặc đổi mạng. Trước đây nó còn nằm lại.
+- Tên các vật trong thị trấn không còn bị trang đang mở cắt ngang.
 - Bản cập nhật lấy từ GitLab chỉ tải khoảng 10 MB, không phải 27 MB.
 
 ## [1.11.1] - 2026-12-26

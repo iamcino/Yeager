@@ -110,6 +110,14 @@ component Station inherits Rectangle {
     in property <bool> held;
     // From the object to the label.
     in property <string> tie;
+    // The part of this layer that shows beside an open sheet. A name that
+    // would be cut at either end of it leaves instead.
+    in property <length> from: 0px;
+    in property <length> to: 100000px;
+    property <bool> fits: tag.x + 6px >= root.from && tag.x + tag.width - 6px <= root.to;
+    opacity: root.fits ? 1 : 0;
+    animate opacity { duration: Motion.fast; }
+    visible: root.opacity > 0;
     out property <bool> hot: root.near || on-label.has-hover || (fs.has-focus && InputModality.keyboard);
     out property <bool> down: root.held || on-label.pressed;
     callback picked();
@@ -242,7 +250,7 @@ export component RouteMap inherits Rectangle {
 
     // 0 this PC, 1 DNS, 2 ad blocking, 3 TCP, 4 the engine, 5 the page.
     property <int> at: [-1, 0, 4, 3, 1, 0, 0, 2, 5][root.page];
-    property <length> aim-x: [262px, 222px, 440px, 525px, 625px, 752px][max(root.at, 0)];
+    property <length> aim-x: [262px, 222px, 440px, 505px, 645px, 752px][max(root.at, 0)];
     property <length> aim-y: [345px, 310px, 285px, 300px, 215px, 185px][max(root.at, 0)];
     property <length> pan-x: root.at < 0 ? max(min(root.full - 880px, 40px), (root.full - 880px) * 0.5) : root.room / 2 - root.aim-x;
     property <length> pan-y: root.at < 0 ? max(min(root.height - 580px, 20px), (root.height - 580px) * 0.6, -10px) - 10px : root.height * 0.47 - root.aim-y;
@@ -296,6 +304,9 @@ export component RouteMap inherits Rectangle {
         y: root.pan-y;
         width: 880px;
         height: 580px;
+        // Home shows every name; beside a sheet, only those that fit.
+        property <length> from: root.at < 0 ? -100000px : 8px - root.pan-x;
+        property <length> to: root.at < 0 ? 100000px : root.room - 8px - root.pan-x;
 
         property <bool> near: ground.has-hover;
         property <length> eye-x: ground.mouse-x - root.pan-x;
@@ -480,6 +491,7 @@ export component RouteMap inherits Rectangle {
             most: min(240px, root.full - root.pan-x - 742px);
             label-x: 738px; label-y: self.low;
             tie: "M 712 300 L 726 " + (self.low / 1px + 18) + " L 738 " + (self.low / 1px + 18);
+            from: map.from; to: map.to;
             picked => { root.open(2); }
         }
         s0 := Station {
@@ -492,6 +504,7 @@ export component RouteMap inherits Rectangle {
             flip: true;
             label-x: 190px; label-y: 408px;
             tie: "M 238 425 L 190 425";
+            from: map.from; to: map.to;
             picked => { root.open(1); }
         }
         s1 := Station {
@@ -504,6 +517,7 @@ export component RouteMap inherits Rectangle {
             flip: true;
             label-x: 140px; label-y: 204px; most: 136px;
             tie: "M 262 312 L 172 222 L 140 222";
+            from: map.from; to: map.to;
             picked => { root.open(4); }
         }
         s2 := Station {
@@ -515,6 +529,7 @@ export component RouteMap inherits Rectangle {
             held: map.over == 2 && ground.pressed;
             label-x: 300px; label-y: 458px;
             tie: "M 462 398 L 420 440 L 372 440 L 372 460";
+            from: map.from; to: map.to;
             picked => { root.open(7); }
         }
         s3 := Station {
@@ -526,6 +541,7 @@ export component RouteMap inherits Rectangle {
             held: map.over == 3 && ground.pressed;
             label-x: 480px; label-y: 430px;
             tie: "M 524 304 L 540 330 L 540 432";
+            from: map.from; to: map.to;
             picked => { root.open(3); }
         }
         s5 := Station {
@@ -539,6 +555,7 @@ export component RouteMap inherits Rectangle {
             most: min(240px, root.full - root.pan-x - 742px);
             label-x: 738px; label-y: 244px;
             tie: "M 770 226 L 770 246";
+            from: map.from; to: map.to;
             picked => { root.open(8); }
         }
 

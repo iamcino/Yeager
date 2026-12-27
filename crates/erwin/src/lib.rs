@@ -359,6 +359,8 @@ const TEST_MAX_BYTES: u64 = 15_000_000;
 /// Rounds over all controllers, the second in reverse order, so neither the
 /// first nor the last slot favours one controller.
 const ROUNDS: usize = 2;
+/// What [`diagnose`] compares, in the order of the first round.
+const ORDER: [Congestion; 3] = [Congestion::Cubic, Congestion::Ctcp, Congestion::Bbr2];
 
 /// Compares CUBIC, CTCP and BBRv2 (if this Windows has it) by uploading, since
 /// a congestion controller only paces what this PC sends; a download is paced
@@ -366,7 +368,7 @@ const ROUNDS: usize = 2;
 /// load. Two rounds, the second in reverse order. Leaves the settings as it
 /// found them; the caller applies the recommendation if the user wants it.
 /// Takes about 40 s and up to ~90 MB of upload; [`cancel_diagnose`] stops it.
-pub fn diagnose(progress: impl Fn(String)) -> Result<Report> {
+pub fn diagnose(progress: impl Fn(f32, String)) -> Result<Report> {
     CANCEL.store(false, Ordering::SeqCst);
     let _guard = lock();
     let saved_now = ensure_backup()?;
@@ -389,33 +391,37 @@ pub fn diagnose(progress: impl Fn(String)) -> Result<Report> {
     result
 }
 
-fn run_trials(progress: &impl Fn(String)) -> Result<Report> {
+fn run_trials(progress: &impl Fn(f32, String)) -> Result<Report> {
     let cancelled = || CANCEL.load(Ordering::Relaxed);
+    // Getting ready counts as one part, and so does every upload.
+    let part = 1.0 / (1 + ROUNDS * ORDER.len()) as f32;
+    let mut done = 1;
     let check = || if cancelled() { Err(probe::cancelled()) } else { Ok(()) };
 
-    progress(tr("Đang xác định nhà mạng…", "Detecting the ISP…").into());
+    progress(0.0, tr("Đang xác định nhà mạng…", "Detecting the ISP…").into());
     let isp = probe::isp().ok(); // also warms DNS and the route
     check()?;
-    progress(tr("Đang đo độ trễ khi rảnh…", "Measuring idle latency…").into());
+    progress(0.3 * part, tr("Đang đo độ trễ khi rảnh…", "Measuring idle latency…").into());
     let idle = probe::ping_all(10, Duration::from_millis(100)).unwrap_or_default();
     check()?;
-    progress(tr("Đang khởi động phép đo…", "Starting the test…").into());
+    progress(0.6 * part, tr("Đang khởi động phép đo…", "Starting the test…").into());
     let size = match probe::upload(1_000_000, Duration::from_secs(3), &CANCEL) {
         Ok(warm) => test_size(warm.mbps()),
         Err(_) => TEST_MIN_BYTES * 2,
     };
 
-    let order = [Congestion::Cubic, Congestion::Ctcp, Congestion::Bbr2];
     let mut results: Vec<(Congestion, Vec<Transfer>, LinkStats)> = Vec::new();
     let mut missing: Vec<Congestion> = Vec::new();
     let mut last_error = None;
     for round in 0..ROUNDS {
-        let mut sequence = order.to_vec();
+        let mut sequence = ORDER;
         if round % 2 == 1 {
             sequence.reverse();
         }
         for choice in sequence {
             check()?;
+            let at = done as f32 * part;
+            done += 1;
             if missing.contains(&choice) {
                 continue;
             }
@@ -426,7 +432,7 @@ fn run_trials(progress: &impl Fn(String)) -> Result<Report> {
             }
             let _ = set_pacing(pacing_for(provider));
 
-            progress(t!(
+            progress(at, t!(
                 "Đang đo {} (lượt {}/{}): tải lên…",
                 "Testing {} (round {}/{}): upload…",
                 choice.label(),

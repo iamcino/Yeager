@@ -1,9 +1,9 @@
 import { Theme, Lang, WindowFrame } from "@cino-ui";
 import { Cino, Fluent } from "@cino-ui";
 import { AppearanceEvents, Material, MaterialGround, MaterialSurface, MaterialRow, MaterialRule, MaterialPicker, MaterialChoice } from "@cino-ui";
-import { Dialog, LinkRow, Icon, IconData, FocusRing, FocusReturn, InputModality, Motion, Curves, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Row, RowSeparator, ToggleRow, ValueRow, Switch, Segmented, PillButton, LinkText, RadioRow, TextField, Slider, Swatch, BadgeTone, RollingNumber, SmoothRect, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
+import { Dialog, LinkRow, Icon, IconData, FocusRing, FocusReturn, InputModality, Motion, Curves, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Row, RowSeparator, ToggleRow, ValueRow, Switch, Segmented, PillButton, LinkText, StepLine, RadioRow, TextField, Slider, Swatch, BadgeTone, RollingNumber, SmoothRect, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
 import { GroupBox, Tag } from "surfaces.slint";
-import { Signpost, AdGate, Flights, Lanes, Fold } from "signs.slint";
+import { Signpost, AdGate, Flights, Lanes, LaneResult, Fold } from "signs.slint";
 import { Art, RouteArt, Wing, RouteMap } from "home.slint";
 import { SetupView, SetupWindow, SetupState } from "setup.slint";
 export { Art, RouteArt, SetupWindow, SetupState }
@@ -181,6 +181,11 @@ export component MainWindow inherits Window {
     in property <bool> latency-busy: false;
     in property <string> latency-status: Lang.t("Ping router, 1.1.1.1 và 8.8.8.8 trong 10 giây để biết giật do mạng nhà hay nhà mạng", "Pings the router, 1.1.1.1 and 8.8.8.8 for 10 seconds to tell home lag from ISP lag");
     in property <bool> diag-running: false;
+    in property <float> diag-progress;
+    // What each lane reached in the last diagnosis, in the order of `Lanes`.
+    in property <[LaneResult]> diag-results;
+    // Nothing to apply once Yeager runs on it.
+    property <bool> diag-offer: root.diag-pick >= 0 && !(root.tcp-enabled && root.congestion-sel == root.diag-pick);
     in property <string> diag-status: Lang.t("So sánh CUBIC, CTCP và BBRv2 bằng tải lên thử (khoảng 40 giây, tối đa ~90 MB)", "Compares CUBIC, CTCP and BBRv2 with test uploads (about 40 seconds, up to ~90 MB)");
     in property <int> diag-pick: -1;         // congestion index, -1 = none yet
     in property <string> diag-pick-label;
@@ -708,8 +713,7 @@ export component MainWindow inherits Window {
                         if root.page == 1: Page {
                             width: parent.width;
                             height: parent.height;
-                            top-inset: Theme.sp-1;
-                            description: Lang.t("Khởi động, cập nhật, mạng và thông tin ứng dụng", "Startup, updates, network and app info");
+                            top-inset: 0px;
                             VerticalLayout {
                                 spacing: Theme.sp-6;
                                 GroupBox {
@@ -935,11 +939,11 @@ export component MainWindow inherits Window {
                                     Row {
                                         title: Lang.t("Áp dụng cho", "Apply to");
                                         subtitle: root.scope == 0
-                                            ? Lang.t("Mọi kết nối web đi qua engine", "Every web connection goes through the engine")
-                                            : Lang.t("Chỉ các tên miền bạn chọn", "Only the domains you pick");
+                                            ? Lang.t("Mọi kết nối web", "Every web connection")
+                                            : Lang.t("Chỉ tên miền bạn chọn", "Only domains you pick");
                                         Segmented {
                                             // Grows with the text size, as the kit's own minimum does.
-                                            width: 240px * (Theme.fs-body / 14px);
+                                            width: 212px * (Theme.fs-body / 14px);
                                             options: [Lang.t("Tất cả", "All"), Lang.t("Đã chọn", "Picked")];
                                             current: root.scope;
                                             selected(i) => { root.set-scope(i); }
@@ -1063,6 +1067,7 @@ export component MainWindow inherits Window {
                                         { name: "CUBIC", note: Lang.t("Mặc định của Windows, cho mạng sạch", "Windows' default, for clean links") },
                                         { name: "CTCP", note: Lang.t("Tăng tốc nhanh trên đường xa", "Speeds up fast over long routes") },
                                     ];
+                                    results: root.diag-results;
                                     current: root.congestion-sel;
                                     enabled: root.tcp-enabled;
                                     driven: root.congestion == "bbr2" ? 1 : root.congestion == "cubic" ? 2 : root.congestion == "ctcp" ? 3 : -1;
@@ -1097,15 +1102,34 @@ export component MainWindow inherits Window {
                                             }
                                         }
                                     }
+                                    // How far it is: one part for getting ready, one for each upload.
+                                    Rectangle {
+                                        visible: root.diag-running;
+                                        height: root.diag-running ? 18px : 0px;
+                                        StepLine {
+                                            property <float> run: root.diag-progress;
+                                            animate run { duration: Motion.reduced ? 0ms : Motion.base; easing: Curves.standard; }
+                                            x: Theme.sp-4;
+                                            y: 0px;
+                                            width: parent.width - 2 * Theme.sp-4;
+                                            height: 6px;
+                                            part: self.run;
+                                            accessible-role: progress-indicator;
+                                            accessible-label: Lang.t("Chẩn đoán", "Diagnosis");
+                                            accessible-value: round(root.diag-progress * 100);
+                                            accessible-value-minimum: 0;
+                                            accessible-value-maximum: 100;
+                                        }
+                                    }
                                     // Collapsed rather than `if`: a row created by `if` does
                                     // not report its wrapped height to the scroll range.
                                     RowSeparator {
-                                        visible: root.diag-pick >= 0;
-                                        height: root.diag-pick >= 0 ? 1px : 0px;
+                                        visible: root.diag-offer;
+                                        height: root.diag-offer ? 1px : 0px;
                                     }
                                     Row {
-                                        visible: root.diag-pick >= 0;
-                                        height: root.diag-pick >= 0 ? self.preferred-height : 0px;
+                                        visible: root.diag-offer;
+                                        height: root.diag-offer ? self.preferred-height : 0px;
                                         title: Lang.t("Đề xuất: ", "Suggested: ") + root.diag-pick-label;
                                         subtitle: Lang.t("Chọn thuật toán này và bật tối ưu TCP", "Picks this algorithm and turns TCP tuning on");
                                         PillButton {
@@ -1545,7 +1569,10 @@ export component MainWindow inherits Window {
                                     height: ab-hero.preferred-height;
                                     ab-hero := HorizontalLayout {
                                         height: self.preferred-height;
-                                        padding: 2px;
+                                        // In line with the rows below it.
+                                        padding-left: Theme.sp-4;
+                                        padding-right: Theme.sp-4;
+                                        padding-top: Theme.sp-2;
                                         spacing: Theme.sp-4;
                                         VerticalLayout {
                                             alignment: center;
@@ -1554,7 +1581,7 @@ export component MainWindow inherits Window {
                                             Text {
                                                 text: !root.doh-enabled ? Lang.t("Chặn quảng cáo cần DNS mã hóa", "Ad blocking needs encrypted DNS")
                                                     : root.blocklist-enabled && root.paused-left != "" ? Lang.t("Chặn quảng cáo đang tạm dừng", "Ad blocking is paused")
-                                                    : root.blocking ? Lang.t("Đang chặn quảng cáo", "Blocking ads")
+                                                    : root.blocking ? Lang.t("Đang chặn", "Blocking")
                                                     : root.blocklist-enabled ? Lang.t("Chưa chặn được quảng cáo", "Not blocking ads yet")
                                                     : Lang.t("Chặn quảng cáo đang tắt", "Ad blocking is off");
                                                 font-size: Theme.fs-title;

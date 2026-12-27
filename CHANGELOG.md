@@ -10,8 +10,14 @@ All notable changes to Yeager are documented here. The format follows
 
 ### Added
 - A new version shows in the corner of the main window, and one press on **Update** installs it.
+- TCP > Diagnose shows how far it is, and what speed and delay each algorithm reached on your network.
+
+### Changed
+- Updated Cino UI to 0.20.2. The TCP, Engine, Ad blocking, DNS and Settings pages are tidier.
 
 ### Fixed
+- TCP: a suggestion goes away once you apply it, or when you change networks. It used to stay.
+- The names in the town are no longer cut off by an open page.
 - An update that comes from GitLab downloads about 10 MB, not 27 MB.
 
 ## [1.11.1] - 2026-12-26

@@ -45,7 +45,7 @@ Cách Windows gửi dữ liệu. Trang này chạy riêng, không cần engine h
 | **CUBIC** | Mạng sạch. Mặc định của Windows |
 | **CTCP** | Đường truyền xa, băng thông lớn |
 
-- **Chẩn đoán** tải lên một tệp thử với từng thuật toán, khoảng 40 giây và tối đa 90 MB, rồi gợi ý loại tốt nhất. Nó cũng chấm mức tăng độ trễ khi mạng bận, từ A đến F.
+- **Chẩn đoán** tải lên một tệp thử với từng thuật toán, khoảng 40 giây và tối đa 90 MB, rồi gợi ý loại tốt nhất. Mỗi thuật toán hiện tốc độ và độ trễ đo được, cho tới khi bạn đổi mạng. Nó cũng chấm mức tăng độ trễ khi mạng bận, từ A đến F.
 - **Đo ping** cho biết giật là do mạng nhà hay do nhà mạng.
 - **Độ trễ thấp** giảm giật khi chơi game và điều khiển từ xa. Mạng sẽ ngắt vài giây khi bạn đổi.
 - **Kiểm tra thiết lập TCP** tìm các thiết lập Windows mà công cụ "tăng tốc mạng" hay làm sai và đưa về mặc định. Bạn hoàn tác được.

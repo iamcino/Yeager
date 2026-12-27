@@ -107,6 +107,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_update_size("3,9 / 7,1 MB".into());
                     ui.set_update_error(if v.english { "The download page did not answer." } else { "Trang tải về không trả lời." }.into());
                 }
+                Some("measuring") => {
+                    ui.set_diag_running(true);
+                    ui.set_diag_progress(3.0 / 7.0);
+                    ui.set_diag_status(if v.english { "Testing BBRv2 (round 1/2): upload…" } else { "Đang đo BBRv2 (lượt 1/2): tải lên…" }.into());
+                }
+                Some("measured") => {
+                    let lane = |kind, mbps, lag| LaneResult { kind, mbps, lag };
+                    ui.set_diag_results(slint::ModelRc::new(slint::VecModel::from(vec![
+                        lane(0, 0.0, -1),
+                        lane(1, 94.2, 31),
+                        lane(1, 8.84, 74),
+                        lane(2, 0.0, -1),
+                    ])));
+                    ui.set_diag_pick(1);
+                    ui.set_diag_pick_label("BBRv2".into());
+                }
                 Some("available") => ui.set_update_version("9.9.9".into()),
                 Some("large-available") => {
                     ui.set_update_version("9.9.9".into());

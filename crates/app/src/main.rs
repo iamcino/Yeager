@@ -625,9 +625,9 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         ui.on_run_diagnose(move || {
             let Some(ui) = w.upgrade() else { return };
+            ui.set_diag_progress(0.0);
             ui.set_diag_running(true);
-            ui.set_diag_pick(-1);
-            ui.set_diag_grade("".into());
+            forget_diagnosis(&ui);
             cancelled.store(false, Ordering::SeqCst);
             let cancelled = cancelled.clone();
             let progress = w.clone();
@@ -635,10 +635,11 @@ fn main() -> Result<(), slint::PlatformError> {
             spawn(
                 w.clone(),
                 move || {
-                    erwin::diagnose(|msg| {
+                    erwin::diagnose(|part, msg| {
                         let w = progress.clone();
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(ui) = w.upgrade() {
+                                ui.set_diag_progress(part);
                                 ui.set_diag_status(msg.into());
                             }
                         });
@@ -651,6 +652,7 @@ fn main() -> Result<(), slint::PlatformError> {
                             if let Some(found) = &report.isp {
                                 note_isp(&ui, &isp_before, found);
                             }
+                            ui.set_diag_results(ModelRc::new(VecModel::from(lane_results(&report.trials))));
                             ui.set_diag_pick(congestion_index(report.best.choice));
                             ui.set_diag_pick_label(report.best.choice.label().into());
                             let mut reason = report.best.reason.as_str();
@@ -809,6 +811,10 @@ fn main() -> Result<(), slint::PlatformError> {
             if network_changed_at.is_some_and(|at| at.elapsed() >= NETWORK_SETTLE) {
                 if let Some(ui) = w.upgrade().filter(|ui| !ui.get_diag_running() && !ui.get_latency_busy()) {
                     network_changed_at = None;
+                    if ui.get_diag_pick() >= 0 {
+                        forget_diagnosis(&ui);
+                        ui.set_diag_status(diagnosis_intro().into());
+                    }
                     let auto = cfg.borrow().tcp_enabled && cfg.borrow().congestion == Congestion::Auto;
                     if auto {
                         recheck_congestion(&ui);
@@ -1941,13 +1947,7 @@ fn refresh_texts(ui: &MainWindow, cfg: &Config) {
         ui.set_dns_status(format!("{} ({mode})", choice_label(dns_choice(cfg))).into());
     }
     if !ui.get_diag_running() && ui.get_diag_pick() < 0 {
-        ui.set_diag_status(
-            tr(
-                "So sánh CUBIC, CTCP và BBRv2 bằng tải lên thử (khoảng 40 giây, tối đa ~90 MB)",
-                "Compares CUBIC, CTCP and BBRv2 with test uploads (about 40 seconds, up to ~90 MB)",
-            )
-            .into(),
-        );
+        ui.set_diag_status(diagnosis_intro().into());
     }
     if !ui.get_update_busy() {
         ui.set_update_status(t!("Phiên bản hiện tại {}", "Current version {}", updater::current()).into());
@@ -2108,6 +2108,36 @@ fn set_tcp_enabled(ui: &MainWindow, cfg: &RefCell<Config>, on: bool) {
     ui.set_tcp_enabled(on);
 }
 
+
+/// Takes the last diagnosis off the TCP page: another one starts, or it was
+/// measured on a network the PC has left.
+fn forget_diagnosis(ui: &MainWindow) {
+    ui.set_diag_pick(-1);
+    ui.set_diag_grade("".into());
+    ui.set_diag_results(ModelRc::default());
+}
+
+fn diagnosis_intro() -> &'static str {
+    tr(
+        "So sánh CUBIC, CTCP và BBRv2 bằng tải lên thử (khoảng 40 giây, tối đa ~90 MB)",
+        "Compares CUBIC, CTCP and BBRv2 with test uploads (about 40 seconds, up to ~90 MB)",
+    )
+}
+
+/// What each lane of the TCP page reached in a diagnosis, in the order of
+/// [`congestion_index`]. Auto is not measured and keeps its own note.
+fn lane_results(trials: &[erwin::Trial]) -> Vec<LaneResult> {
+    [Congestion::Auto, Congestion::Bbr2, Congestion::Cubic, Congestion::Ctcp]
+        .map(|lane| match trials.iter().find(|t| t.choice == lane) {
+            Some(t) => LaneResult {
+                kind: 1,
+                mbps: t.upload.mbps() as f32,
+                lag: t.loaded.median_ms().map_or(-1, |ms| ms as i32),
+            },
+            None => LaneResult { kind: if lane == Congestion::Auto { 0 } else { 2 }, mbps: 0.0, lag: -1 },
+        })
+        .to_vec()
+}
 
 /// The diagnosis reason without the bufferbloat sentence erwin appends to it
 /// (`"{reason}. {grade}."`); unchanged if it does not end that way.
@@ -2586,7 +2616,23 @@ fn restart_engine_if_active(ui: &MainWindow, cfg: &Config) {
 
 #[cfg(test)]
 mod tests {
-    use super::without_grade;
+    use super::{lane_results, without_grade};
+    use common::Congestion;
+    use erwin::probe::{LinkStats, Transfer};
+
+    #[test]
+    fn every_lane_says_what_it_reached() {
+        let cubic = erwin::Trial {
+            choice: Congestion::Cubic,
+            upload: Transfer { bytes: 5_000_000, elapsed: std::time::Duration::from_secs(4) },
+            idle: LinkStats::default(),
+            loaded: LinkStats::default(),
+        };
+        let lanes = lane_results(&[cubic]);
+        // Auto keeps its note, CUBIC was measured, the other two were not.
+        assert_eq!(lanes.iter().map(|l| l.kind).collect::<Vec<_>>(), [0, 2, 1, 2]);
+        assert_eq!((lanes[2].mbps, lanes[2].lag), (10.0, -1));
+    }
 
     #[test]
     fn diagnosis_reason_drops_the_grade_sentence() {

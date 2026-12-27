@@ -45,7 +45,7 @@ How Windows sends data. This page works on its own, without the engine or DNS.
 | **CUBIC** | Clean lines. Windows' default |
 | **CTCP** | Long, fast routes |
 
-- **Diagnose** uploads a test file with each algorithm, for about 40 seconds and up to 90 MB, then suggests the best one. It also grades how much your latency rises under load, from A to F.
+- **Diagnose** uploads a test file with each algorithm, for about 40 seconds and up to 90 MB, then suggests the best one. Each algorithm shows the speed and delay it reached, until you change networks. It also grades how much your latency rises under load, from A to F.
 - **Ping test** tells lag in your home from lag at your provider.
 - **Low latency** lowers stutter in games and remote control. The network drops for a few seconds when you switch it.
 - **Check TCP settings** finds Windows settings that "speed up your Internet" tools often break, and puts them back to the default. You can undo it.
