@@ -850,7 +850,7 @@ checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
 
 [[package]]
 name = "common"
-version = "1.11.1"
+version = "1.12.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1281,7 +1281,7 @@ checksum = "95ed5e28ad74ffc073f621053b6e5e3e71a105add6990d4a060a455a52a53057"
 
 [[package]]
 name = "erwin"
-version = "1.11.1"
+version = "1.12.0"
 dependencies = [
  "common",
  "rustls",
@@ -2044,7 +2044,7 @@ dependencies = [
 
 [[package]]
 name = "hange"
-version = "1.11.1"
+version = "1.12.0"
 dependencies = [
  "common",
  "futures-util",
@@ -2949,7 +2949,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "levi"
-version = "1.11.1"
+version = "1.12.0"
 dependencies = [
  "common",
  "embed-resource",
@@ -6657,7 +6657,7 @@ checksum = "ac366ea532fa8ee6a992cec9dea525b1dc284e69702f36c2ab5fbebadc81ec86"
 
 [[package]]
 name = "yeager"
-version = "1.11.1"
+version = "1.12.0"
 dependencies = [
  "aws-lc-rs",
  "cino-ui",
@@ -6679,7 +6679,7 @@ dependencies = [
 
 [[package]]
 name = "yeager-shots"
-version = "1.11.1"
+version = "1.12.0"
 dependencies = [
  "cino-ui",
  "resvg",

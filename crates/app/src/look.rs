@@ -17,8 +17,15 @@ pub const CINDER: i32 = 6;
 /// The number of the glass, the only one Windows' blur shows through.
 pub const GLASS: i32 = 1;
 
+/// Tết 2027 came early, with version 1.12.0, and took the rest of Christmas.
+/// It stays to the end of the kit's own season.
+const EARLY_TET: std::ops::RangeInclusive<(u16, u16, u16)> = (2026, 12, 1)..=(2027, 2, 13);
+
 /// The season on offer on a day, by this PC's date: its material, or 0.
 fn season((year, month, day): (u16, u16, u16)) -> i32 {
+    if EARLY_TET.contains(&(year, month, day)) {
+        return TET;
+    }
     match cino_ui::season::on(year.into(), month.into(), day.into()) {
         Some(cino_ui::material::Kind::Christmas) => CHRISTMAS,
         Some(cino_ui::material::Kind::Tet) => TET,
@@ -294,7 +301,15 @@ mod tests {
     #[test]
     fn a_season_is_the_default_while_it_lasts_and_porcelain_after_it() {
         let cfg = Config::default();
-        for (day, shown) in [((2026, 12, 24), CHRISTMAS), ((2027, 1, 7), 0), ((2027, 2, 6), TET), ((2027, 2, 14), 0)] {
+        for (day, shown) in [
+            ((2026, 12, 27), TET),
+            ((2027, 1, 7), TET),
+            ((2027, 2, 13), TET),
+            ((2027, 2, 14), 0),
+            ((2027, 12, 24), CHRISTMAS),
+            ((2028, 1, 7), 0),
+            ((2028, 1, 26), TET),
+        ] {
             assert_eq!(kind(&cfg, season(day)), shown, "{day:?}");
         }
     }

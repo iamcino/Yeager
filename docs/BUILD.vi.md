@@ -23,14 +23,14 @@ Windows (cần `mingw-w64`).
 ## Ảnh và icon
 
 ```bash
-cargo run --release -p yeager-shots -- assets/screenshots --screens home,engine,tcp,dns,adblock,general --scale 2 --material wool
+cargo run --release -p yeager-shots -- assets/screenshots --screens home,engine,tcp,dns,adblock,general --scale 2 --material lacquer
 ```
 
 Lệnh này vẽ ảnh README từ chính giao diện của ứng dụng với dữ liệu mẫu, đủ sáng
 và tối, tiếng Việt và tiếng Anh. Không cần cửa sổ và chạy được trên Linux. Trang
 web lấy chính các file này từ `master`, nên hãy giữ nguyên tên.
 
-`--material` là giao diện mà máy cài mới bắt đầu: `wool` trong mùa Noel, còn lại
+`--material` là giao diện mà máy cài mới bắt đầu: `wool` mùa Noel, `lacquer` dịp Tết, còn lại
 là sứ (bỏ tham số này). Dùng `glass`, `paper`, `ink`, `cinder` cũng được.
 `--film X,Y` bấm vào điểm đó và lưu các khung hình tiếp theo,
 `--hover X,Y` để con trỏ đứng ở đó.

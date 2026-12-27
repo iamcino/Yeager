@@ -8,7 +8,10 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-27
+
 ### Thêm mới
+- Tết đến sớm: Yeager khoác sơn mài từ bản này tới hết 13/2/2027, thay cho Noel, và icon cũng bằng sơn mài. Muốn chất liệu khác thì chọn ở Cài đặt > Giao diện.
 - Bản mới hiện ở góc cửa sổ chính, bấm **Cập nhật** một lần là cài.
 - TCP > Chẩn đoán cho thấy đang chạy tới đâu, và tốc độ, độ trễ từng thuật toán đạt được trên mạng của bạn.
 - Engine > **Ứng dụng bỏ qua**: kết nối của các ứng dụng bạn chọn đi thẳng. DNS mã hóa và chặn quảng cáo vẫn áp dụng cho chúng.
@@ -560,7 +563,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.11.1...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/iamcino/Yeager/compare/v1.11.1...v1.12.0
 [1.11.1]: https://github.com/iamcino/Yeager/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/iamcino/Yeager/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/iamcino/Yeager/compare/v1.9.1...v1.10.0

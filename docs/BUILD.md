@@ -23,15 +23,15 @@ build (needs `mingw-w64`).
 ## Pictures and icons
 
 ```bash
-cargo run --release -p yeager-shots -- assets/screenshots --screens home,engine,tcp,dns,adblock,general --scale 2 --material wool
+cargo run --release -p yeager-shots -- assets/screenshots --screens home,engine,tcp,dns,adblock,general --scale 2 --material lacquer
 ```
 
 This draws the README pictures from the app's own interface with sample data, in
 light and dark, Vietnamese and English. It needs no window and runs on Linux. The
 website reads the same files from `master`, so keep their names.
 
-`--material` is the look a new install starts with: `wool` in the Christmas
-season, porcelain (leave it out) the rest of the year. `glass`, `paper`, `ink`
+`--material` is the look a new install starts with: `wool` at Christmas, `lacquer` at Tết,
+porcelain (leave it out) the rest of the year. `glass`, `paper`, `ink`
 and `cinder` work too, and `--film X,Y` presses there and saves the frames of what follows,
 `--hover X,Y` rests the pointer there.
 

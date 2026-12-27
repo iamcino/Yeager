@@ -8,7 +8,10 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-27
+
 ### Added
+- Tết is here early: Yeager wears polished lacquer from this version until 13 February 2027, in place of Christmas, and its icon is in lacquer too. You can pick another material under Settings > Appearance.
 - A new version shows in the corner of the main window, and one press on **Update** installs it.
 - TCP > Diagnose shows how far it is, and what speed and delay each algorithm reached on your network.
 - Engine > **Skipped apps**: connections of the apps you list go straight through. Encrypted DNS and ad blocking still apply to them.
@@ -560,7 +563,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.11.1...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/iamcino/Yeager/compare/v1.11.1...v1.12.0
 [1.11.1]: https://github.com/iamcino/Yeager/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/iamcino/Yeager/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/iamcino/Yeager/compare/v1.9.1...v1.10.0

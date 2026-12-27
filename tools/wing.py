@@ -26,7 +26,7 @@ from scipy.cluster.vq import kmeans2
 from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parent.parent
-RELEASE = "wool"
+RELEASE = "lacquer"
 
 N = 1024  # working size for the 512 unit logo space
 K = N / 512
