@@ -16,7 +16,7 @@ rustls-native-certs = "0.8.5"
 webpki-roots = "1.0.12"
 futures-util = { version = "0.3.34", default-features = false }
 lru = "0.19.2"
-tokio = { version = "1.55.0", features = ["rt-multi-thread", "net", "time", "sync", "macros"] }
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "net", "time", "sync", "macros"] }
 # The one hickory brings, for its HTTP/3.
 quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 
