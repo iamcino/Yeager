@@ -35,6 +35,8 @@ là sứ (bỏ tham số này). Dùng `glass`, `paper`, `ink`, `cinder`, `classi
 `--film X,Y` bấm vào điểm đó và lưu các khung hình tiếp theo,
 `--hover X,Y` để con trỏ đứng ở đó.
 
+Bốn ảnh `classic-*` của README là `home` với `--material classic`, đổi tên.
+
 `tools/wing.py` vẽ chiếc cánh theo từng chất liệu, cho app và làm icon của file
 exe cùng các shortcut (cần numpy, scipy và Pillow). `RELEASE` trong đó là icon
 của bản phát hành kế tiếp.

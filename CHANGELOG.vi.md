@@ -8,6 +8,8 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-29
+
 ### Thêm mới
 - Giao diện mới **Classic**: nền phẳng, một màu nhấn do bạn chọn, có sáng và tối. Trạng thái và công tắc luôn ở bên trái, các dịch vụ ở bên phải. Chọn ở Cài đặt > Giao diện. Classic có icon riêng và giữ nguyên qua các mùa.
 - Trong Classic, bản mới hiện thành một nút ở mọi trang. Bấm một lần là tải và cài luôn.
@@ -580,7 +582,8 @@ Bản phát hành công khai đầu tiên.
 ### Fixed
 - Nút "Khôi phục mặc định Windows" ở trang TCP.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.13.0...HEAD
+[1.13.0]: https://github.com/iamcino/Yeager/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/iamcino/Yeager/compare/v1.11.1...v1.12.0
 [1.11.1]: https://github.com/iamcino/Yeager/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/iamcino/Yeager/compare/v1.10.0...v1.11.0

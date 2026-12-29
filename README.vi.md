@@ -57,6 +57,10 @@ Không muốn cài? File `portable-x64.zip` ở [trang phát hành](https://gith
 </tr>
 </table>
 
+Thích gọn gàng hơn? **Classic** không có cảnh vật: một công tắc, bốn dịch vụ, một màu nhấn. Chọn ở Cài đặt > Giao diện.
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/classic-dark-vi.png"><img src="assets/screenshots/classic-light-vi.png" width="760" alt="Yeager với giao diện Classic: trạng thái, công tắc và bảy ngày gần nhất ở bên trái, các dịch vụ ở bên phải"></picture></p>
+
 Ảnh được vẽ từ chính giao diện của ứng dụng, với dữ liệu mẫu.
 
 ## Yêu cầu

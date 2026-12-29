@@ -57,6 +57,10 @@ Prefer not to install? The `portable-x64.zip` on the [release page](https://gith
 </tr>
 </table>
 
+Prefer it plain? **Classic** has no scenery: one switch, four services, one accent color. Pick it under Settings > Appearance.
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/classic-dark-en.png"><img src="assets/screenshots/classic-light-en.png" width="760" alt="Yeager in the Classic look: the state, the switch and seven days on the left, the services on the right"></picture></p>
+
 The pictures are drawn from the app's own interface, with sample data.
 
 ## Requirements

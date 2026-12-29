@@ -35,6 +35,8 @@ porcelain (leave it out) the rest of the year. `glass`, `paper`, `ink`,
 `cinder` and `classic` work too, and `--film X,Y` presses there and saves the frames of what follows,
 `--hover X,Y` rests the pointer there.
 
+The README's four `classic-*` pictures are `home` with `--material classic`, renamed.
+
 `tools/wing.py` paints the wing in each material, for the app and as the icon of
 the exe and its shortcuts (needs numpy, scipy and Pillow). `RELEASE` in it is the
 icon the next release carries. `tools/route_map.py` draws the town on Home,

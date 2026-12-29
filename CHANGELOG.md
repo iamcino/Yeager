@@ -8,6 +8,8 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-29
+
 ### Added
 - A new look, **Classic**: plain sheets, one accent color of your choice, light and dark. The state and the switch stay on the left, the services on the right. Pick it under Settings > Appearance. It has its own icon, and it stays through the seasons.
 - In Classic a new version shows as a button on every page. One press downloads and installs it.
@@ -580,7 +582,8 @@ First public release.
 ### Fixed
 - "Restore Windows defaults" on the TCP page.
 
-[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/iamcino/Yeager/compare/v1.13.0...HEAD
+[1.13.0]: https://github.com/iamcino/Yeager/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/iamcino/Yeager/compare/v1.11.1...v1.12.0
 [1.11.1]: https://github.com/iamcino/Yeager/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/iamcino/Yeager/compare/v1.10.0...v1.11.0
