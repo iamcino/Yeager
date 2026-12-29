@@ -1,12 +1,12 @@
 // The few parts of Yeager's pages the kit does not have, or has with a choice
 // to make. The rest comes from Cino UI and is made of the material by itself.
 
-import { Theme, Material, BadgeTone, GroupBox as KitGroup } from "@cino-ui";
+import { Theme, Lang, Material, MaterialPart, MaterialSurface, MaterialRule, MaterialChoice, Motion, FocusRing, InputModality, BadgeTone, GroupBox as KitGroup } from "@cino-ui";
 
 // A titled group of rows. The sheet it lies on is a card already, and a card in
 // a card doubles every edge; only ink, whose sheet is bare, needs a wash here.
 export component GroupBox inherits KitGroup {
-    framed: Material.ink-kind;
+    framed: Material.ink-kind || Theme.classic;
 }
 
 // A state in a word or two. The dot carries the colour, the word the meaning.
@@ -37,6 +37,80 @@ export component Tag {
             font-size: Theme.fs-sub;
             font-weight: 500;
             vertical-alignment: center;
+        }
+    }
+}
+
+// The looks, as many side by side as their names have room for: the kit's
+// MaterialPicker holds one row, and seven do not fit in Yeager's sheet.
+export component LookPicker inherits Rectangle {
+    in property <[MaterialChoice]> choices;
+    in property <int> current;
+    callback selected(int);
+    property <length> least: 76px * (Theme.fs-body / 14px);
+    property <int> columns: clamp(floor(root.width / root.least), 1, root.choices.length);
+    // Two rows are shared out evenly, 4 and 3 and not 5 and 2.
+    property <int> rows: ceil(root.choices.length / root.columns);
+    property <int> across: ceil(root.choices.length / root.rows);
+    property <length> cell: min(root.width / root.across, 1.25 * root.least);
+    property <length> tall: 84px + Theme.line-grow;
+    height: root.rows * root.tall;
+    accessible-role: radio-group;
+    accessible-label: Lang.t("Kiểu giao diện", "Look");
+    function go(i: int) {
+        InputModality.tab();
+        if (i >= 0 && i < root.choices.length && i != root.current) { root.selected(i); }
+    }
+    fs := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow) { root.go(root.current - 1); return accept; }
+            if (event.text == Key.RightArrow) { root.go(root.current + 1); return accept; }
+            if (event.text == Key.UpArrow) { root.go(root.current - (root.rows > 1 ? root.across : 1)); return accept; }
+            if (event.text == Key.DownArrow) { root.go(root.current + (root.rows > 1 ? root.across : 1)); return accept; }
+            reject
+        }
+        focus-gained(reason) => {
+            if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+        }
+    }
+    for c[i] in root.choices: Rectangle {
+        property <bool> on: i == root.current;
+        x: (root.width - root.across * root.cell) / 2 + mod(i, root.across) * root.cell + 2px;
+        y: floor(i / root.across) * root.tall + 2px;
+        width: root.cell - 4px;
+        height: root.tall - 4px;
+        accessible-role: radio-button;
+        accessible-label: c.name;
+        accessible-checkable: true;
+        accessible-checked: self.on;
+        accessible-action-default => { root.selected(i); }
+        if self.on && !Material.ink-kind: MaterialSurface { width: 100%; height: 100%; part: MaterialPart.well; seed: 8; }
+        if self.on && Material.ink-kind: MaterialRule { x: 14px; y: parent.height - 6px; width: parent.width - 28px; seed: 6; }
+        if !self.on && touch.has-hover: Rectangle { background: Material.hover; border-radius: Material.r-small; }
+        Image {
+            x: (parent.width - self.width) / 2;
+            y: 6px;
+            width: 44px;
+            height: 44px;
+            source: c.art;
+        }
+        Text {
+            y: 54px;
+            width: 100%;
+            text: c.name;
+            horizontal-alignment: center;
+            font-size: Theme.fs-sub;
+            font-weight: parent.on ? 600 : 400;
+            color: parent.on ? Material.ink : Material.ink2;
+        }
+        FocusRing { focused: fs.has-focus && InputModality.keyboard && parent.on; radius: Material.r-small; width: 100%; height: 100%; }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                InputModality.pointer();
+                fs.focus();
+                if (i != root.current) { root.selected(i); }
+            }
         }
     }
 }

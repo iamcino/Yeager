@@ -4,23 +4,32 @@
 // the way into its settings. The pictures come from tools/wing.py and
 // tools/route_map.py.
 
-import { Theme, Lang, IconData, Material, Motion, Curves, FocusRing, InputModality, Drops, DropSpot } from "@cino-ui";
+import { Theme, Lang, IconData, Material, Motion, Curves, FocusRing, InputModality, Drops, DropSpot, MaterialChoice } from "@cino-ui";
 
 export global Art {
     // A circle with a bar, on the 20-unit grid of the kit's Fluent icons.
     out property <IconData> block: { glyph: "M10 2A8 8 0 1 1 10 18A8 8 0 0 1 10 2ZM14.58 4.71A7 7 0 0 0 4.71 14.58ZM5.42 15.29A7 7 0 0 0 15.29 5.42Z" };
     // Rust recolours the lit coal for the flame that was picked, see `look::burn`.
-    out property <int> at: clamp(Material.kind, 0, 6);
-    in-out property <[image]> wings-dark: [@image-url("wing/porcelain-dark.png"), @image-url("wing/glass-dark.png"), @image-url("wing/paper-dark.png"), @image-url("wing/ink-dark.png"), @image-url("wing/wool-dark.png"), @image-url("wing/lacquer-dark.png"), @image-url("wing/cinder-dark.png")];
-    in-out property <[image]> wings-light: [@image-url("wing/porcelain-light.png"), @image-url("wing/glass-light.png"), @image-url("wing/paper-light.png"), @image-url("wing/ink-light.png"), @image-url("wing/wool-light.png"), @image-url("wing/lacquer-light.png"), @image-url("wing/cinder-light.png")];
+    // 7 is Classic, which is no material and wears a tile of its own.
+    out property <int> at: Theme.classic ? 7 : clamp(Material.kind, 0, 6);
+    // The looks to choose from; the season on offer, if any, comes last.
+    out property <string> name: Theme.classic ? "Classic" : Material.kind == 6 ? Material.cinder-name : Material.kind > 3 ? Material.season-name : Material.names[clamp(Material.kind, 0, 3)];
+    out property <[MaterialChoice]> lasting: [{ name: Material.names[0], art: root.wings[0] }, { name: Material.names[1], art: root.wings[1] }, { name: Material.names[2], art: root.wings[2] }, { name: Material.names[3], art: root.wings[3] }, { name: Material.cinder-name, art: root.wings[6] }, { name: "Classic", art: root.wings[7] }];
+    public pure function looks(season: int) -> [MaterialChoice] {
+        season > 3 ? [root.lasting[0], root.lasting[1], root.lasting[2], root.lasting[3], root.lasting[4], root.lasting[5], { name: Material.season-name, art: root.wings[season] }] : root.lasting
+    }
+    out property <int> place: root.at == 7 ? 5 : root.at == 6 ? 4 : root.at > 3 ? 6 : root.at;
+    public pure function look(place: int, season: int) -> int { place == 6 ? season : [0, 1, 2, 3, 6, 7][place] }
+    in-out property <[image]> wings-dark: [@image-url("wing/porcelain-dark.png"), @image-url("wing/glass-dark.png"), @image-url("wing/paper-dark.png"), @image-url("wing/ink-dark.png"), @image-url("wing/wool-dark.png"), @image-url("wing/lacquer-dark.png"), @image-url("wing/cinder-dark.png"), @image-url("wing/classic-dark.png")];
+    in-out property <[image]> wings-light: [@image-url("wing/porcelain-light.png"), @image-url("wing/glass-light.png"), @image-url("wing/paper-light.png"), @image-url("wing/ink-light.png"), @image-url("wing/wool-light.png"), @image-url("wing/lacquer-light.png"), @image-url("wing/cinder-light.png"), @image-url("wing/classic-light.png")];
     // Under a contrast theme its own background decides, not the light/dark choice.
     out property <bool> dark: Theme.high-contrast ? Theme.window-bg.to-hsv().value < 0.5 : Theme.dark;
     out property <[image]> wings: Art.dark ? root.wings-dark : root.wings-light;
     out property <[image]> resting: Art.dark
-        ? [@image-url("wing/porcelain-dark-off.png"), @image-url("wing/glass-dark-off.png"), @image-url("wing/paper-dark-off.png"), @image-url("wing/ink-dark-off.png"), @image-url("wing/wool-dark-off.png"), @image-url("wing/lacquer-dark-off.png"), @image-url("wing/cinder-dark-off.png")]
-        : [@image-url("wing/porcelain-light-off.png"), @image-url("wing/glass-light-off.png"), @image-url("wing/paper-light-off.png"), @image-url("wing/ink-light-off.png"), @image-url("wing/wool-light-off.png"), @image-url("wing/lacquer-light-off.png"), @image-url("wing/cinder-light-off.png")];
-    in-out property <[image]> small-wings-dark: [@image-url("wing/porcelain-dark-24.png"), @image-url("wing/glass-dark-24.png"), @image-url("wing/paper-dark-24.png"), @image-url("wing/ink-dark-24.png"), @image-url("wing/wool-dark-24.png"), @image-url("wing/lacquer-dark-24.png"), @image-url("wing/cinder-dark-24.png")];
-    in-out property <[image]> small-wings-light: [@image-url("wing/porcelain-light-24.png"), @image-url("wing/glass-light-24.png"), @image-url("wing/paper-light-24.png"), @image-url("wing/ink-light-24.png"), @image-url("wing/wool-light-24.png"), @image-url("wing/lacquer-light-24.png"), @image-url("wing/cinder-light-24.png")];
+        ? [@image-url("wing/porcelain-dark-off.png"), @image-url("wing/glass-dark-off.png"), @image-url("wing/paper-dark-off.png"), @image-url("wing/ink-dark-off.png"), @image-url("wing/wool-dark-off.png"), @image-url("wing/lacquer-dark-off.png"), @image-url("wing/cinder-dark-off.png"), @image-url("wing/classic-dark-off.png")]
+        : [@image-url("wing/porcelain-light-off.png"), @image-url("wing/glass-light-off.png"), @image-url("wing/paper-light-off.png"), @image-url("wing/ink-light-off.png"), @image-url("wing/wool-light-off.png"), @image-url("wing/lacquer-light-off.png"), @image-url("wing/cinder-light-off.png"), @image-url("wing/classic-light-off.png")];
+    in-out property <[image]> small-wings-dark: [@image-url("wing/porcelain-dark-24.png"), @image-url("wing/glass-dark-24.png"), @image-url("wing/paper-dark-24.png"), @image-url("wing/ink-dark-24.png"), @image-url("wing/wool-dark-24.png"), @image-url("wing/lacquer-dark-24.png"), @image-url("wing/cinder-dark-24.png"), @image-url("wing/classic-dark-24.png")];
+    in-out property <[image]> small-wings-light: [@image-url("wing/porcelain-light-24.png"), @image-url("wing/glass-light-24.png"), @image-url("wing/paper-light-24.png"), @image-url("wing/ink-light-24.png"), @image-url("wing/wool-light-24.png"), @image-url("wing/lacquer-light-24.png"), @image-url("wing/cinder-light-24.png"), @image-url("wing/classic-light-24.png")];
     out property <[image]> small-wings: Art.dark ? root.small-wings-dark : root.small-wings-light;
 }
 

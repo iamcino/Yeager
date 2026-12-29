@@ -83,6 +83,10 @@ yeager/
   chính cánh đó. File exe chứa một icon cho mỗi chất liệu: icon
   của chính nó là icon của bản phát hành, còn `shortcuts.rs` cho shortcut ở
   Desktop, Start menu và thanh tác vụ dùng icon của chất liệu đang chọn.
+- **Classic** (`ui/classic.slint`, `ui/classic-parts.slint`): giao diện không có chất
+  liệu, là `look::CLASSIC` trong `Config` và `Theme.classic` của kit. Trang đầu là của
+  riêng nó (`ClassicState`, `ClassicServices`); các trang khác dùng chung, chỉ lựa chọn
+  chính của mỗi trang (`ui/signs.slint`) đổi thành hàng hoặc thanh trượt.
 - **Bố cục**: cửa sổ là con đường kết nối đi qua (`RouteMap`), mỗi vật trên đường
   là lối vào cài đặt của nó. Bản đồ trượt để vật đang mở đứng cạnh tờ cài đặt.
   `road.rs` vẽ các file SVG một lần cho mỗi chất liệu và tỉ lệ màn hình, vì Slint

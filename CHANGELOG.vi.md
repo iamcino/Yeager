@@ -8,7 +8,12 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thêm mới
+- Giao diện mới **Classic**: nền phẳng, một màu nhấn do bạn chọn, có sáng và tối. Trạng thái và công tắc luôn ở bên trái, các dịch vụ ở bên phải. Chọn ở Cài đặt > Giao diện. Classic có icon riêng và giữ nguyên qua các mùa.
+- Trong Classic, bản mới hiện thành một nút ở mọi trang. Bấm một lần là tải và cài luôn.
+
 ### Thay đổi
+- Máy dùng driver đồ họa Intel đời cũ sẽ vẽ cửa sổ bằng CPU, vì driver đó có thể làm hình bị ép về một bên.
 - Trang đầu tiên sau khi máy thức dậy hoặc đổi Wi-Fi mở nhanh hơn: Yeager không còn chờ một kết nối DNS đã chết.
 - Engine tự bật lại nếu bị dừng vì lỗi.
 - Danh sách chặn quảng cáo không tải được lúc mất mạng sẽ được tải lại ngay khi có mạng, không phải chờ một giờ.

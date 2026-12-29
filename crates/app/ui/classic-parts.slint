@@ -1,0 +1,144 @@
+// What the pages choose with in Classic: rows in one group, the chosen one
+// ticked, and a slider where the choice is a matter of more or less.
+
+import { Theme, Lang, Fluent, Icon, IconData, IconTile, FocusRing, InputModality, Motion, Slider, GroupBox } from "@cino-ui";
+
+export component PickRow {
+    in property <string> name;
+    in property <string> note;
+    in property <string> value;
+    in property <bool> on;
+    in property <bool> first;
+    in property <bool> focused;
+    in property <bool> enabled: true;
+    // A brand's mark, or a glyph where there is none; neither takes no room.
+    in property <image> logo;
+    in property <bool> marked;
+    in property <IconData> glyph;
+    callback picked();
+    property <length> inset: root.marked ? 50px : 14px;
+    min-height: max(44px, words.preferred-height + 10px);
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-enabled: root.enabled;
+    accessible-label: root.name;
+    accessible-description: root.note + (root.value == "" ? "" : ". " + root.value);
+    accessible-action-default => { if (root.enabled) { root.picked(); } }
+    Rectangle {
+        border-radius: 6px;
+        background: Theme.label.with-alpha(!root.enabled ? 0 : touch.pressed ? 0.1 : touch.has-hover ? 0.05 : 0);
+        animate background { duration: Motion.fast; }
+    }
+    if !root.first: Rectangle { x: root.inset; y: 0px; width: parent.width - root.inset; height: 1px; background: Theme.separator; }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        if root.marked: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                if root.logo.width > 0: Image { width: 20px; height: 20px; image-fit: contain; source: root.logo; }
+                if root.logo.width == 0: IconTile { icon: root.glyph; tone: #6b6f7c; size: 24px; }
+            }
+        }
+        words := VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text { text: root.name; color: root.enabled ? Theme.label : Theme.label2; font-size: Theme.fs-body; font-weight: root.on ? 600 : 500; overflow: elide; min-width: 0px; }
+            Text { text: root.note; color: Theme.label2; font-size: Theme.fs-sub; overflow: elide; min-width: 0px; }
+        }
+        if root.value != "": Text { text: root.value; color: Theme.label2; font-size: Theme.fs-body; vertical-alignment: center; }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                if root.on: Icon { width: 16px; height: 16px; icon: Fluent.checkmark-filled; color: root.enabled ? Theme.accent-mark : Theme.label2; }
+            }
+        }
+    }
+    FocusRing { focused: root.focused; radius: 9px; x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; }
+    touch := TouchArea {
+        enabled: root.enabled;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { InputModality.pointer(); }
+        }
+        clicked => { root.picked(); }
+    }
+}
+
+// The rows of one choice: a single Tab stop, arrows move the choice.
+export component PickGroup {
+    in property <string> label;
+    in property <int> count;
+    in property <int> current;
+    in property <bool> enabled: true;
+    callback chosen(int);
+    out property <bool> ringed: fs.has-focus && InputModality.keyboard;
+    public function take-focus() { fs.focus(); }
+    function go(i: int) {
+        InputModality.tab();
+        if (root.enabled && i >= 0 && i < root.count && i != root.current) { root.chosen(i); }
+    }
+    accessible-role: radio-group;
+    accessible-label: root.label;
+    fs := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow || event.text == Key.UpArrow) { root.go(root.current - 1); return accept; }
+            if (event.text == Key.RightArrow || event.text == Key.DownArrow) { root.go(root.current + 1); return accept; }
+            if (event.text == Key.Space || event.text == Key.Return) { root.go(max(root.current, 0)); return accept; }
+            reject
+        }
+        focus-gained(reason) => {
+            if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+        }
+    }
+    GroupBox {
+        width: root.width;
+        VerticalLayout { @children }
+    }
+}
+
+export component LevelSlider {
+    in property <string> label;
+    in property <[string]> names;
+    in property <int> current;
+    callback selected(int);
+    property <int> steps: root.names.length - 1;
+    GroupBox {
+        VerticalLayout {
+            padding: 10px;
+            padding-bottom: 8px;
+            spacing: 6px;
+            bar := Slider {
+                width: root.width - 28px;
+                accessible-label: root.label + ", " + root.names[root.current];
+                minimum: 0;
+                maximum: root.steps;
+                step: 1;
+                value: root.current;
+                changed(v) => {
+                    let i = round(v);
+                    self.value = i;
+                    if (i != root.current) { root.selected(i); }
+                }
+            }
+            Rectangle {
+                height: Theme.fs-sub * 1.5;
+                for name[i] in root.names: Text {
+                    // Under its stop, but never past the edge of the group.
+                    x: clamp(11px + (parent.width - 22px) * i / root.steps - self.width / 2, 0px, parent.width - self.width);
+                    text: name;
+                    font-size: Theme.fs-sub;
+                    font-weight: i == root.current ? 600 : 400;
+                    color: i == root.current ? Theme.label : Theme.label2;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+}

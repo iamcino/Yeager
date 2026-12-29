@@ -37,7 +37,7 @@ pub use app::run;
 #[cfg(windows)]
 mod app {
     use super::Job;
-    use crate::{AppearanceEvents, ContrastColors, Lang, Material, RouteArt, SetupState, SetupWindow, Theme, WindowFrame};
+    use crate::{AppearanceEvents, Art, ContrastColors, Lang, Material, RouteArt, SetupState, SetupWindow, Theme, WindowFrame};
     use crate::{look, platform, road, shortcuts, updater};
     use common::lang::tr;
     use erwin::config;
@@ -370,7 +370,8 @@ mod app {
         if season != 0 {
             ui.global::<Material>().set_season(season);
         }
-        ui.global::<Material>().set_kind(kind);
+        look::wear(&ui.global::<Theme>(), &ui.global::<Material>(), kind);
+        ui.set_classic_accent(i32::from(cfg.classic_accent.min(4)));
         let update = !job.remove && installed().is_some();
         ui.set_keeps(update);
         // Settings kept from an earlier install answer for their owner.
@@ -385,7 +386,7 @@ mod app {
             let w = ui.as_weak();
             ui.on_pick(move |picked| {
                 if let Some(ui) = w.upgrade() {
-                    ui.global::<Material>().set_kind(picked);
+                    look::wear(&ui.global::<Theme>(), &ui.global::<Material>(), picked);
                 }
             });
         }
@@ -415,7 +416,7 @@ mod app {
                         ui.set_state(if job.remove { SetupState::Removing } else { SetupState::Working });
                         let wishes = Wishes {
                             // An update asks for neither: these are Yeager's own settings.
-                            first: (!job.remove && !update).then(|| (ui.global::<Material>().get_kind(), ui.get_start_with_windows())),
+                            first: (!job.remove && !update).then(|| (ui.global::<Art>().get_at(), ui.get_start_with_windows())),
                             season,
                             delete_settings: ui.get_remove_data(),
                         };

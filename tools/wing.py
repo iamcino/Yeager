@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paints Yeager's wing in each of Cino UI's materials: for the app's window,
+"""Paints Yeager's wing in each of Cino UI's materials and for Classic: for the app's window,
 taskbar button and tray, and as the icon of the exe and its shortcuts.
 
     python3 tools/wing.py [material ...]
@@ -367,11 +367,13 @@ FLAT = {  # up to 24px: three feathers, flat, from light to dark
     "porcelain": ("#2f6fe0", "#1f55c0", "#143f96"), "glass": ("#16bfee", "#1f8dff", "#3a55ff"),
     "paper": ("#e4542a", "#c23a1a", "#93260f"), "ink": ("#101114", "#101114", "#5d5f66"), "wool": ("#d5352b", "#2c7d57", "#b4231b"),
     "lacquer": ("#b5251a", "#b07614", "#7c1c10"), "cinder": ("#b8380a", "#cf4c10", "#9c2f0a"),
+    "classic": ("#2a74f5", "#1f5fd6", "#1a4cb0"),
 }
 FLAT_DARK = {
     "porcelain": ("#7fadff", "#5c93f5", "#3f77dd"), "glass": ("#5fe2ff", "#4bb2ff", "#6d86ff"),
     "paper": ("#ffc27d", "#f09a55", "#d67a3b"), "ink": ("#f2f2f4", "#f2f2f4", "#a2a4ab"), "wool": ("#ff7468", "#6fcf9f", "#e0574b"),
     "lacquer": ("#f6c463", "#ff7a5e", "#e0a03a"), "cinder": ("#ffb765", "#f0802a", "#e2621a"),
+    "classic": ("#e4eeff", "#a9c8ff", "#6fa0fb"),
 }
 
 # The icons of the exe and the shortcuts lie on any wallpaper or taskbar.
@@ -379,6 +381,7 @@ FLAT_ICON = {
     "porcelain": ("#4a82e8", "#3f77dd", "#2f66d0"), "glass": ("#16a5dc", "#1f8dff", "#5a6cff"),
     "paper": ("#e4542a", "#d1461f", "#bd3c1a"), "ink": FLAT["ink"], "wool": ("#dd4238", "#2f8a60", "#cf3a30"),
     "lacquer": ("#d23a26", "#c98d24", "#c2331f"), "cinder": ("#ee7a26", "#d9560f", "#c0400c"),
+    "classic": ("#4a86f0", "#2f74ea", "#2767dc"),
 }
 
 def small(kind, colours, px):
@@ -397,7 +400,34 @@ def small(kind, colours, px):
     return cv
 
 
-MAKE = dict(porcelain=porcelain, glass=glass, paper=paper, ink=ink, wool=wool, lacquer=lacquer, cinder=cinder)
+def classic(dark):
+    """`assets/classic/yeager.svg`: the wing on a tile of graphite. The same in
+    light and dark, and it fills the picture, so it needs no `crop`."""
+    cv = Canvas()
+    down = Y / 512
+    # A corner that runs into the sides, as the file has it.
+    d = np.maximum(np.maximum(np.abs(X - 256), np.abs(Y - 256)) - 90, 0)
+    ax, ay = np.maximum(np.abs(X - 256) - 90, 0) / 150, np.maximum(np.abs(Y - 256) - 90, 0) / 150
+    away = (1 - (ax**5 + ay**5) ** .2) * 150
+    tile = np.clip(away * K + .5, 0, 1) * (d < 151)
+    cv.over(mix(hexc("#3a404c"), hexc("#14171d"), down), tile)
+    # The wing, a little smaller and in the middle.
+    whole = np.clip(sum(feathers(0)), 0, 1)
+    k = .86
+    at = [(Y - 256) / k + 249, (X - 256) / k + 259]
+    wing = nd.map_coordinates(whole, [a * K for a in at], order=1)
+    shade = nd.gaussian_filter(nd.shift(wing, (6 * K, 0), order=1), 7 * K)
+    cv.over(hexc("#000000"), shade * .26 * tile)
+    t = np.clip(((at[1] - 110) * 330 + (at[0] - 430) * -340) / (330**2 + 340**2), 0, 1)
+    blue = np.where((t < .55)[..., None], mix(hexc("#2a74f5"), hexc("#8db8ff"), t / .55), mix(hexc("#8db8ff"), hexc("#ffffff"), (t - .55) / .45))
+    cv.over(blue, wing * tile)
+    rim = np.where(down < .45, .42 + (.06 - .42) * down / .45, .06 + .04 * (down - .45) / .55)
+    cv.over(hexc("#ffffff"), rim * tile * np.clip(6 - away + .5, 0, 1))
+    cv.over(hexc("#000000"), .28 * tile * np.clip(1.5 - away + .5, 0, 1))
+    return cv
+
+
+MAKE = dict(porcelain=porcelain, glass=glass, paper=paper, ink=ink, wool=wool, lacquer=lacquer, cinder=cinder, classic=classic)
 
 
 # The greys of the resting wing: its darkest and its lightest tone.
@@ -405,6 +435,7 @@ REST = {
     ("paper", False): ((168, 150, 128), (222, 208, 186)), ("paper", True): ((92, 72, 54), (150, 126, 100)),
     ("wool", False): ((150, 164, 158), (216, 224, 218)), ("wool", True): ((66, 92, 84), (128, 152, 143)),
     ("lacquer", False): ((160, 142, 126), (226, 214, 194)), ("lacquer", True): ((88, 62, 48), (152, 126, 102)),
+    ("classic", False): ((109, 110, 116), (236, 236, 239)), ("classic", True): ((109, 110, 116), (236, 236, 239)),
     ("ink", False): ((160, 160, 164), (212, 212, 215)), ("ink", True): ((66, 66, 72), (120, 120, 128)),
     ("", False): ((150, 158, 172), (214, 219, 228)), ("", True): ((70, 78, 94), (126, 135, 152)),
 }
@@ -455,9 +486,10 @@ def palette(im, colours):
 
 def icon(kind):
     """Every size Windows asks for, as (size, picture)."""
-    cv = faded(MAKE[kind](False)) if kind != "ink" else edged(ink(False), 9)
-    sizes = [(px, cv.out(px)) for px in (32, 40, 48, 64)]
-    sizes.append((256, palette(cv.out(256), 256).convert("RGBA")))
+    cv = edged(ink(False), 9) if kind == "ink" else classic(False) if kind == "classic" else faded(MAKE[kind](False))
+    whole = {"crop": (0, 0, 512)} if kind == "classic" else {}
+    sizes = [(px, cv.out(px, **whole)) for px in (32, 40, 48, 64)]
+    sizes.append((256, palette(cv.out(256, **whole), 256).convert("RGBA")))
     for px in (24, 20, 16):
         flat = small(kind, FLAT_ICON, px)
         sizes.insert(0, (px, (edged(flat, 424 / px) if kind == "ink" else flat).out(px)))
@@ -476,7 +508,7 @@ def paint(job):
             palette(big, 256).save(ROOT / "assets/icons/yeager.png", optimize=True)
         return
     name = "dark" if dark else "light"
-    wing = faded(MAKE[kind](dark)).out(192)
+    wing = classic(dark).out(192, (0, 0, 512)) if kind == "classic" else faded(MAKE[kind](dark)).out(192)
     palette(wing, 256).save(out / f"{kind}-{name}.png", optimize=True)
     cold = faded(cinder(dark, False)).out(192) if kind == "cinder" else resting(wing, kind, dark)
     palette(cold, 64).save(out / f"{kind}-{name}-off.png", optimize=True)

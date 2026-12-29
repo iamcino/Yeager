@@ -102,6 +102,8 @@ Trình duyệt bật "DNS bảo mật" riêng sẽ đi vòng qua Yeager. Hãy t�
 | **Mực** | Nét cọ hiện dần, giọt mực loang ra |
 | **Cinder** | Than ấm lên ở chỗ con trỏ dừng rồi tự nguội. Chọn được một trong năm màu lửa |
 
+**Classic** là giao diện phẳng bên cạnh các chất liệu: không có cảnh vật, trạng thái và công tắc ở bên trái, các dịch vụ ở bên phải, một màu nhấn do bạn chọn. Khi có bản mới, trang nào cũng có nút cài ngay. Classic giữ nguyên qua các mùa.
+
 Từ ngày 1 tháng 12 đến 6 tháng 1 **Noel** bằng len là mặc định, và từ hai tuần trước mùng Một Tết đến một tuần sau đó là **Tết** bằng sơn mài. Tết 2027 đến sớm cùng bản 1.12.0 và ở lại tới hết 13 tháng 2. Bạn đổi sang chất liệu khác lúc nào cũng được. Hết mùa, cửa sổ trở về chất liệu bạn đã chọn, hoặc Sứ nếu chưa chọn.
 
-Icon Yeager ở khay, trên thanh tác vụ, ngoài Desktop và trong Start menu đổi theo chất liệu. Chế độ sáng tối và ngôn ngữ có thể để **Tự động** để đổi theo Windows. **Mật độ gọn** cho màn hình chứa được nhiều hơn. Khi Windows tắt hiệu ứng chuyển động, bật tương phản cao hay tắt trong suốt, Yeager làm theo.
+Icon Yeager ở khay, trên thanh tác vụ, ngoài Desktop và trong Start menu đổi theo giao diện. Chế độ sáng tối và ngôn ngữ có thể để **Tự động** để đổi theo Windows. **Mật độ gọn** cho màn hình chứa được nhiều hơn. Khi Windows tắt hiệu ứng chuyển động, bật tương phản cao hay tắt trong suốt, Yeager làm theo.

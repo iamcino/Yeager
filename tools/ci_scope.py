@@ -31,7 +31,7 @@ BUILT_ON = {
 EVERYTHING = re.compile(r"(Cargo\.(toml|lock)|rust-toolchain\.toml|\.cargo/.*|crates/icu-segmenter-data/.*"
                         r"|tools/(trim_icu_data|ci_scope)\.py|\.github/workflows/ci\.yml)")
 # Built into the program from outside its crate.
-EMBEDDED = {"LICENSE": "app", "THIRD-PARTY-NOTICES.md": "app", "licenses/": "app", "assets/icons/": "app", "assets/dns/": "app", "assets/links/": "app", "docs/signing/": "app", "assets/engine/": "levi"}
+EMBEDDED = {"LICENSE": "app", "THIRD-PARTY-NOTICES.md": "app", "licenses/": "app", "assets/icons/": "app", "assets/classic/": "app", "assets/dns/": "app", "assets/links/": "app", "docs/signing/": "app", "assets/engine/": "levi"}
 # Never compiled. The scripts in tools/ have their own tests, which always run.
 INERT = re.compile(r"(.*\.md|docs/.*|assets/(screenshots|logo)/.*|tools/.*|build\.py"
                    r"|\.git(ignore|hooks/.*|lab-ci\.yml)|\.github/.*)")

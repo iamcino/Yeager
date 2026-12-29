@@ -2,7 +2,7 @@
 //! page: every screen in light/dark x vi/en, drawn by Slint's software
 //! renderer through `cino_ui::render` (no window, no display, runs on Linux).
 //!
-//! `yeager-shots <dir> [--hover X,Y] [--screens dns,home] [--material porcelain|glass|paper|ink|wool|lacquer|cinder]
+//! `yeager-shots <dir> [--hover X,Y] [--screens dns,home] [--material porcelain|glass|paper|ink|wool|lacquer|cinder|classic]
 //!  [--size 920x640] [--scale 1.5]` writes
 //! `<screen>-<light|dark>-<vi|en>.png` plus a `<png>.json` sidecar each.
 //! Cinder by default: with no wallpaper behind it, Liquid Glass renders on
@@ -46,7 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .unwrap_or_else(|| "shots".into()),
     );
     let screens = arg(&args, "--screens").unwrap_or_else(|| "dns".into());
-    const MATERIALS: [&str; 7] = ["porcelain", "glass", "paper", "ink", "wool", "lacquer", "cinder"];
+    const MATERIALS: [&str; 8] = ["porcelain", "glass", "paper", "ink", "wool", "lacquer", "cinder", "classic"];
     let material = arg(&args, "--material")
         .and_then(|m| MATERIALS.iter().position(|n| *n == m))
         .unwrap_or(0) as i32;
@@ -91,7 +91,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // A still shows where things end: no snow caught halfway.
             ui.global::<Motion>()
                 .set_reduced(arg(&args, "--film").is_none());
-            ui.global::<Material>().set_kind(material);
+            ui.global::<Theme>().set_classic(material == 7);
+            
+            ui.global::<Material>().set_kind(material % 7);
             if material == 4 || material == 5 {
                 ui.set_season(material);
                 ui.global::<Material>().set_season(material);
@@ -190,7 +192,8 @@ fn setup(args: &[String], dir: &Path, v: cino_ui::render::Variant, material: i32
     cino_ui::bind_materials!(ui.global::<Material>());
     road::bind(&ui.global::<RouteArt>());
     ui.global::<Motion>().set_reduced(true);
-    ui.global::<Material>().set_kind(material);
+    ui.global::<Theme>().set_classic(material == 7);
+    ui.global::<Material>().set_kind(material % 7);
     if material == 4 || material == 5 {
         ui.set_season(material);
         ui.global::<Material>().set_season(material);

@@ -4,7 +4,7 @@
 //! (`DWMSBT_NONE`) except for glass, which gets the kit's `ClearGlass`
 //! ([`apply_backdrop`]).
 
-use crate::{MainWindow, Material, Theme, WindowFrame};
+use crate::{Art, MainWindow, Material, Theme, WindowFrame};
 use common::lang::tr;
 use common::t;
 use muda::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
@@ -206,7 +206,7 @@ fn refresh(ui: &MainWindow, st: &TrayState) {
     // once Windows took it: at logon the taskbar may not exist yet, and the
     // tray re-adds whatever icon it last accepted when the taskbar appears.
     let light = cino_ui::windows::taskbar_prefers_light();
-    let kind = ui.global::<Material>().get_kind();
+    let kind = ui.global::<Art>().get_at();
     let icon = (kind, now.active, now.update, light);
     let retry = st.icon_failed.get().is_none_or(|at| at.elapsed() >= Duration::from_secs(1));
     if *st.icon.borrow() != Some(icon) && retry {
@@ -305,7 +305,7 @@ fn backdrop_for(ui: &MainWindow) -> cino_ui::windows::BackdropMode {
     use cino_ui::windows::BackdropMode;
     let theme = ui.global::<Theme>();
     let frame = ui.get_frame();
-    let glass = ui.global::<Material>().get_kind() == crate::look::GLASS
+    let glass = ui.global::<Art>().get_at() == crate::look::GLASS
         && !theme.get_reduced_transparency()
         && !theme.get_high_contrast();
     if glass && (!frame.native || frame.smooth) { BackdropMode::ClearGlass } else { BackdropMode::None }

@@ -134,7 +134,7 @@ component Looks inherits Rectangle {
     accessible-role: radio-group;
     accessible-label: Lang.t("Chất liệu", "Material");
     name := Text {
-        x: 0px;
+        x: Theme.classic ? (parent.width - self.width) / 2 - 3px : 0px;
         y: 0px;
         text: root.choices[root.current].name;
         font-size: Theme.fs-sub;
@@ -229,7 +229,9 @@ export component SetupView inherits Rectangle {
         : root.said == SetupState.remove ? Lang.t("Gỡ", "Remove")
         : root.said == SetupState.removed ? Lang.t("Đóng", "Close") : "";
 
+    // Classic tells it without scenery; the road only counts the way.
     trip := Journey {
+        visible: !Theme.classic;
         // As Home places it, so that Yeager opens on the same picture.
         x: max(min(root.width - 880px, 40px), (root.width - 880px) * 0.5);
         y: max(min(root.height - 580px, 20px), (root.height - 580px) * 0.6, -10px) - 10px;
@@ -240,16 +242,25 @@ export component SetupView inherits Rectangle {
         keeps: root.keeps;
         pace: root.inside ? 420ms : 1600ms;
     }
-    VerticalLayout {
-        x: 28px;
-        y: 14px;
-        width: 205px * root.em;
+    if Theme.classic: Image {
+        x: (parent.width - self.width) / 2;
+        y: words.y - self.height - 18px;
+        width: 104px;
+        height: 104px;
+        source: @image-url("../../../assets/classic/yeager.svg");
+    }
+    words := VerticalLayout {
+        x: Theme.classic ? (parent.width - self.width) / 2 : 28px;
+        // The logo and the words stand in the middle together.
+        y: Theme.classic ? max(130px, (parent.height - self.height + 122px) / 2 - 24px) : 14px;
+        width: (Theme.classic ? 340px : 205px) * root.em;
         height: self.preferred-height;
         spacing: 6px;
         Text {
             text: root.title;
-            font-size: (self.text.character-count > 9 ? 28px : 40px) * root.em;
-            font-weight: 500;
+            horizontal-alignment: Theme.classic ? TextHorizontalAlignment.center : TextHorizontalAlignment.left;
+            font-size: (Theme.classic ? 24px : self.text.character-count > 9 ? 28px : 40px) * root.em;
+            font-weight: Theme.classic ? 600 : 500;
             letter-spacing: -0.03 * self.font-size;
             color: Material.ink;
             wrap: word-wrap;
@@ -259,22 +270,39 @@ export component SetupView inherits Rectangle {
         }
         if root.detail != "": Text {
             text: root.detail;
+            horizontal-alignment: Theme.classic ? TextHorizontalAlignment.center : TextHorizontalAlignment.left;
             font-size: Theme.fs-body;
             line-height-factor: Theme.lh-body;
             color: Material.ink2;
             wrap: word-wrap;
         }
-        if root.said == SetupState.start: Checkbox {
-            text: Lang.t("Chạy cùng Windows", "Start with Windows");
-            checked <=> root.option-on;
+        if Theme.classic && root.busy: VerticalLayout {
+            padding-top: 10px;
+            Rectangle {
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.separator;
+                clip: true;
+                Rectangle { x: 0px; width: parent.width * (root.state == SetupState.removing ? 1 - trip.way : trip.way); border-radius: 3px; background: Theme.accent-mark; }
+            }
         }
-        if root.said == SetupState.remove: Checkbox {
-            text: Lang.t("Xoá cả cài đặt", "Delete my settings too");
-            checked <=> root.remove-data;
+        if root.said == SetupState.start: HorizontalLayout {
+            alignment: Theme.classic ? LayoutAlignment.center : LayoutAlignment.start;
+            Checkbox {
+                text: Lang.t("Chạy cùng Windows", "Start with Windows");
+                checked <=> root.option-on;
+            }
+        }
+        if root.said == SetupState.remove: HorizontalLayout {
+            alignment: Theme.classic ? LayoutAlignment.center : LayoutAlignment.start;
+            Checkbox {
+                text: Lang.t("Xoá cả cài đặt", "Delete my settings too");
+                checked <=> root.remove-data;
+            }
         }
         if root.action != "": Rectangle { height: 2px; }
         if root.action != "": HorizontalLayout {
-            alignment: start;
+            alignment: Theme.classic ? LayoutAlignment.center : LayoutAlignment.start;
             spacing: 8px;
             PillButton {
                 text: root.action;
@@ -288,7 +316,7 @@ export component SetupView inherits Rectangle {
             }
         }
         if root.said == SetupState.start || root.said == SetupState.upgrade || (root.inside && root.said == SetupState.failed): HorizontalLayout {
-            alignment: start;
+            alignment: Theme.classic ? LayoutAlignment.center : LayoutAlignment.start;
             padding-top: 4px;
             spacing: 14px;
             LinkText {
@@ -310,7 +338,7 @@ export component SetupView inherits Rectangle {
     }
     // Which look Yeager opens with.
     if root.choices.length > 0 && root.said == SetupState.start: Looks {
-        x: 28px;
+        x: Theme.classic ? (parent.width - self.width) / 2 : 28px;
         y: parent.height - self.height - 14px;
         choices: root.choices;
         current: root.choice;
@@ -339,6 +367,9 @@ export component SetupWindow inherits Window {
     in-out property <bool> remove-data: false;
     // The material of the season on offer, 4 Christmas or 5 Tết, or 0.
     in property <int> season;
+    in property <int> classic-accent: 0;
+    property <color> dye: Theme.classic ? Theme.accents[root.classic-accent] : Material.fill;
+    changed dye => { Theme.accent = root.dye; }
     callback pick(int);
     callback go();
     // The code the program ends with.
@@ -352,7 +383,6 @@ export component SetupWindow inherits Window {
     callback read-notes();
     callback read-license();
     property <bool> busy: root.state == SetupState.working || root.state == SetupState.removing;
-    property <[MaterialChoice]> lasting: [{ name: Material.names[0], art: Art.wings[0] }, { name: Material.names[1], art: Art.wings[1] }, { name: Material.names[2], art: Art.wings[2] }, { name: Material.names[3], art: Art.wings[3] }, { name: Material.cinder-name, art: Art.wings[6] }];
 
     WindowShell {
         x: 0px;
@@ -360,8 +390,9 @@ export component SetupWindow inherits Window {
         width: root.width;
         height: root.height;
         frame: root.frame;
-        MaterialGround { width: 100%; height: 100%; foot: 0px; }
-        if Material.tet && Theme.dark: Rectangle { width: 100%; height: 100%; background: #0a0504.with-alpha(0.62); }
+        if !Theme.classic: MaterialGround { width: 100%; height: 100%; foot: 0px; }
+        if Theme.classic: Rectangle { background: Theme.window-bg; }
+        if Material.tet && Theme.dark && !Theme.classic: Rectangle { width: 100%; height: 100%; background: #0a0504.with-alpha(0.62); }
         FocusScope {
             y: root.frame.caption-height;
             width: parent.width;
@@ -382,9 +413,9 @@ export component SetupWindow inherits Window {
                 error: root.error;
                 option-on <=> root.start-with-windows;
                 remove-data <=> root.remove-data;
-                choices: root.season > 3 ? [root.lasting[0], root.lasting[1], root.lasting[2], root.lasting[3], root.lasting[4], { name: Material.season-name, art: Art.wings[root.season] }] : root.lasting;
-                choice: Material.kind == 6 ? 4 : Material.kind > 3 ? 5 : Material.kind;
-                chosen(i) => { root.pick(i == 5 ? root.season : i == 4 ? 6 : i); }
+                choices: Art.looks(root.season);
+                choice: Art.place;
+                chosen(i) => { root.pick(Art.look(i, root.season)); }
                 go => { root.go(); }
                 read-notes => { root.read-notes(); }
                 read-license => { root.read-license(); }
@@ -401,8 +432,8 @@ export component SetupWindow inherits Window {
             minimize => { root.minimize-window(); }
             drag => { root.drag-window(); }
         }
-        Wing { small: true; x: Theme.sp-6; y: (root.frame.caption-height - self.height) / 2; width: 20px; height: 20px; }
-        Text {
+        if !Theme.classic: Wing { small: true; x: Theme.sp-6; y: (root.frame.caption-height - self.height) / 2; width: 20px; height: 20px; }
+        if !Theme.classic: Text {
             x: Theme.sp-6 + 28px;
             y: 0px;
             height: root.frame.caption-height;

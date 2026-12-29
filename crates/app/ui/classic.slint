@@ -1,0 +1,301 @@
+// The Classic layout: one state on the left, the services behind it on the
+// right. A row opens its own page in the same place. No scenery: plain sheets,
+// hairlines and one accent.
+
+import { Theme, Lang, Fluent, Icon, IconData, IconTile, ClassicSwitch, FocusRing, InputModality, Motion, Page, ToggleRow, RowSeparator, GroupBox, UpdateButton, UpdateState } from "@cino-ui";
+import { DayStat } from "signs.slint";
+
+export global Classic {
+    // Width of the state pane.
+    out property <length> pane: 304px * min(1.25, Theme.text-scale);
+    out property <color> bar: Theme.high-contrast ? Theme.label2 : Theme.dark ? #5d5d66 : #b4b4be;
+}
+
+// The switch that is Yeager.
+component BigSwitch {
+    in property <bool> on;
+    callback flip();
+    width: 66px;
+    height: 36px;
+    accessible-role: switch;
+    accessible-label: "Yeager";
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.flip(); }
+    ClassicSwitch { width: 100%; height: 100%; on: root.on; down: ta.pressed; }
+    fs := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.flip();
+                return accept;
+            }
+            reject
+        }
+        focus-gained(reason) => {
+            if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+            if (reason == FocusReason.pointer-click) { InputModality.pointer(); }
+        }
+    }
+    FocusRing { focused: fs.has-focus; radius: 21px; x: -3px; y: -3px; width: parent.width + 6px; height: parent.height + 6px; }
+    ta := TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) { InputModality.pointer(); }
+        }
+        clicked => {
+            fs.focus();
+            root.flip();
+        }
+    }
+}
+
+// Seven days of connections. Pointing at a day, or pressing it, names it.
+component Week inherits VerticalLayout {
+    in property <[DayStat]> days;
+    pure callback grouped(int) -> string;
+    property <int> picked: -1;
+    property <int> shown: self.picked >= 0 && self.picked < self.days.length ? self.picked : self.days.length - 1;
+    property <float> most: max(1, max(max(max(root.days[0].kept, root.days[1].kept), max(root.days[2].kept, root.days[3].kept)), max(max(root.days[4].kept, root.days[5].kept), root.days[6].kept)));
+    pure function long(d: DayStat, i: int) -> string {
+        i == root.days.length - 1 ? Lang.t("Hôm nay", "Today")
+            : [Lang.t("Chủ nhật", "Sunday"), Lang.t("Thứ Hai", "Monday"), Lang.t("Thứ Ba", "Tuesday"), Lang.t("Thứ Tư", "Wednesday"), Lang.t("Thứ Năm", "Thursday"), Lang.t("Thứ Sáu", "Friday"), Lang.t("Thứ Bảy", "Saturday")][d.weekday]
+    }
+    pure function short(d: DayStat) -> string {
+        [Lang.t("CN", "Sun"), Lang.t("T2", "Mon"), Lang.t("T3", "Tue"), Lang.t("T4", "Wed"), Lang.t("T5", "Thu"), Lang.t("T6", "Fri"), Lang.t("T7", "Sat")][d.weekday]
+    }
+    spacing: 2px;
+    HorizontalLayout {
+        Text { text: Lang.t("Kết nối giữ ổn định", "Kept steady"); color: Theme.label; font-size: Theme.fs-body; horizontal-stretch: 1; vertical-alignment: bottom; overflow: elide; min-width: 0px; }
+        Text { text: root.grouped(root.days[root.shown].kept); color: Theme.label; font-size: 20px * Theme.text-scale; font-weight: 600; letter-spacing: -0.3px; vertical-alignment: bottom; }
+    }
+    Text {
+        text: root.long(root.days[root.shown], root.shown) + ", " + Lang.t(root.grouped(root.days[root.shown].stopped) + " lần ngắt đã chặn", root.grouped(root.days[root.shown].stopped) + " resets blocked");
+        color: Theme.label2;
+        font-size: Theme.fs-sub;
+        overflow: elide;
+    }
+    Rectangle { height: 6px; }
+    HorizontalLayout {
+        height: 64px + Theme.fs-sub * 1.5;
+        spacing: 7px;
+        for day[i] in root.days: Rectangle {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            min-width: 0px;
+            accessible-role: button;
+            accessible-label: root.long(day, i) + ": " + root.grouped(day.kept);
+            accessible-action-default => { root.picked = i; }
+            label := Text {
+                y: parent.height - self.height;
+                width: parent.width;
+                text: root.short(day);
+                font-size: Theme.fs-sub;
+                color: i == root.shown ? Theme.label : Theme.label2;
+                horizontal-alignment: center;
+            }
+            Rectangle {
+                width: parent.width;
+                height: max(3px, (label.y - 5px) * (day.kept / root.most));
+                y: label.y - 5px - self.height;
+                border-radius: min(4px, self.height / 2);
+                background: i == root.shown ? Theme.accent-mark : dt.has-hover ? Classic.bar.darker(0.1) : Classic.bar;
+                animate background { duration: Motion.fast; }
+            }
+            dt := TouchArea { clicked => { root.picked = i; } }
+        }
+    }
+}
+
+export component ClassicState {
+    in property <bool> on;
+    in property <string> title;
+    in property <string> text;
+    in property <[DayStat]> week;
+    pure callback grouped(int) -> string;
+    callback flip();
+    // Small windows and large text: the picture gives way first.
+    property <length> art: clamp(root.height - words.preferred-height - days.preferred-height - 92px, 48px, 104px);
+    Image {
+        x: (parent.width - self.width) / 2;
+        y: 2px;
+        width: root.art;
+        height: root.art;
+        source: root.on ? @image-url("../../../assets/classic/yeager.svg") : @image-url("../../../assets/classic/yeager-off.svg");
+    }
+    words := VerticalLayout {
+        x: 22px;
+        y: root.art + 16px;
+        width: parent.width - 44px;
+        height: self.preferred-height;
+        spacing: 3px;
+        Text {
+            text: root.title;
+            color: Theme.label;
+            font-size: 24px * Theme.text-scale;
+            font-weight: 600;
+            letter-spacing: -0.5px;
+            horizontal-alignment: center;
+            accessible-role: AccessibleRole.text;
+            accessible-label: "Yeager. " + root.title;
+            accessible-live-region: polite;
+        }
+        Text {
+            text: root.text;
+            color: Theme.label2;
+            font-size: Theme.fs-body;
+            line-height-factor: Theme.lh-body;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+    BigSwitch {
+        x: (parent.width - self.width) / 2;
+        y: words.y + words.height + 16px;
+        on: root.on;
+        flip => { root.flip(); }
+    }
+    days := Week {
+        x: 26px;
+        y: parent.height - self.height - 20px;
+        width: parent.width - 52px;
+        height: self.preferred-height;
+        days: root.week;
+        grouped(n) => { root.grouped(n) }
+    }
+}
+
+export struct Service { page: int, name: string, note: string, value: string, icon: IconData, tile: color }
+
+// A service: a coloured tile, what it is, what it is set to. Opens its page.
+component ServiceRow {
+    in property <Service> of;
+    in property <bool> first;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.of.name + ", " + root.of.value;
+    accessible-description: root.of.note;
+    accessible-action-default => { root.clicked(); }
+    min-height: max(54px, words.preferred-height + 16px);
+    Rectangle {
+        border-radius: 6px;
+        background: Theme.label.with-alpha(ta.pressed ? 0.1 : ta.has-hover ? 0.05 : 0);
+        animate background { duration: Motion.fast; }
+    }
+    if !root.first: Rectangle { x: 58px; y: 0px; width: parent.width - 58px; height: 1px; background: Theme.separator; }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            IconTile { icon: root.of.icon; tone: root.of.tile; size: 34px; }
+        }
+        words := VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text { text: root.of.name; color: Theme.label; font-size: Theme.fs-body; font-weight: 500; overflow: elide; min-width: 0px; }
+            Text { text: root.of.note; color: Theme.label2; font-size: Theme.fs-sub; overflow: elide; min-width: 0px; }
+        }
+        Text { text: root.of.value; color: Theme.label2; font-size: Theme.fs-body; vertical-alignment: center; }
+        VerticalLayout {
+            alignment: center;
+            Icon { width: 14px; height: 14px; icon: Fluent.chevron-right; color: Theme.label2; }
+        }
+    }
+    fs := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+        focus-gained(reason) => {
+            if (reason == FocusReason.tab-navigation) { InputModality.tab(); }
+            if (reason == FocusReason.pointer-click) { InputModality.pointer(); }
+        }
+    }
+    FocusRing { focused: fs.has-focus; radius: 6px; x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; }
+    ta := TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) { InputModality.pointer(); }
+        }
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ClassicServices inherits Page {
+    in property <[Service]> services;
+    in property <[Service]> more;
+    in property <string> update-version;
+    in property <bool> update-busy;
+    in property <UpdateState> update-state;
+    in property <float> update-progress;
+    in property <bool> connect-on-launch;
+    in property <bool> launch-login;
+    callback open(int);
+    callback install-update();
+    callback set-connect-on-launch(bool);
+    callback set-launch-login(bool);
+    top-inset: 0px;
+    VerticalLayout {
+        spacing: 14px;
+        VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                min-height: 32px;
+                Text {
+                    text: Lang.t("Dịch vụ", "Services");
+                    color: Theme.label;
+                    font-size: Theme.fs-title;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    accessible-role: AccessibleRole.text;
+                }
+                if root.update-version != "": UpdateButton {
+                    version: root.update-version;
+                    state: root.update-state;
+                    progress: root.update-progress;
+                    enabled: !root.update-busy || root.update-state == UpdateState.downloading;
+                    update => { if (!root.update-busy) { root.install-update(); } }
+                }
+            }
+            GroupBox {
+                framed: true;
+                VerticalLayout {
+                    for s[i] in root.services: ServiceRow {
+                        of: s;
+                        first: i == 0;
+                        clicked => { root.open(s.page); }
+                    }
+                }
+            }
+        }
+        GroupBox {
+            framed: true;
+            title: Lang.t("Khi mở máy", "At sign-in");
+            ToggleRow {
+                title: Lang.t("Mở cùng Windows", "Start with Windows");
+                checked: root.launch-login;
+                toggled(v) => { root.set-launch-login(v); }
+            }
+            RowSeparator { }
+            ToggleRow {
+                title: Lang.t("Bật ngay khi mở", "Turn on when it opens");
+                checked: root.connect-on-launch;
+                toggled(v) => { root.set-connect-on-launch(v); }
+            }
+        }
+        GroupBox {
+            framed: true;
+            VerticalLayout {
+                for s[i] in root.more: ServiceRow {
+                    of: s;
+                    first: i == 0;
+                    clicked => { root.open(s.page); }
+                }
+            }
+        }
+    }
+}

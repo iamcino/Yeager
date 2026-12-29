@@ -31,7 +31,7 @@ và tối, tiếng Việt và tiếng Anh. Không cần cửa sổ và chạy đ
 web lấy chính các file này từ `master`, nên hãy giữ nguyên tên.
 
 `--material` là giao diện mà máy cài mới bắt đầu: `wool` mùa Noel, `lacquer` dịp Tết, còn lại
-là sứ (bỏ tham số này). Dùng `glass`, `paper`, `ink`, `cinder` cũng được.
+là sứ (bỏ tham số này). Dùng `glass`, `paper`, `ink`, `cinder`, `classic` cũng được.
 `--film X,Y` bấm vào điểm đó và lưu các khung hình tiếp theo,
 `--hover X,Y` để con trỏ đứng ở đó.
 

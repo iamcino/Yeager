@@ -1,10 +1,11 @@
 import { Theme, Lang, WindowFrame } from "@cino-ui";
 import { Cino, Fluent } from "@cino-ui";
-import { AppearanceEvents, Material, MaterialGround, MaterialSurface, MaterialRow, MaterialRule, MaterialPicker, MaterialChoice } from "@cino-ui";
-import { Dialog, LinkRow, Icon, IconData, FocusRing, FocusReturn, InputModality, Motion, Curves, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Row, RowSeparator, ToggleRow, ValueRow, Switch, Segmented, PillButton, LinkText, StepLine, RadioRow, TextField, Slider, Swatch, BadgeTone, RollingNumber, SmoothRect, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
-import { GroupBox, Tag } from "surfaces.slint";
+import { AppearanceEvents, Material, MaterialGround, MaterialSurface, MaterialRow, MaterialRule, MaterialChoice } from "@cino-ui";
+import { UpdateButton, UpdateState, Dialog, LinkRow, Icon, IconData, FocusRing, FocusReturn, InputModality, Motion, Curves, Page, TitleBar, WindowShell, ResizeFrame, ListSheet, Row, RowSeparator, ToggleRow, ValueRow, Switch, Segmented, PillButton, LinkText, StepLine, RadioRow, TextField, Slider, Swatch, BadgeTone, RollingNumber, SmoothRect, Toast, NoticeKind, NoticeStrip } from "@cino-ui";
+import { GroupBox, Tag, LookPicker } from "surfaces.slint";
 import { Signpost, AdGate, Flights, Lanes, LaneResult, Fold, DayStat, WeekBars } from "signs.slint";
 import { Art, RouteArt, Wing, RouteMap } from "home.slint";
+import { Classic, ClassicState, ClassicServices } from "classic.slint";
 import { SetupView, SetupWindow, SetupState } from "setup.slint";
 export { Art, RouteArt, SetupWindow, SetupState }
 // `cino_ui::bootstrap!` in main.rs needs the first three globals, `bind_materials!` the fourth and
@@ -349,6 +350,13 @@ export component MainWindow inherits Window {
     in-out property <bool> portal-dialog: false;
     callback portal-sign-in();
     in-out property <int> update-dialog: 0;
+    // The same for the button that Classic shows on every page.
+    property <UpdateState> update-state: root.update-dialog == 2 ? UpdateState.downloading : root.update-dialog == 3 || root.update-failed ? UpdateState.failed : UpdateState.available;
+    property <bool> update-failed;
+    changed update-dialog => {
+        if (root.update-dialog == 3) { root.update-failed = true; }
+        if (root.update-dialog == 1 || root.update-dialog == 2) { root.update-failed = false; }
+    }
     in property <string> update-error;
     // Of the download, 0 to 1, and in words.
     in property <float> update-progress;
@@ -408,7 +416,7 @@ export component MainWindow inherits Window {
     callback tray-changed();
     property <string> tray-facts: (root.engine-active ? 1 : 0) + "|" + root.engine-status + "|" + root.scope + "|" + root.hosts.length + "|" + (root.tcp-enabled ? 1 : 0) + "|" + root.congestion
         + "|" + (root.doh-enabled ? 1 : 0) + "|" + root.dns-status + "|" + root.update-version + "|" + root.paused-left + "|" + (root.blocklist-enabled ? 1 : 0) + "|" + (root.dns-local ? 1 : 0)
-        + "|" + (root.english ? 1 : 0) + "|" + (Theme.dark ? 1 : 0) + "|" + Material.kind;
+        + "|" + (root.english ? 1 : 0) + "|" + (Theme.dark ? 1 : 0) + "|" + Art.at;
     changed tray-facts => { root.tray-changed(); }
     callback engine-switched(bool);
     changed engine-active => { root.engine-switched(root.engine-active); }
@@ -430,6 +438,12 @@ export component MainWindow inherits Window {
     changed page => { content.focus(); }
     // Where "Back" leads: the license and the look belong to Settings.
     property <int> parent-page: root.page == 5 || root.page == 6 ? 1 : 0;
+    property <[string]> profile-notes: [
+        Lang.t("Hợp với hầu hết mạng, chạy cả trong VPN. Nên dùng", "Suits most networks, works inside VPNs too. Recommended"),
+        Lang.t("Hợp với game và VPN WireGuard, NetBird", "Suits games and WireGuard or NetBird VPNs"),
+        Lang.t("Chống mạng hay ngắt kết nối, thêm khoảng 7 ms", "For networks that keep cutting connections, adds about 7 ms"),
+        Lang.t("Không sửa gói, chỉ đếm để xem mạng can thiệp thế nào", "Changes nothing, only counts to show how the network interferes"),
+    ];
     property <[string]> page-titles: [
         "Yeager", Lang.t("Cài đặt", "Settings"), "Engine", "TCP", "DNS",
         Lang.t("Giao diện", "Appearance"), Lang.t("Giấy phép", "License"), Lang.t("Chặn quảng cáo", "Ad blocking"),
@@ -450,7 +464,10 @@ export component MainWindow inherits Window {
         return floor(m / 1000) + sep + root.pad3(mod(m, 1000)) + sep + root.pad3(mod(k, 1000)) + sep + root.pad3(mod(n, 1000));
     }
     // The kit's own fields, dialogs and rings take the material's colour.
-    property <color> dye: Material.fill;
+    // Classic has an accent of its own, an index of `Theme.accents`.
+    in property <int> classic-accent: 0;
+    callback pick-classic-accent(int);
+    property <color> dye: Theme.classic ? Theme.accents[root.classic-accent] : Material.fill;
     changed dye => { Theme.accent = root.dye; }
 
     // Status changes from Rust show as a short toast instead of a footer.
@@ -480,13 +497,18 @@ export component MainWindow inherits Window {
         // above the content column, and the caption buttons stay right.
         // Everything inside frame.caption-height is drag surface.
         area := Rectangle {
-            MaterialGround {
+            if !Theme.classic: MaterialGround {
                 width: 100%;
                 height: 100%;
                 foot: 0px;
             }
+            if Theme.classic: Rectangle {
+                background: Theme.window-bg;
+                Rectangle { x: 0px; y: 0px; width: Classic.pane; height: 100%; background: Theme.sidebar-bg; }
+                Rectangle { x: Classic.pane; y: 0px; width: 1px; height: 100%; background: Theme.sidebar-edge; }
+            }
             // Gold dust as bright as the words would put false dots on letters.
-            if Material.tet && Theme.dark: Rectangle { width: 100%; height: 100%; background: #0a0504.with-alpha(0.62); }
+            if Material.tet && Theme.dark && !Theme.classic: Rectangle { width: 100%; height: 100%; background: #0a0504.with-alpha(0.62); }
 
             // --- Content ---
             // Esc goes back one page; a sheet or dialog takes it first.
@@ -504,7 +526,7 @@ export component MainWindow inherits Window {
                     }
                     reject
                 }
-                map := RouteMap {
+                if !Theme.classic: RouteMap {
                     x: 0px;
                     y: 0px;
                     // Glass shows what lies behind it, and words over words can't
@@ -535,7 +557,7 @@ export component MainWindow inherits Window {
                 }
 
                 // Whether Yeager works, and the switch.
-                state := VerticalLayout {
+                if !Theme.classic: VerticalLayout {
                     x: 28px;
                     y: 14px;
                     width: 205px * (Theme.fs-body / 14px);
@@ -577,7 +599,7 @@ export component MainWindow inherits Window {
                 }
                 // A newer Yeager, in the corner the map leaves free. The page
                 // steps aside for a sheet, and Settings has the same button.
-                if root.update-version != "" && root.page == 0: VerticalLayout {
+                if root.update-version != "" && root.page == 0 && !Theme.classic: VerticalLayout {
                     x: 28px;
                     y: parent.height - self.height - 24px;
                     width: self.preferred-width;
@@ -612,18 +634,64 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
+                if Theme.classic: ClassicState {
+                    x: 0px;
+                    y: 0px;
+                    width: Classic.pane;
+                    height: parent.height;
+                    on: root.engine-active;
+                    title: root.paused-left != "" ? Lang.t("Đang tạm dừng", "Paused")
+                        : root.engine-active ? Lang.t("Đang bật", "On") : Lang.t("Đang tắt", "Off");
+                    text: root.paused-left != "" ? Lang.t("Tự bật lại sau ", "Back on in ") + root.paused-left
+                        : root.engine-active && root.transport-profile == 3 ? Lang.t("Chỉ quan sát, không sửa kết nối.", "Only watching, connections are left as they are.")
+                        : root.engine-active ? Lang.t("Kết nối web đang đi qua Yeager.", "Web connections go through Yeager.")
+                        : Lang.t("Kết nối web đi thẳng, không qua engine.", "Web connections go straight, without the engine.");
+                    week: root.week;
+                    grouped(n) => { root.grouped(n) }
+                    flip => { root.toggle-engine(!root.engine-active); }
+                }
+                if Theme.classic && root.page == 0: ClassicServices {
+                    x: Classic.pane + 1px;
+                    y: 0px;
+                    width: parent.width - self.x;
+                    height: parent.height;
+                    services: [
+                        { page: 4, name: "DNS", note: Lang.t("Tra cứu tên miền có mã hóa", "Encrypted name lookups"), icon: Fluent.globe-filled, tile: #1a7fe0,
+                            value: root.doh-enabled ? (root.dns-via != "" ? root.dns-via : root.doh-name) : Lang.t("Tắt", "Off") },
+                        { page: 7, name: Lang.t("Chặn quảng cáo", "Ad blocking"), icon: Fluent.shield-filled, tile: #c43d3d,
+                            note: root.blocking && root.week.length > 0 ? Lang.t(root.grouped(root.week[root.week.length - 1].ads) + " yêu cầu đã chặn hôm nay", root.grouped(root.week[root.week.length - 1].ads) + " requests blocked today") : Lang.t("Cho mọi ứng dụng trên máy", "For every app on this PC"),
+                            value: root.blocking ? root.blocklist-options[root.blocklist-index] : Lang.t("Tắt", "Off") },
+                        { page: 2, name: "Engine", note: Lang.t("Mở các trang bị ngắt giữa đường", "Opens sites that get cut off"), icon: Fluent.flash-filled, tile: #c9771a, value: root.profile-name },
+                        { page: 3, name: "TCP", note: Lang.t("Tinh chỉnh đường truyền của Windows", "Tunes how Windows sends data"), icon: Fluent.chart-filled, tile: #5a63c8,
+                            value: root.tcp-enabled ? root.congestion.to-uppercase() : Lang.t("Mặc định", "Default") },
+                    ];
+                    more: [
+                        { page: 8, name: Lang.t("Trang không vào được?", "Site won't open?"), note: Lang.t("Tìm chỗ bị chặn và cách mở", "Finds what blocks it, and a way in"), icon: Fluent.search, tile: #3f7d5a, value: "" },
+                        { page: 1, name: Lang.t("Cài đặt", "Settings"), note: Lang.t("Giao diện, cập nhật, sao lưu", "Appearance, updates, backup"), icon: Fluent.settings-filled, tile: #6b6f7c, value: "" },
+                    ];
+                    update-version: root.update-version;
+                    update-busy: root.update-busy;
+                    update-state: root.update-state;
+                    update-progress: root.update-progress;
+                    connect-on-launch: root.connect-on-launch;
+                    launch-login: root.launch-login;
+                    open(page) => { root.page = page; }
+                    install-update => { root.install-update(); }
+                    set-connect-on-launch(v) => { root.set-connect-on-launch(v); }
+                    set-launch-login(v) => { root.set-launch-login(v); }
+                }
                 // The settings of the open object: one sheet, not a stack of cards.
                 paper := Rectangle {
                     property <float> out: root.page == 0 ? 0 : 1;
                     animate out { duration: Motion.reduced ? 0ms : 420ms; easing: Curves.decelerate; }
-                    x: parent.width - (root.sheet + 12px) * self.out;
+                    x: Theme.classic ? Classic.pane + 1px + 36px * (1 - self.out) : parent.width - (root.sheet + 12px) * self.out;
                     y: 0px;
-                    width: root.sheet;
-                    height: parent.height - 12px;
-                    visible: self.out > 0;
+                    width: Theme.classic ? parent.width - Classic.pane - 1px : root.sheet;
+                    height: Theme.classic ? parent.height : parent.height - 12px;
+                    visible: Theme.classic ? root.page != 0 : self.out > 0;
                     // Ink has no cards: its sheet is the paper itself.
-                    if Material.ink-kind: Rectangle { background: Theme.dark ? #141418 : #f6f6f3; }
-                    if !Material.ink-kind: MaterialSurface { width: 100%; height: 100%; seed: 3; }
+                    if Material.ink-kind && !Theme.classic: Rectangle { background: Theme.dark ? #141418 : #f6f6f3; }
+                    if !Material.ink-kind && !Theme.classic: MaterialSurface { width: 100%; height: 100%; seed: 3; }
                     TouchArea { }
                     HorizontalLayout {
                         x: 14px;
@@ -647,6 +715,17 @@ export component MainWindow inherits Window {
                             vertical-alignment: center;
                             accessible-role: text;
                         }
+                    }
+                    if Theme.classic && root.update-version != "": UpdateButton {
+                        x: parent.width - self.width - 24px;
+                        y: 6px + (root.header - self.height) / 2;
+                        width: self.min-width;
+                        height: 32px + Theme.line-grow;
+                        version: root.update-version;
+                        state: root.update-state;
+                        progress: root.update-progress;
+                        enabled: !root.update-busy || root.update-state == UpdateState.downloading;
+                        update => { if (!root.update-busy) { root.install-update(); } }
                     }
                 Rectangle {
                     y: root.header + 6px;
@@ -738,11 +817,12 @@ export component MainWindow inherits Window {
                                 GroupBox {
                                     ValueRow {
                                         title: Lang.t("Giao diện", "Appearance");
-                                        value: Material.kind == 6 ? Material.cinder-name : Material.kind > 3 ? Material.season-name : Material.names[Material.kind];
+                                        value: Art.name;
                                         clicked => { root.page = 5; }
                                     }
                                 }
-                                GroupBox {
+                                // Classic has these two on its first page.
+                                if !Theme.classic: GroupBox {
                                     title: Lang.t("Khởi động", "Startup");
                                     ToggleRow {
                                         title: Lang.t("Tự kết nối khi mở", "Connect on launch");
@@ -765,7 +845,8 @@ export component MainWindow inherits Window {
                                             ? Lang.t("Đã có Yeager ", "Yeager ") + root.update-version + Lang.t("", " is available")
                                             : Lang.t("Kiểm tra cập nhật", "Check for updates");
                                         subtitle: root.update-status;
-                                        PillButton {
+                                        // In Classic the button at the top is the one.
+                                        if !Theme.classic || root.update-version == "": PillButton {
                                             text: root.update-version != "" ? Lang.t("Cập nhật", "Update") : Lang.t("Kiểm tra", "Check");
                                             primary: root.update-version != "";
                                             enabled: !root.update-busy;
@@ -939,20 +1020,14 @@ export component MainWindow inherits Window {
                                     spacing: Theme.sp-2;
                                     Flights {
                                         names: [Lang.t("Tự động", "Auto"), Lang.t("Nhanh", "Fast"), Lang.t("Tăng cường", "Hardened"), Lang.t("Chỉ quan sát", "Observe")];
+                                        notes: root.profile-notes;
                                         current: root.transport-profile;
                                         selected(i) => {
                                             root.transport-profile = i;
                                             root.set-transport-profile(i);
                                         }
                                     }
-                                    Said {
-                                        text: [
-                                            Lang.t("Hợp với hầu hết mạng, chạy cả trong VPN. Nên dùng", "Suits most networks, works inside VPNs too. Recommended"),
-                                            Lang.t("Hợp với game và VPN WireGuard, NetBird", "Suits games and WireGuard or NetBird VPNs"),
-                                            Lang.t("Chống mạng hay ngắt kết nối, thêm khoảng 7 ms", "For networks that keep cutting connections, adds about 7 ms"),
-                                            Lang.t("Không sửa gói, chỉ đếm để xem mạng can thiệp thế nào", "Changes nothing, only counts to show how the network interferes"),
-                                        ][root.transport-profile];
-                                    }
+                                    if !Theme.classic: Said { text: root.profile-notes[root.transport-profile]; }
                                 }
                                 GroupBox {
                                     Row {
@@ -1496,19 +1571,30 @@ export component MainWindow inherits Window {
                             VerticalLayout {
                                 spacing: Theme.sp-6;
                                 GroupBox {
-                                    title: Lang.t("Chất liệu", "Material");
+                                    title: Lang.t("Kiểu giao diện", "Look");
                                     HorizontalLayout {
-                                        alignment: center;
-                                        padding: Theme.sp-2;
-                                        MaterialPicker {
-                                            property <[MaterialChoice]> lasting: [{ name: Material.names[0], art: Art.wings[0] }, { name: Material.names[1], art: Art.wings[1] }, { name: Material.names[2], art: Art.wings[2] }, { name: Material.names[3], art: Art.wings[3] }, { name: Material.cinder-name, art: Art.wings[6] }];
-                                            choices: root.season > 3
-                                                ? [self.lasting[0], self.lasting[1], self.lasting[2], self.lasting[3], self.lasting[4], { name: Material.season-name, art: Art.wings[root.season] }]
-                                                : self.lasting;
-                                            current: Material.kind == 6 ? 4 : Material.kind > 3 ? 5 : Material.kind;
-                                            art-size: root.season > 3 ? 44px : 56px;
-                                            cell: root.season > 3 ? 56px : 70px;
-                                            selected(i) => { root.pick-material(i == 5 ? root.season : i == 4 ? 6 : i); }
+                                        padding: Theme.sp-1;
+                                        LookPicker {
+                                            choices: Art.looks(root.season);
+                                            current: Art.place;
+                                            selected(i) => {
+                                                root.pick-material(Art.look(i, root.season));
+                                                Material.touched(4);
+                                            }
+                                        }
+                                    }
+                                    if Theme.classic: Row {
+                                        title: Lang.t("Màu nhấn", "Accent colour");
+                                        HorizontalLayout {
+                                            accessible-role: radio-group;
+                                            accessible-label: Lang.t("Màu nhấn", "Accent colour");
+                                            spacing: 4px;
+                                            for tint[i] in Theme.accents: Swatch {
+                                                swatch-color: tint;
+                                                name: [Lang.t("Xanh dương", "Blue"), Lang.t("Xanh lá", "Green"), Lang.t("Cam", "Orange"), Lang.t("Hồng", "Pink"), Lang.t("Tím", "Violet")][i];
+                                                selected: i == root.classic-accent;
+                                                clicked => { root.pick-classic-accent(i); }
+                                            }
                                         }
                                     }
                                     if Material.cinder: Row {
@@ -1569,12 +1655,15 @@ export component MainWindow inherits Window {
                                             }
                                         }
                                     }
-                                    RowSeparator { }
-                                    ToggleRow {
-                                        title: Lang.t("Mật độ gọn", "Compact density");
-                                        subtitle: Lang.t("Nút và hàng thấp hơn, màn hình chứa được nhiều hơn", "Lower buttons and rows, more fits on screen");
-                                        checked <=> Theme.compact;
-                                        toggled(v) => { AppearanceEvents.changed(); }
+                                    // Classic has one density, its own.
+                                    if !Theme.classic: VerticalLayout {
+                                        RowSeparator { }
+                                        ToggleRow {
+                                            title: Lang.t("Mật độ gọn", "Compact density");
+                                            subtitle: Lang.t("Nút và hàng thấp hơn, màn hình chứa được nhiều hơn", "Lower buttons and rows, more fits on screen");
+                                            checked <=> Theme.compact;
+                                            toggled(v) => { AppearanceEvents.changed(); }
+                                        }
                                     }
                                 }
                             }
@@ -1747,14 +1836,16 @@ export component MainWindow inherits Window {
 
             // Status messages from Rust: a toast over the content column.
             toast := Toast {
-                x: (parent.width - self.width) / 2;
+                // Classic: under the pages, not across the edge of its state pane.
+                property <length> from: Theme.classic ? Classic.pane : 0px;
+                x: self.from + (parent.width - self.from - self.width) / 2;
                 y: parent.height - self.height - Theme.sp-6;
                 text: root.log;
                 kind: NoticeKind.info;
             }
 
             // An update takes over Home's map: same picture, now the wing travels.
-            if root.update-dialog != 0: Rectangle {
+            if root.update-dialog != 0 && !(Theme.classic && root.update-dialog == 2): Rectangle {
                 y: root.frame.caption-height;
                 width: parent.width;
                 height: parent.height - root.frame.caption-height;
@@ -1799,8 +1890,8 @@ export component MainWindow inherits Window {
                 minimize => { root.minimize-window(); }
                 drag => { root.drag-window(); }
             }
-            Wing { small: true; x: Theme.sp-6; y: (root.frame.caption-height - self.height) / 2; width: 20px; height: 20px; }
-            Text {
+            if !Theme.classic: Wing { small: true; x: Theme.sp-6; y: (root.frame.caption-height - self.height) / 2; width: 20px; height: 20px; }
+            if !Theme.classic: Text {
                 x: Theme.sp-6 + 28px;
                 y: 0px;
                 height: root.frame.caption-height;

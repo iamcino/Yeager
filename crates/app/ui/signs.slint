@@ -6,6 +6,7 @@
 
 import { Theme, Lang, Material, Motion, InputModality, FocusRing, SmoothRect, Icon, Fluent, MaterialSurface, MaterialPart, KeyFace } from "@cino-ui";
 import { Art } from "home.slint";
+import { PickRow, PickGroup, LevelSlider } from "classic-parts.slint";
 
 global Boards {
     // In the order of `Material.kind`, drawn by tools/boards.py.
@@ -105,7 +106,7 @@ component Board inherits Rectangle {
     }
 }
 
-export component Signpost inherits Rectangle {
+component SignpostDrawn inherits Rectangle {
     in property <[Server]> servers;
     in property <int> current;      // a `Server.id`
     in property <string> label;
@@ -252,7 +253,7 @@ component Part inherits TouchArea {
 
 // The gate of ad blocking: the stricter the level, the closer its bars. Only the
 // chosen bay is let down, and none while blocking is off.
-export component AdGate inherits Rectangle {
+component GateDrawn inherits Rectangle {
     in property <[string]> names;
     in property <int> current;
     in property <bool> closed;
@@ -320,7 +321,7 @@ export component AdGate inherits Rectangle {
 }
 
 // How the engine takes a connection over the wall, one picture for each mode.
-export component Flights inherits Rectangle {
+component FlightsDrawn inherits Rectangle {
     in property <[string]> names;
     in property <int> current;
     callback selected(int);
@@ -404,14 +405,10 @@ export component Flights inherits Rectangle {
 export struct LaneResult { kind: int, mbps: float, lag: int }
 export struct Lane { name: string, note: string }
 
-// The lanes of TCP. Each shows how its rate rises and falls over time, and where
-// it gives way when a packet is lost.
-export component Lanes inherits Rectangle {
-    in property <[Lane]> lanes;
-    // Measured on this network: stands in place of a lane's note.
-    in property <[LaneResult]> results;
-    pure function says(i: int, r: LaneResult) -> string {
-        if (i >= root.results.length || r.kind == 0) { return root.lanes[i].note; }
+// What a lane says of itself: its note, or what it measured on this network.
+global LaneWords {
+    public pure function says(note: string, r: LaneResult) -> string {
+        if (r.kind == 0) { return note; }
         if (r.kind == 2) { return Lang.t("Không đo được", "Could not be measured"); }
         // A slow line needs its decimal: 0.4 is not 0.
         let tenths = round(r.mbps * 10);
@@ -419,6 +416,13 @@ export component Lanes inherits Rectangle {
         return Lang.t("Tải lên ", "") + up + Lang.t(" Mbps", " Mbps up")
             + (r.lag < 0 ? "" : Lang.t(", trễ ", ", ") + r.lag + Lang.t(" ms khi tải", " ms under load"));
     }
+}
+
+// The lanes of TCP. Each shows how its rate rises and falls over time, and where
+// it gives way when a packet is lost.
+component LanesDrawn inherits Rectangle {
+    in property <[Lane]> lanes;
+    in property <[LaneResult]> results;
     in property <int> current;
     // The lane Windows drives in now, -1 when it is none of these.
     in property <int> driven: -1;
@@ -457,7 +461,7 @@ export component Lanes inherits Rectangle {
     }
     for lane[i] in root.lanes: way := Rectangle {
         property <bool> on: i == root.current && root.enabled;
-        property <string> says: root.says(i, root.results[i]);
+        property <string> says: LaneWords.says(lane.note, i < root.results.length ? root.results[i] : { kind: 0, mbps: 0, lag: -1 });
         // Words change colour as the vehicle passes under them.
         property <bool> lit: root.enabled && root.current >= 0 && abs(root.drive - i * root.tall) < root.tall / 2;
         property <color> pen: self.lit ? Material.on-fill : Material.words;
@@ -564,6 +568,117 @@ export component WeekBars {
                     horizontal-alignment: center;
                 }
             }
+        }
+    }
+}
+
+// The four choices as the pages use them: drawn as their thing in the town, or
+// in Classic as plain rows and a slider.
+export component Signpost inherits VerticalLayout {
+    in property <[Server]> servers;
+    in property <int> current;      // a `Server.id`
+    in property <string> label;
+    callback selected(int);
+    if !Theme.classic: SignpostDrawn {
+        servers: root.servers;
+        current: root.current;
+        label: root.label;
+        selected(id) => { root.selected(id); }
+    }
+    if Theme.classic: group := PickGroup {
+        label: root.label;
+        count: root.servers.length;
+        // Their ids run on from -1, "Auto".
+        current: root.current + 1;
+        chosen(i) => { root.selected(root.servers[i].id); }
+        for s[i] in root.servers: PickRow {
+            name: s.name;
+            note: s.note;
+            value: s.ms >= 0 ? s.ms + " ms" : s.ms == -2 ? Lang.t("không trả lời", "no answer") : "";
+            on: s.id == root.current;
+            first: i == 0;
+            focused: group.ringed && self.on;
+            marked: true;
+            logo: s.logo;
+            glyph: s.id < 0 ? Fluent.flash-filled : Fluent.globe-filled;
+            picked => { group.take-focus(); root.selected(s.id); }
+        }
+    }
+}
+
+export component AdGate inherits VerticalLayout {
+    in property <[string]> names;
+    in property <int> current;
+    in property <bool> closed;
+    callback selected(int);
+    if !Theme.classic: GateDrawn {
+        names: root.names;
+        current: root.current;
+        closed: root.closed;
+        selected(i) => { root.selected(i); }
+    }
+    if Theme.classic: LevelSlider {
+        label: Lang.t("Mức chặn", "Level");
+        names: root.names;
+        current: root.current;
+        selected(i) => { root.selected(i); }
+    }
+}
+
+export component Flights inherits VerticalLayout {
+    in property <[string]> names;
+    in property <[string]> notes;
+    in property <int> current;
+    callback selected(int);
+    if !Theme.classic: FlightsDrawn {
+        names: root.names;
+        current: root.current;
+        selected(i) => { root.selected(i); }
+    }
+    if Theme.classic: group := PickGroup {
+        label: Lang.t("Chế độ xử lý", "Mode");
+        count: root.names.length;
+        current: root.current;
+        chosen(i) => { root.selected(i); }
+        for name[i] in root.names: PickRow {
+            name: name;
+            note: root.notes[i];
+            on: i == root.current;
+            first: i == 0;
+            focused: group.ringed && self.on;
+            picked => { group.take-focus(); root.selected(i); }
+        }
+    }
+}
+
+export component Lanes inherits VerticalLayout {
+    in property <[Lane]> lanes;
+    in property <[LaneResult]> results;
+    in property <int> current;
+    in property <int> driven: -1;
+    in property <bool> enabled: true;
+    callback selected(int);
+    if !Theme.classic: LanesDrawn {
+        lanes: root.lanes;
+        results: root.results;
+        current: root.current;
+        driven: root.driven;
+        enabled: root.enabled;
+        selected(i) => { root.selected(i); }
+    }
+    if Theme.classic: group := PickGroup {
+        label: Lang.t("Thuật toán TCP", "TCP algorithm");
+        count: root.lanes.length;
+        current: root.current;
+        chosen(i) => { root.selected(i); }
+        for lane[i] in root.lanes: PickRow {
+            name: lane.name;
+            note: LaneWords.says(root.lanes[i].note, i < root.results.length ? root.results[i] : { kind: 0, mbps: 0, lag: -1 });
+            value: i == root.driven && i != root.current ? Lang.t("đang chạy", "in use") : "";
+            on: i == root.current && root.enabled;
+            first: i == 0;
+            focused: group.ringed && i == root.current;
+            picked => { group.take-focus(); root.selected(i); }
         }
     }
 }

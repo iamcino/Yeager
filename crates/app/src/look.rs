@@ -14,6 +14,8 @@ pub const CHRISTMAS: i32 = 4;
 pub const TET: i32 = 5;
 /// Coal banked under ash; it belongs to no season.
 pub const CINDER: i32 = 6;
+/// The plain look. No material and no season: whoever picks it keeps it.
+pub const CLASSIC: i32 = 7;
 /// The number of the glass, the only one Windows' blur shows through.
 pub const GLASS: i32 = 1;
 
@@ -35,11 +37,14 @@ fn season((year, month, day): (u16, u16, u16)) -> i32 {
 
 /// Whether a material is there all year.
 fn lasting(kind: i32) -> bool {
-    (0..CHRISTMAS).contains(&kind) || kind == CINDER
+    (0..CHRISTMAS).contains(&kind) || kind == CINDER || kind == CLASSIC
 }
 
 /// The material to show. Out of season the one chosen before comes back.
 fn kind(cfg: &Config, season: i32) -> i32 {
+    if cfg.material.map(i32::from) == Some(CLASSIC) {
+        return CLASSIC;
+    }
     let wanted = (season == CHRISTMAS && cfg.festive) || (season == TET && cfg.tet);
     if wanted { season } else { cfg.material.map(i32::from).filter(|m| lasting(*m)).unwrap_or(0) }
 }
@@ -54,6 +59,14 @@ pub fn worn(cfg: &Config) -> (i32, i32) {
 /// Records a pick from the Appearance page. It says nothing about the other
 /// season, and one made out of season nothing about either.
 pub fn pick(cfg: &mut Config, picked: i32, season: i32) {
+    if picked == CLASSIC {
+        // It outlasts every season, so it answers for none of them.
+        cfg.material = Some(CLASSIC as u8);
+        return;
+    }
+    if cfg.material == Some(CLASSIC as u8) {
+        cfg.material = Some(0);
+    }
     match season {
         CHRISTMAS => cfg.festive = picked == CHRISTMAS,
         TET => cfg.tet = picked == TET,
@@ -95,9 +108,22 @@ fn apply(ui: &MainWindow, cfg: &Config) {
             ui.invoke_backdrop_changed();
         }
     }
-    if material.get_kind() != kind {
-        material.set_kind(kind);
+    let theme = Theme::get(ui);
+    ui.set_classic_accent(i32::from(cfg.classic_accent.min(4)));
+    let was = (theme.get_classic(), material.get_kind());
+    wear(&theme, &material, kind);
+    if was != (theme.get_classic(), material.get_kind()) {
         ui.invoke_backdrop_changed();
+    }
+}
+
+/// Puts a look on a window: a material, or Classic in place of them all.
+pub fn wear(theme: &Theme, material: &Material, kind: i32) {
+    if kind != CLASSIC && material.get_kind() != kind {
+        material.set_kind(kind);
+    }
+    if theme.get_classic() != (kind == CLASSIC) {
+        theme.set_classic(kind == CLASSIC);
     }
 }
 
@@ -135,6 +161,15 @@ pub fn bind(ui: &MainWindow, cfg: &Rc<RefCell<Config>>) {
         ui.on_pick_flame(move |flame| {
             let Some(ui) = w.upgrade() else { return };
             cfg.borrow_mut().flame = flame.clamp(0, 4) as u8;
+            config::save(&cfg.borrow());
+            apply(&ui, &cfg.borrow());
+        });
+    }
+    {
+        let (w, cfg) = (ui.as_weak(), cfg.clone());
+        ui.on_pick_classic_accent(move |accent| {
+            let Some(ui) = w.upgrade() else { return };
+            cfg.borrow_mut().classic_accent = accent.clamp(0, 4) as u8;
             config::save(&cfg.borrow());
             apply(&ui, &cfg.borrow());
         });
@@ -330,6 +365,20 @@ mod tests {
     }
 
     #[test]
+    fn classic_stays_through_the_seasons_until_another_look_is_picked() {
+        let mut cfg = Config::default();
+        pick(&mut cfg, CLASSIC, TET);
+        for season in [0, CHRISTMAS, TET] {
+            assert_eq!(kind(&cfg, season), CLASSIC);
+        }
+        pick(&mut cfg, TET, TET);
+        assert_eq!((kind(&cfg, TET), kind(&cfg, 0)), (TET, 0));
+        pick(&mut cfg, CLASSIC, 0);
+        pick(&mut cfg, 2, 0);
+        assert_eq!((kind(&cfg, 0), kind(&cfg, TET)), (2, TET));
+    }
+
+    #[test]
     fn turning_down_christmas_leaves_tet_alone() {
         let mut cfg = Config::default();
         pick(&mut cfg, 0, CHRISTMAS);
@@ -340,7 +389,7 @@ mod tests {
     #[test]
     fn an_edited_file_cannot_name_an_unknown_material() {
         // 4 and 5 belong to a season, 9 to nothing.
-        for (written, shown) in [(3, 3), (4, 0), (5, 0), (6, CINDER), (9, 0)] {
+        for (written, shown) in [(3, 3), (4, 0), (5, 0), (6, CINDER), (7, CLASSIC), (9, 0)] {
             let cfg = Config { material: Some(written), ..Config::default() };
             assert_eq!(kind(&cfg, 0), shown);
         }

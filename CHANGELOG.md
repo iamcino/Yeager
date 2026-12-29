@@ -8,7 +8,12 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- A new look, **Classic**: plain sheets, one accent color of your choice, light and dark. The state and the switch stay on the left, the services on the right. Pick it under Settings > Appearance. It has its own icon, and it stays through the seasons.
+- In Classic a new version shows as a button on every page. One press downloads and installs it.
+
 ### Changed
+- On PCs with an older Intel graphics driver the processor draws the window, because such a driver could squeeze the picture to one side.
 - The first page after the PC wakes up or joins another Wi-Fi opens sooner: Yeager no longer waits for a DNS connection that is already dead.
 - If the engine stops on an error, it starts itself again.
 - An ad block list that could not be downloaded without a network is tried again as soon as there is one, not an hour later.

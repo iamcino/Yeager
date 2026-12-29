@@ -31,8 +31,8 @@ light and dark, Vietnamese and English. It needs no window and runs on Linux. Th
 website reads the same files from `master`, so keep their names.
 
 `--material` is the look a new install starts with: `wool` at Christmas, `lacquer` at Tết,
-porcelain (leave it out) the rest of the year. `glass`, `paper`, `ink`
-and `cinder` work too, and `--film X,Y` presses there and saves the frames of what follows,
+porcelain (leave it out) the rest of the year. `glass`, `paper`, `ink`,
+`cinder` and `classic` work too, and `--film X,Y` presses there and saves the frames of what follows,
 `--hover X,Y` rests the pointer there.
 
 `tools/wing.py` paints the wing in each material, for the app and as the icon of

@@ -84,6 +84,10 @@ yeager/
   and taskbar icons are scaled from the same wing. The exe holds one icon
   per material: its own is that of the release, and `shortcuts.rs` points the
   desktop, Start menu and taskbar shortcuts at the one in use.
+- **Classic** (`ui/classic.slint`, `ui/classic-parts.slint`): the look without a
+  material, `look::CLASSIC` in `Config` and `Theme.classic` in the kit. It has its
+  own first page (`ClassicState`, `ClassicServices`); the other pages are the same,
+  and their main choices (`ui/signs.slint`) turn into rows or a slider.
 - **Layout**: the window is the road a connection takes (`RouteMap`), and every
   object on it is the way into its settings. The map slides so that the open
   object stands beside the one sheet with its page. `road.rs` draws the SVGs

@@ -102,6 +102,8 @@ Under **Settings > Appearance**. The window is made of one of five materials, an
 | **Ink** | The stroke appears slowly, a drop spreads in the sheet |
 | **Cinder** | Coal warms where the pointer rests and cools by itself. It burns in one of five colors |
 
+**Classic** is the plain look beside them: no material and no scenery, the state and the switch on the left, the services on the right, and one accent color that you choose. When a new version is out, a button on every page installs it. Classic stays through the seasons.
+
 From 1 December to 6 January **Christmas**, in wool, is the default, and from two weeks before the lunar new year to a week after it **Tết**, in lacquer. The Tết of 2027 came early, with version 1.12.0, and stays until 13 February. You can pick another at any time. After the season the window goes back to the material you chose, or to Porcelain.
 
-Yeager's icon in the tray, on the taskbar, on the desktop and in the Start menu follows the material. Light or dark and language can each stay on **Auto** and follow Windows. **Compact density** fits more on screen. When Windows has animations off, high contrast on or transparency off, Yeager does the same.
+Yeager's icon in the tray, on the taskbar, on the desktop and in the Start menu follows the look. Light or dark and language can each stay on **Auto** and follow Windows. **Compact density** fits more on screen. When Windows has animations off, high contrast on or transparency off, Yeager does the same.
