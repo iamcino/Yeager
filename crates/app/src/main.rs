@@ -44,6 +44,14 @@ const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 /// How long the network must be quiet after a change before TCP "Auto"
 /// measures it (Wi-Fi sign-in, DHCP, a VPN coming up).
 const NETWORK_SETTLE: Duration = Duration::from_secs(10);
+/// How soon a failed look at the public address for Client Subnet is repeated.
+const SUBNET_RETRY: Duration = Duration::from_secs(2 * 60);
+/// While the backup answers for the user's own DNS server, how often to look
+/// whether that server has moved to another address.
+const OWN_SERVER_EVERY: Duration = Duration::from_secs(10 * 60);
+/// An engine that stops on a fault starts itself again, but not twice within
+/// this long.
+const FAULT_RESTART_EVERY: Duration = Duration::from_secs(10 * 60);
 /// How often the network card on the home page looks up the addresses again
 /// while the window shows.
 /// Settings, which shows the addresses.
@@ -71,6 +79,30 @@ fn spawn<T: Send + 'static>(
             }
         });
     });
+}
+
+/// [`spawn`] for switching DNS on, off or to another provider: one after the
+/// other, in the order they were asked for, so a quick off and on cannot end
+/// the wrong way round.
+fn spawn_dns<T: Send + 'static>(
+    ui: Weak<MainWindow>,
+    work: impl FnOnce() -> T + Send + 'static,
+    done: impl FnOnce(MainWindow, T) + Send + 'static,
+) {
+    static LAST: Mutex<Option<std::sync::mpsc::Receiver<()>>> = Mutex::new(None);
+    let (finished, next) = std::sync::mpsc::channel::<()>();
+    let before = LAST.lock().unwrap_or_else(|e| e.into_inner()).replace(next);
+    spawn(
+        ui,
+        move || {
+            // An error means the one before has ended, also by a panic.
+            let _ = before.map(|b| b.recv());
+            let result = work();
+            drop(finished);
+            result
+        },
+        done,
+    );
 }
 
 fn scope_from_index(i: i32) -> Scope {
@@ -832,6 +864,8 @@ fn main() -> Result<(), slint::PlatformError> {
         // A Wi-Fi with a sign-in page is looked for sooner: nothing works there.
         #[cfg(windows)]
         let mut joined_at = Some(Instant::now());
+        let mut subnet = SubnetLookup::default();
+        let mut own_server_at: Option<Instant> = None;
         dns_stats_timer.start(slint::TimerMode::Repeated, Duration::from_secs(2), move || {
             if let Some(ui) = w.upgrade() {
                 tick_pause(&ui, &cfg.borrow());
@@ -840,6 +874,7 @@ fn main() -> Result<(), slint::PlatformError> {
             if network != network_seen {
                 network_seen = network;
                 network_changed_at = Some(Instant::now());
+                subnet.network_changed();
                 #[cfg(windows)]
                 {
                     joined_at = network_changed_at;
@@ -864,6 +899,19 @@ fn main() -> Result<(), slint::PlatformError> {
                         recheck_congestion(&ui);
                     }
                 }
+            }
+            // The user's own server stopped answering: it may have moved.
+            if hange::status().is_some_and(|s| s.on_backup)
+                && own_server_at.is_none_or(|at| at.elapsed() >= OWN_SERVER_EVERY)
+                && let Some(ui) = w.upgrade()
+            {
+                own_server_at = Some(Instant::now());
+                refresh_custom_dns(&ui, &cfg.borrow());
+            }
+            if let Some(ui) = w.upgrade()
+                && subnet.due(&cfg.borrow())
+            {
+                subnet.look(&ui);
             }
             note_stats();
             // Checked while hidden too, so the tray does not show a stopped engine as on.
@@ -1617,6 +1665,57 @@ fn main() -> Result<(), slint::PlatformError> {
     ran
 }
 
+/// Finds the public IPv4 address whose /24 goes out as EDNS Client Subnet: only
+/// while that option is on and Google may answer, once per network.
+#[derive(Default)]
+struct SubnetLookup {
+    /// When to look next, `None` once it is known for this network.
+    at: Arc<Mutex<Option<Instant>>>,
+    started: bool,
+}
+
+impl SubnetLookup {
+    fn network_changed(&mut self) {
+        if self.started {
+            *self.at.lock().unwrap() = Some(Instant::now() + NETWORK_SETTLE);
+        }
+    }
+
+    fn due(&mut self, cfg: &Config) -> bool {
+        let used = cfg.doh_enabled && cfg.dns_ecs_enabled && (cfg.doh_auto || cfg.doh_provider == DohProvider::Google);
+        if !used {
+            // Switched on again later, it looks again.
+            self.started = false;
+            return false;
+        }
+        if !self.started {
+            self.started = true;
+            *self.at.lock().unwrap() = Some(Instant::now());
+        }
+        self.at.lock().unwrap().is_some_and(|at| Instant::now() >= at)
+    }
+
+    fn look(&mut self, ui: &MainWindow) {
+        let again = Instant::now() + SUBNET_RETRY;
+        *self.at.lock().unwrap() = Some(again);
+        let at = self.at.clone();
+        spawn(
+            ui.as_weak(),
+            || erwin::probe::public_ip(false).ok(),
+            move |_, found| {
+                if let Some(std::net::IpAddr::V4(ip)) = found {
+                    hange::set_ecs_ip(Some(ip));
+                    // A network joined meanwhile has set its own time.
+                    let mut at = at.lock().unwrap();
+                    if *at == Some(again) {
+                        *at = None;
+                    }
+                }
+            },
+        );
+    }
+}
+
 /// Looks up the local and public addresses for the network card off the UI
 /// thread.
 fn refresh_network(ui: &MainWindow) {
@@ -1766,7 +1865,7 @@ fn enable_doh_then(
 ) {
     ui.set_log(tr("Đang bật DNS mã hóa…", "Turning encrypted DNS on…").into());
     let weak = w.clone();
-    spawn(w, move || hange::enable_with_options(choice, http3, opts), move |ui, res| {
+    spawn_dns(w, move || hange::enable_with_options(choice, http3, opts), move |ui, res| {
         let ok = res.is_ok();
         show_doh_result(&ui, choice, http3, res);
         then(&ui, weak, ok);
@@ -1779,6 +1878,10 @@ fn show_doh_result(ui: &MainWindow, choice: hange::Choice, http3: bool, res: com
             ui.set_dns_local(applied.stub);
             let mode = if applied.stub { tr("DNS cục bộ", "local DNS") } else { "DoH Windows" };
             ui.set_dns_status(format!("{} ({mode})", choice_label(choice)).into());
+            if applied.interfaces.is_empty() {
+                ui.set_log(tr("Chưa có mạng. DNS mã hóa sẽ tự chạy khi máy vào mạng.", "No network yet. Encrypted DNS starts by itself once there is one.").into());
+                return;
+            }
             ui.set_log(
                 t!(
                     "Đã bật DNS mã hóa {} ({mode}) trên {}.{}",
@@ -1820,7 +1923,7 @@ fn start_engine(ui: &MainWindow, cfg: &Config) {
 
 fn restore_doh(ui: &MainWindow, w: Weak<MainWindow>, done_log: &'static str) {
     ui.set_log(tr("Đang khôi phục DNS…", "Restoring DNS…").into());
-    spawn(w, hange::disable, move |ui, ()| {
+    spawn_dns(w, hange::disable, move |ui, ()| {
         ui.set_dns_local(false);
         ui.set_dns_status(tr("Đã tắt", "Off").into());
         ui.set_log(done_log.into());
@@ -2129,7 +2232,6 @@ fn show_dns_stats(ui: &MainWindow, live: Option<hange::PoolStatus>, stats: &DnsS
                 text += &t!(" (không chặn {})", " ({} not blocked)", tr(vi, en));
             }
             ui.set_dns_status(text.clone().into());
-            refresh_custom_dns(ui, cfg);
             ui.set_log(text.into());
         } else if !live.on_backup && stats.on_backup {
             ui.set_dns_status(format!("{} ({})", choice_label(dns_choice(cfg)), tr("DNS cục bộ", "local DNS")).into());
@@ -2655,6 +2757,17 @@ fn transport_profile_index(profile: TransportProfile) -> i32 {
 /// and says why in the log.
 fn show_engine_fault(ui: &MainWindow) {
     let Some(reason) = engine::stopped_on_fault() else { return };
+    // Once is a mishap: carry on. Again soon after, something is wrong.
+    thread_local!(static RESTARTED: Cell<Option<Instant>> = const { Cell::new(None) });
+    if RESTARTED.get().is_none_or(|at| at.elapsed() >= FAULT_RESTART_EVERY) {
+        RESTARTED.set(Some(Instant::now()));
+        let mut cfg = None;
+        with_config(|c| cfg = Some(c.clone()));
+        if cfg.is_some_and(|cfg| engine::start(&cfg).is_ok()) {
+            ui.set_log(tr("Engine gặp lỗi và đã tự bật lại.", "The engine hit an error and started itself again.").into());
+            return;
+        }
+    }
     ui.set_engine_active(false);
     ui.set_engine_status(tr("Lỗi", "Error").into());
     let lead = tr(
@@ -2732,9 +2845,24 @@ fn restart_engine_if_active(ui: &MainWindow, cfg: &Config) {
 
 #[cfg(test)]
 mod tests {
-    use super::{lane_results, without_grade};
+    use super::{lane_results, without_grade, SubnetLookup};
     use common::Congestion;
     use erwin::probe::{LinkStats, Transfer};
+
+    #[test]
+    fn the_public_address_is_looked_up_only_where_client_subnet_is_used() {
+        let mut cfg = common::Config { doh_enabled: true, doh_auto: false, doh_provider: common::DohProvider::Google, ..Default::default() };
+        cfg.dns_ecs_enabled = false;
+        let mut lookup = SubnetLookup::default();
+        assert!(!lookup.due(&cfg));
+        cfg.dns_ecs_enabled = true;
+        assert!(lookup.due(&cfg));
+        // Found: nothing more to ask on this network.
+        *lookup.at.lock().unwrap() = None;
+        assert!(!lookup.due(&cfg));
+        cfg.doh_provider = common::DohProvider::Quad9;
+        assert!(!lookup.due(&cfg));
+    }
 
     #[test]
     fn every_lane_says_what_it_reached() {

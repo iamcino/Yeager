@@ -210,8 +210,14 @@ yeager/
   second, the quickest is kept. HTTP/3 is left out of races for 2 min after
   none of its routes answered, doubling up to 30 min; the route in use is
   raced again every 10 min in the background.
+- A connection that has been quiet for 10 s may have died with the PC asleep:
+  if it does not answer within 0.3 s, new ones are raced beside it. When
+  Windows reports another network, every connection is dropped, and what was
+  learned about HTTP/3, the backup and the faster provider with it.
+- Started without a network, DNS is set up all the same, and each adapter is
+  pointed at the stub as it comes online.
 - Expired answers are served (TTL 30 s) when the upstream fails or takes over
-  1.5 s, up to a day past their TTL, and refreshed in the background
+  0.4 s, up to a day past their TTL, and refreshed in the background
   (RFC 8767).
 - Providers: Cloudflare, Google, AdGuard, Quad9, Control D, OpenDNS, and the
   user's own server by its DoH address. The app sends that one a test query
@@ -230,7 +236,7 @@ yeager/
   answered NXDOMAIN with a 5 s SOA, never SERVFAIL, so Windows does not ask
   the next resolver (the public DoH server) for a private name.
 - EDNS Client Subnet is off by default and, when on, only sent to Google as
-  your IPv4 address cut to /24.
+  your IPv4 address cut to /24, looked up once per network.
 - Optional ad and tracker blocking with a HaGeZi list (off by default, Pro
   when turned on): lists are downloaded over HTTPS, checked every 24 h with
   ETag and Last-Modified, and kept in `%LOCALAPPDATA%\Yeager\blocklists`. A

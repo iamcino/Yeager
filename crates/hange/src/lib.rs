@@ -110,6 +110,7 @@ pub fn network_generation() -> u64 {
 fn network_changed() {
     NETWORK_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     detect::forget_mesh_cache();
+    blocklist::network_changed();
     for slot in [&SPLIT_TICK_STOP, &GUARD_STOP] {
         if let Some(tx) = slot.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             let _ = tx.send(Wake::NetworkChanged);
@@ -282,8 +283,12 @@ pub fn set_options(opts: Options) {
     }
 }
 
+/// The public IPv4 address last found, for a stub started later.
+static ECS_IP: Mutex<Option<Ipv4Addr>> = Mutex::new(None);
+
 /// Supplies the caller's public IPv4 address for EDNS Client Subnet (/24) routing.
 pub fn set_ecs_ip(ip: Option<Ipv4Addr>) {
+    *ECS_IP.lock().unwrap_or_else(|e| e.into_inner()) = ip;
     if let Some(stub) = active().as_ref().and_then(|a| a.stub.as_ref()) {
         stub.set_ecs_ip(ip);
     }
@@ -333,12 +338,22 @@ fn start_stub(choice: Choice, opts: Options) -> Option<Stub> {
         )
     })
     .ok()
+    .inspect(|stub| stub.set_ecs_ip(*ECS_IP.lock().unwrap_or_else(|e| e.into_inner())))
 }
 
 /// Which provider the stub is using now, over which route. `None` without
-/// the stub (Windows' own DoH resolves then).
+/// the stub (Windows' own DoH resolves then). While DNS is being switched it
+/// returns the last known answer instead of waiting: the UI asks often.
 pub fn status() -> Option<PoolStatus> {
-    active().as_ref()?.stub.as_ref().map(|s| s.pool.status())
+    static LAST: Mutex<Option<PoolStatus>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    let active = match ACTIVE.try_lock() {
+        Ok(a) => a,
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => return *last,
+    };
+    *last = active.as_ref().and_then(|a| a.stub.as_ref()).map(|s| s.pool.status());
+    *last
 }
 
 /// Measures `provider` with one small query per address and transport

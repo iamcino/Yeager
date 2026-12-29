@@ -209,7 +209,13 @@ yeager/
   đường nhanh nhất được giữ lại. HTTP/3 bị loại khỏi cuộc đua 2 phút khi không
   đường nào của nó trả lời, nhân đôi dần tới 30 phút; đường đang dùng được đua
   lại ngầm mỗi 10 phút.
-- Khi upstream lỗi hoặc chậm quá 1,5 giây, bản ghi đã hết hạn (trong vòng một
+- Kết nối đã im 10 giây có thể chết khi máy ngủ: nếu nó không trả lời trong 0,3
+  giây thì kết nối mới được đua song song. Khi Windows báo đã sang mạng khác, mọi
+  kết nối được bỏ, cùng những gì đã biết về HTTP/3, máy chủ dự phòng và bên nhanh
+  hơn.
+- Mở khi chưa có mạng thì DNS vẫn được dựng sẵn, và mỗi card mạng được trỏ về
+  stub ngay khi nó vào mạng.
+- Khi upstream lỗi hoặc chậm quá 0,4 giây, bản ghi đã hết hạn (trong vòng một
   ngày) được trả với TTL 30 giây rồi làm mới ngầm (RFC 8767).
 - Nhà cung cấp: Cloudflare, Google, AdGuard, Quad9, Control D, OpenDNS, và máy
   chủ riêng của người dùng theo địa chỉ DoH. Ứng dụng gửi thử một truy vấn trước

@@ -8,6 +8,18 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The first page after the PC wakes up or joins another Wi-Fi opens sooner: Yeager no longer waits for a DNS connection that is already dead.
+- If the engine stops on an error, it starts itself again.
+- An ad block list that could not be downloaded without a network is tried again as soon as there is one, not an hour later.
+
+### Fixed
+- Started before the PC had a network, as when Windows starts faster than the Wi-Fi, Yeager stayed off. It now starts by itself once there is one.
+- The Client Subnet option only worked after you had opened Settings, and stopped when DNS was switched.
+- The engine could show as on after another program had closed its driver.
+- Quickly turning encrypted DNS off and on could leave it the wrong way round.
+- Your own DNS server is found again after it moves to another address, also while the window is closed.
+
 ## [1.12.0] - 2026-12-27
 
 ### Added

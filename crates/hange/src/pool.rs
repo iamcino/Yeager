@@ -3,11 +3,12 @@
 //! Cloudflare and Google answers faster.
 
 use crate::upstream::{Stat, Transport, Upstream};
+use crate::NETWORK_GENERATION;
 use common::DohProvider;
 use hickory_proto::op::{Message, Query};
 use hickory_proto::rr::{Name, RecordType};
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -74,6 +75,8 @@ pub struct Pool {
     streak: AtomicU8,
     /// When a client query last went upstream.
     used_at: Mutex<Option<Instant>>,
+    /// The network the routes in use were found on, see [`Pool::on_network`].
+    network: AtomicU64,
 }
 
 impl Pool {
@@ -103,6 +106,7 @@ impl Pool {
             checking: AtomicBool::new(false),
             streak: AtomicU8::new(0),
             used_at: Mutex::new(None),
+            network: AtomicU64::new(NETWORK_GENERATION.load(Ordering::Relaxed)),
         }
     }
 
@@ -136,6 +140,7 @@ impl Pool {
     /// as described on [`Pool`].
     pub async fn query(self: &Arc<Self>, query: &Message) -> Result<(Message, Transport), String> {
         *self.used_at.lock().unwrap() = Some(Instant::now());
+        self.on_network(NETWORK_GENERATION.load(Ordering::Relaxed));
         let i = self.active();
         let first = self.members[i].query(query).await;
         self.maybe_check();
@@ -160,6 +165,25 @@ impl Pool {
         }
     }
 
+    /// Starts afresh when the PC has moved to another network: a connection
+    /// opened on the old one is dead, and only a timeout would tell. What the
+    /// old network said about HTTP/3, the chosen provider or which of two is
+    /// faster no longer counts either.
+    fn on_network(&self, generation: u64) {
+        if self.network.swap(generation, Ordering::Relaxed) == generation {
+            return;
+        }
+        for member in &self.members {
+            member.forget_network();
+        }
+        if !self.auto {
+            self.active.store(0, Ordering::Relaxed);
+        }
+        *self.checked_at.lock().unwrap() = None;
+        self.compared.store(false, Ordering::Relaxed);
+        self.streak.store(0, Ordering::Relaxed);
+    }
+
     /// Runs for the life of the stub, keeping the connection in use warm as
     /// described on [`WARM_EVERY`]. Nothing is sent while the PC is idle.
     pub async fn keep_warm(self: Arc<Self>) {
@@ -167,6 +191,7 @@ impl Pool {
             tokio::time::sleep(WARM_EVERY).await;
             let idle = self.used_at.lock().unwrap().map(|at| at.elapsed());
             if idle.is_some_and(|idle| idle >= WARM_IDLE && idle < WARM_FOR) {
+                self.on_network(NETWORK_GENERATION.load(Ordering::Relaxed));
                 let _ = self.members[self.active()].query(&probe()).await;
             }
         }
@@ -309,6 +334,22 @@ mod tests {
                 println!("{choice:?}: {result:?} in {:?}, {:?}", started.elapsed(), pool.status());
             }
         }
+    }
+
+    #[tokio::test]
+    async fn another_network_gives_the_chosen_provider_a_new_start() {
+        let pool = Pool::from_upstreams([dead(DohProvider::AdGuard), dead(DohProvider::Cloudflare)], false);
+        let _ = pool.members[0].query(&probe()).await;
+        assert!(pool.members[0].failing_for().is_some());
+        pool.active.store(1, Ordering::Relaxed);
+
+        let same = pool.network.load(Ordering::Relaxed);
+        pool.on_network(same);
+        assert!(pool.status().on_backup);
+
+        pool.on_network(same + 1);
+        assert!(!pool.status().on_backup);
+        assert!(pool.members[0].failing_for().is_none());
     }
 
     #[test]

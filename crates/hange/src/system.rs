@@ -13,7 +13,9 @@ use std::net::IpAddr;
 /// Points every online adapter at `local` (Yeager's loopback stub, if
 /// running) followed by the provider's resolvers, each set to DoH with no
 /// plaintext fallback, so that if the stub stops answering Windows falls back
-/// to its own DoH instead of plaintext. Returns the adapters changed.
+/// to its own DoH instead of plaintext. Returns the adapters changed: none
+/// while the PC is offline, as at a sign-in before the Wi-Fi is up. The ticks
+/// then set each adapter as it comes online.
 ///
 /// Every adapter is first cleared of resolvers from an earlier run, so the
 /// system never mixes two providers.
@@ -27,12 +29,6 @@ pub fn apply(provider: DohProvider, local: &[&str]) -> Result<Vec<String>> {
         .filter(|a| a.online)
         .filter(|a| !unreadable.contains(&normalize_guid(&win::guid_key(&a.guid))))
         .collect();
-    if online.is_empty() {
-        return Err(Error::new(common::lang::tr(
-            "Không tìm thấy card mạng đang có kết nối Internet.",
-            "No network adapter with an Internet connection was found.",
-        )));
-    }
     for ipv6 in [false, true] {
         let (servers, doh) = family_servers(local, &encrypted, ipv6);
         for adapter in &online {

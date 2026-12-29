@@ -256,6 +256,4 @@ jobs:
         with:
           tool: cargo-audit
       - name: cargo audit
-        # Ignored (Cino 2026-12-27): zbus, only in Slint's Linux build, never in
-        # Yeager's Windows one. Remove once Slint takes zbus 6.9 or later.
-        run: cargo-audit audit --ignore RUSTSEC-2026-0724
+        run: cargo-audit audit

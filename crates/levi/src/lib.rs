@@ -1133,10 +1133,19 @@ pub fn start_with_profile(cfg: &Config, profile: ResilienceProfile) -> Result<()
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             capture_loop(&ctx, &mut state);
         }));
-        if let Err(payload) = outcome {
+        match outcome {
             // Fail open: never leave HTTPS diverted into a dead queue.
-            record_fault(format!("Levi capture thread stopped: {}", panic_message(&*payload)));
-            fail_open(&ctx);
+            Err(payload) => {
+                record_fault(format!("Levi capture thread stopped: {}", panic_message(&*payload)));
+                fail_open(&ctx);
+            }
+            // Nobody stopped the engine, so something else closed the driver
+            // (another program that uses WinDivert, or its removal).
+            Ok(()) if RUNNING.load(Ordering::SeqCst) => {
+                record_fault("WinDivert was closed by something else".into());
+                fail_open(&ctx);
+            }
+            Ok(()) => {}
         }
     });
 

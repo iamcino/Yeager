@@ -35,6 +35,10 @@ const TOTAL_TIMEOUT: Duration = Duration::from_secs(5);
 /// faster. It gets until [`SLOW_ANSWER`] instead of [`QUERY_TIMEOUT`].
 const SLOW_ANSWER: Duration = Duration::from_millis(3500);
 const HEALTHY_FOR: Duration = Duration::from_secs(10);
+/// A connection that has been quiet may have died with the PC asleep. If it
+/// does not answer within this long, new ones are raced beside it instead of
+/// after [`QUERY_TIMEOUT`].
+const QUIET_ANSWER: Duration = Duration::from_millis(300);
 /// After the first answer, how long the other routes get to answer too, so
 /// the quickest of them can be kept.
 const RACE_WINDOW: Duration = Duration::from_secs(1);
@@ -83,6 +87,35 @@ impl Conn {
             Conn::H3(mut stream) => exchange(&mut stream, query).await,
             Conn::H2(mut stream) => exchange(&mut stream, query).await,
         }
+    }
+}
+
+/// The answer of `current`, or of `fresh`, which starts once `current` fails or
+/// has kept quiet for `patience`. Whichever answers first wins.
+async fn beside<T>(
+    current: impl Future<Output = Option<T>>,
+    patience: Duration,
+    fresh: impl Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    let failed = tokio::sync::Notify::new();
+    let fresh = async {
+        let _ = tokio::time::timeout(patience, failed.notified()).await;
+        fresh.await
+    };
+    tokio::pin!(current, fresh);
+    tokio::select! {
+        biased;
+        answer = &mut current => match answer {
+            Some(answer) => Ok(answer),
+            None => {
+                failed.notify_one();
+                fresh.await
+            }
+        },
+        answer = &mut fresh => match answer {
+            Ok(answer) => Ok(answer),
+            Err(e) => current.await.ok_or(e),
+        },
     }
 }
 
@@ -186,6 +219,14 @@ impl Upstream {
         *self.current.lock().unwrap() = None;
     }
 
+    /// Drops the connection and everything learned on a network the PC has
+    /// left.
+    pub fn forget_network(&self) {
+        self.close();
+        self.h3_answered();
+        *self.failing_since.lock().unwrap() = None;
+    }
+
     /// Sends `query` upstream and returns the answer with the client's id.
     pub async fn query(self: &Arc<Self>, query: &Message) -> Result<(Message, Transport), String> {
         let result = tokio::time::timeout(TOTAL_TIMEOUT, self.query_inner(query))
@@ -205,12 +246,26 @@ impl Upstream {
     }
 
     async fn query_inner(self: &Arc<Self>, query: &Message) -> Result<(Message, Transport), String> {
+        let (tried, quiet) = {
+            let current = self.current.lock().unwrap();
+            (current.as_ref().map(|c| c.id), current.as_ref().is_some_and(|c| c.answered_at.elapsed() >= HEALTHY_FOR))
+        };
+        if quiet {
+            return beside(self.via_current(query), QUIET_ANSWER, self.over_new(query, tried)).await;
+        }
         if let Some(answer) = self.via_current(query).await {
             return Ok(answer);
         }
+        self.over_new(query, tried).await
+    }
+
+    /// Races new connections, one race at a time. `tried` is the connection
+    /// that did not answer: if another query has opened a newer one meanwhile,
+    /// that one is asked first.
+    async fn over_new(self: &Arc<Self>, query: &Message, tried: Option<u64>) -> Result<(Message, Transport), String> {
         let _racing = self.racing.lock().await;
-        // Another query may have raced while this one waited.
-        if let Some(answer) = self.via_current(query).await {
+        let newer = self.current.lock().unwrap().as_ref().is_some_and(|c| Some(c.id) != tried);
+        if newer && let Some(answer) = self.via_current(query).await {
             return Ok(answer);
         }
         self.race(query).await
@@ -446,4 +501,43 @@ async fn exchange(stream: &mut impl DnsRequestSender, query: &Message) -> Result
 
 fn timed_out() -> &'static str {
     common::lang::tr("hết thời gian chờ", "timed out")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::future::{pending, ready};
+
+    const SOON: Duration = Duration::from_millis(20);
+
+    async fn after<T>(wait: Duration, value: T) -> T {
+        tokio::time::sleep(wait).await;
+        value
+    }
+
+    #[tokio::test]
+    async fn a_dead_connection_does_not_hold_up_a_new_one() {
+        // Asleep with the PC: it never answers.
+        assert_eq!(beside(pending::<Option<u8>>(), SOON, ready(Ok(2))).await, Ok(2));
+        // Closed by the server: no patience needed.
+        let started = Instant::now();
+        assert_eq!(beside(ready(None::<u8>), Duration::from_secs(60), ready(Ok(2))).await, Ok(2));
+        assert!(started.elapsed() < Duration::from_secs(5));
+        // It gives up while the new ones are still on their way.
+        assert_eq!(beside(after(SOON * 2, None), SOON, after(SOON * 3, Ok(2))).await, Ok(2));
+    }
+
+    #[tokio::test]
+    async fn a_connection_that_answers_is_kept() {
+        let raced = std::cell::Cell::new(false);
+        let fresh = async {
+            raced.set(true);
+            Ok(2)
+        };
+        assert_eq!(beside(ready(Some(1)), SOON, fresh).await, Ok(1));
+        assert!(!raced.get());
+        // Slow, and no new one can be opened.
+        assert_eq!(beside(after(SOON * 3, Some(1)), SOON, ready(Err("down".into()))).await, Ok(1));
+        assert_eq!(beside(after(SOON * 3, None::<u8>), SOON, ready(Err("down".into()))).await, Err("down".into()));
+    }
 }

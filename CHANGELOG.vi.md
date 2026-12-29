@@ -8,6 +8,18 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thay đổi
+- Trang đầu tiên sau khi máy thức dậy hoặc đổi Wi-Fi mở nhanh hơn: Yeager không còn chờ một kết nối DNS đã chết.
+- Engine tự bật lại nếu bị dừng vì lỗi.
+- Danh sách chặn quảng cáo không tải được lúc mất mạng sẽ được tải lại ngay khi có mạng, không phải chờ một giờ.
+
+### Sửa lỗi
+- Mở khi máy chưa có mạng, như lúc Windows khởi động nhanh hơn Wi-Fi, Yeager nằm im ở trạng thái tắt. Giờ nó tự chạy khi máy vào mạng.
+- Tùy chọn Client Subnet chỉ có tác dụng sau khi bạn mở Cài đặt, và mất khi đổi DNS.
+- Engine có thể vẫn báo đang bật sau khi phần mềm khác đã đóng driver của nó.
+- Tắt rồi bật DNS mã hóa thật nhanh có thể làm nó nằm sai trạng thái.
+- Máy chủ DNS riêng của bạn được tìm lại khi nó đổi địa chỉ, kể cả lúc cửa sổ đang đóng.
+
 ## [1.12.0] - 2026-12-27
 
 ### Thêm mới

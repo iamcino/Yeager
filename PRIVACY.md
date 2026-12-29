@@ -47,7 +47,8 @@ launch-at-login task. Your settings stay for a later install, unless you tick
   is back.
 - **EDNS Client Subnet** (off by default): when you turn it on, Yeager tells
   Google only (never the other providers) the first three parts of your public
-  IPv4 address (a /24), so Google can pick servers near you.
+  IPv4 address (a /24), so Google can pick servers near you. To know that
+  address, it asks `speed.cloudflare.com/meta` once per network you join.
   Earlier versions had it on by default; if you used one of them, your
   setting is kept, so check the DNS page if you want it off.
 - **Ad and tracker blocking** (off by default): when you turn it on, Yeager
@@ -144,7 +145,8 @@ xoá cài đặt lúc gỡ.
   (hoặc Google, khi bạn chọn Cloudflare) tạm thay cho tới khi nó trở lại.
 - **EDNS Client Subnet** (mặc định tắt): khi bạn bật, Yeager chỉ gửi cho Google
   (không gửi nhà cung cấp nào khác) ba phần đầu địa chỉ IPv4 công cộng của bạn
-  (một dải /24), để Google chọn máy chủ gần bạn.
+  (một dải /24), để Google chọn máy chủ gần bạn. Để biết địa chỉ đó, Yeager
+  hỏi `speed.cloudflare.com/meta` một lần cho mỗi mạng bạn vào.
   Các bản trước bật sẵn; nếu bạn từng dùng một bản đó, thiết lập của bạn được
   giữ, nên hãy xem trang DNS nếu muốn tắt.
 - **Chặn quảng cáo và theo dõi** (mặc định tắt): khi bạn bật, Yeager tải

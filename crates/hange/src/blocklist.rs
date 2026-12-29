@@ -90,6 +90,8 @@ pub const TIF_LIST: &str = "tif.mini";
 const REFRESH_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
 /// After a failed download, the next try waits this long.
 const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
+/// A network just joined gets this long to settle before the retry.
+const AFTER_JOINING: Duration = Duration::from_secs(10);
 /// How often the background thread looks at the clock and `allow.txt`.
 const TICK: Duration = Duration::from_secs(60);
 /// Larger downloads are refused (the biggest list offered is about 5.5 MB).
@@ -571,6 +573,7 @@ static WORKER: Mutex<Option<Sender<Wake>>> = Mutex::new(None);
 enum Wake {
     Settings(Settings),
     UpdateNow,
+    NetworkChanged,
 }
 
 fn set_active(list: Option<Blocklist>) {
@@ -752,6 +755,21 @@ pub fn update_now() {
     }
 }
 
+/// A download that failed for want of a network is tried again soon after one
+/// is joined, not an hour later.
+pub(crate) fn network_changed() {
+    if let Some(tx) = WORKER.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        let _ = tx.send(Wake::NetworkChanged);
+    }
+}
+
+/// When the last failed download may count as tried, so that the next one
+/// comes [`AFTER_JOINING`] from `now`. `None` (nothing failed) stays.
+fn sooner(last_try: Option<u64>, now: u64) -> Option<u64> {
+    let due = (now + AFTER_JOINING.as_secs()).saturating_sub(RETRY_AFTER.as_secs());
+    last_try.map(|t| t.min(due))
+}
+
 fn mtime(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
@@ -844,6 +862,7 @@ fn run(rx: Receiver<Wake>) {
                 }
             }
             Ok(Wake::UpdateNow) => force = true,
+            Ok(Wake::NetworkChanged) => last_try = sooner(last_try, now_secs()),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -1175,6 +1194,16 @@ mod tests {
             tif: false,
         };
         assert_eq!(s.lists(), vec!["ultimate"]);
+    }
+
+    #[test]
+    fn a_new_network_brings_a_failed_download_forward() {
+        let hour = RETRY_AFTER.as_secs();
+        let wait = |last: Option<u64>, now: u64| sooner(last, now).map(|t| (t + hour).saturating_sub(now));
+        assert_eq!(wait(Some(10_000), 10_060), Some(AFTER_JOINING.as_secs()));
+        // Already due, and nothing failed: both stay as they are.
+        assert_eq!(wait(Some(10_000), 10_000 + 2 * hour), Some(0));
+        assert_eq!(sooner(None, 10_000), None);
     }
 
     fn temp_dir(tag: &str) -> PathBuf {
