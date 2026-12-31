@@ -16,7 +16,7 @@ common = { path = "crates/common" }
 erwin = { path = "crates/erwin" }
 hange = { path = "crates/hange" }
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
+serde_json = "1.0.158"
 # default-features off here: since Cargo 1.94 a member cannot drop defaults
 # the workspace entry keeps (crates/app sets its own feature list).
 slint = { version = "=1.19.1", default-features = false }
