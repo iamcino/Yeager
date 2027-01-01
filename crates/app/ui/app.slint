@@ -465,7 +465,7 @@ export component MainWindow inherits Window {
     }
     // The kit's own fields, dialogs and rings take the material's colour.
     // Classic has an accent of its own, an index of `Theme.accents`.
-    in property <int> classic-accent: 0;
+    in property <int> classic-accent: 5;
     callback pick-classic-accent(int);
     property <color> dye: Theme.classic ? Theme.accents[root.classic-accent] : Material.fill;
     changed dye => { Theme.accent = root.dye; }
@@ -1589,9 +1589,10 @@ export component MainWindow inherits Window {
                                             accessible-role: radio-group;
                                             accessible-label: Lang.t("Màu nhấn", "Accent colour");
                                             spacing: 4px;
-                                            for tint[i] in Theme.accents: Swatch {
-                                                swatch-color: tint;
-                                                name: [Lang.t("Xanh dương", "Blue"), Lang.t("Xanh lá", "Green"), Lang.t("Cam", "Orange"), Lang.t("Hồng", "Pink"), Lang.t("Tím", "Violet")][i];
+                                            // The main one first; the kit has it last, so that saved numbers still fit.
+                                            for i in [5, 0, 1, 2, 3, 4]: Swatch {
+                                                swatch-color: Theme.accents[i];
+                                                name: [Lang.t("Xanh dương", "Blue"), Lang.t("Xanh lá", "Green"), Lang.t("Cam", "Orange"), Lang.t("Hồng", "Pink"), Lang.t("Tím", "Violet"), Lang.t("Xanh nước", "Aqua")][i];
                                                 selected: i == root.classic-accent;
                                                 clicked => { root.pick-classic-accent(i); }
                                             }

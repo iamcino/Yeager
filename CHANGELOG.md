@@ -8,6 +8,9 @@ All notable changes to Yeager are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Classic has a sixth accent color, **Aqua**, and starts with it. A green, orange, pink or violet you picked stays; if you had blue, pick it once more under Settings > Appearance.
+
 ## [1.13.0] - 2026-12-29
 
 ### Added

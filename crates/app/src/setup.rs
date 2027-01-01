@@ -371,7 +371,7 @@ mod app {
             ui.global::<Material>().set_season(season);
         }
         look::wear(&ui.global::<Theme>(), &ui.global::<Material>(), kind);
-        ui.set_classic_accent(i32::from(cfg.classic_accent.min(4)));
+        ui.set_classic_accent(look::accent(&cfg));
         let update = !job.remove && installed().is_some();
         ui.set_keeps(update);
         // Settings kept from an earlier install answer for their owner.

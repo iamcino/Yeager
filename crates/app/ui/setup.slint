@@ -367,7 +367,7 @@ export component SetupWindow inherits Window {
     in-out property <bool> remove-data: false;
     // The material of the season on offer, 4 Christmas or 5 Tết, or 0.
     in property <int> season;
-    in property <int> classic-accent: 0;
+    in property <int> classic-accent: 5;
     property <color> dye: Theme.classic ? Theme.accents[root.classic-accent] : Material.fill;
     changed dye => { Theme.accent = root.dye; }
     callback pick(int);

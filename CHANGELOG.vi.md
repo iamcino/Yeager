@@ -8,6 +8,9 @@ Mọi thay đổi đáng chú ý của Yeager được ghi lại ở đây, theo
 
 ## [Unreleased]
 
+### Thay đổi
+- Classic có thêm màu nhấn thứ sáu, **Xanh nước**, và dùng nó làm màu mặc định. Màu xanh lá, cam, hồng hay tím bạn đã chọn vẫn giữ nguyên; nếu đang dùng xanh dương, chọn lại một lần ở Cài đặt > Giao diện.
+
 ## [1.13.0] - 2026-12-29
 
 ### Thêm mới

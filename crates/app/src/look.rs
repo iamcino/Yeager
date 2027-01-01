@@ -77,6 +77,23 @@ pub fn pick(cfg: &mut Config, picked: i32, season: i32) {
     }
 }
 
+/// The accent of Classic until one is picked, an index of the kit's accents.
+const AQUA: i32 = 5;
+
+/// The accent of Classic as an index of the kit's accents, where 0 is blue.
+/// A saved 0 is no pick, so blue is saved as the number after the last.
+pub fn accent(cfg: &Config) -> i32 {
+    match i32::from(cfg.classic_accent) {
+        picked @ 1..=AQUA => picked,
+        6 => 0,
+        _ => AQUA,
+    }
+}
+
+fn pick_accent(cfg: &mut Config, picked: i32) {
+    cfg.classic_accent = if picked == 0 { 6 } else { picked.clamp(1, AQUA) as u8 };
+}
+
 #[cfg(windows)]
 pub fn today() -> (u16, u16, u16) {
     // SAFETY: fills in a plain struct.
@@ -109,7 +126,7 @@ fn apply(ui: &MainWindow, cfg: &Config) {
         }
     }
     let theme = Theme::get(ui);
-    ui.set_classic_accent(i32::from(cfg.classic_accent.min(4)));
+    ui.set_classic_accent(accent(cfg));
     let was = (theme.get_classic(), material.get_kind());
     wear(&theme, &material, kind);
     if was != (theme.get_classic(), material.get_kind()) {
@@ -169,7 +186,7 @@ pub fn bind(ui: &MainWindow, cfg: &Rc<RefCell<Config>>) {
         let (w, cfg) = (ui.as_weak(), cfg.clone());
         ui.on_pick_classic_accent(move |accent| {
             let Some(ui) = w.upgrade() else { return };
-            cfg.borrow_mut().classic_accent = accent.clamp(0, 4) as u8;
+            pick_accent(&mut cfg.borrow_mut(), accent);
             config::save(&cfg.borrow());
             apply(&ui, &cfg.borrow());
         });
@@ -376,6 +393,21 @@ mod tests {
         pick(&mut cfg, CLASSIC, 0);
         pick(&mut cfg, 2, 0);
         assert_eq!((kind(&cfg, 0), kind(&cfg, TET)), (2, TET));
+    }
+
+    #[test]
+    fn a_picked_accent_stays_and_none_is_aqua() {
+        let mut cfg = Config::default();
+        assert_eq!(accent(&cfg), AQUA);
+        for picked in 0..=AQUA {
+            pick_accent(&mut cfg, picked);
+            assert_eq!(accent(&cfg), picked);
+        }
+        // Green to violet, as 1.13.0 saved them, and a number from nowhere.
+        for (saved, shown) in [(1, 1), (4, 4), (0, AQUA), (200, AQUA)] {
+            cfg.classic_accent = saved;
+            assert_eq!(accent(&cfg), shown);
+        }
     }
 
     #[test]
