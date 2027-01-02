@@ -305,7 +305,8 @@ pub struct Config {
     pub material: Option<u8>,
     /// The colour cinder burns in: 0 orange, 1 red, 2 green, 3 blue, 4 violet.
     pub flame: u8,
-    /// The accent of Classic: 0 blue, 1 green, 2 orange, 3 pink, 4 violet.
+    /// The accent of Classic: 1 green, 2 orange, 3 pink, 4 violet, 5 aqua, 6 blue.
+    /// 0 is none picked yet, which 1.13.0 showed as blue and is aqua since.
     pub classic_accent: u8,
     /// Whether to dress up for Christmas. On until another look is picked in
     /// its season; outside it `material` shows.
